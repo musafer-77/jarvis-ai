@@ -5,12 +5,12 @@ Kept in repo root. Updated every session/feature. (The `handoff` skill's temp co
 ---
 
 ## Current focus
-Phase 1: OpenJarvis `LlamaCppEngine` is wired to the local server and the Twelve Data `market_price` tool works; next are yields/DXY, deterministic TA, and the Gold Snapshot pipeline.
+Phase 1: OpenJarvis `LlamaCppEngine` is wired to the local server; the provider-neutral `market_price` tool (Twelve Data adapter) works and validates values; next are yields/DXY, deterministic TA, and the Gold Snapshot pipeline.
 
 ## Next action
 1. (Done) Twelve Data key stored in User env `TWELVE_DATA_API_KEY`; `XAU/USD` verified.
 2. (Done) OpenJarvis `LlamaCppEngine` → `http://127.0.0.1:8080/v1`; model alias `lfm3`; `doctor`/`ask` verified.
-3. (Done) Twelve Data price adapter + `market_price` tool + 15 tests.
+3. (Done) Twelve Data price adapter + provider-neutral `market_price` tool + 21 tests.
 4. Build FRED yields + DXY proxy adapters with validation/fallback.
 5. Build deterministic TA and the Gold Snapshot pipeline (`scripts/jarvis.ps1` entrypoint).
 6. Runtime verified: llama.cpp CUDA b12900, LFM3 AD-Q4_K_M, `-ngl 99`, ctx 16384, ~50 t/s (RESEARCH §9, ADR-012).

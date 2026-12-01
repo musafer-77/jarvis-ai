@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 import re
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
@@ -133,9 +134,34 @@ def to_float(value: Any) -> float | None:
     if value is None or isinstance(value, bool):
         return None
     try:
-        return float(value)
+        number = float(value)
     except (TypeError, ValueError):
         return None
+    return number if math.isfinite(number) else None
+
+
+def validate_price(value: float, *, label: str = "price") -> float:
+    if not math.isfinite(value) or value <= 0:
+        raise PriceError(f"{label} must be a positive finite number.")
+    return value
+
+
+def validate_quote(quote: PriceQuote) -> PriceQuote:
+    validate_price(quote.price, label=f"price for {quote.symbol}")
+    return quote
+
+
+def validate_series(series: PriceSeries) -> PriceSeries:
+    if not series.bars:
+        raise PriceError(f"no bars were returned for {series.symbol}.")
+    for bar in series.bars:
+        validate_price(bar.open, label=f"open for {series.symbol}")
+        validate_price(bar.high, label=f"high for {series.symbol}")
+        validate_price(bar.low, label=f"low for {series.symbol}")
+        validate_price(bar.close, label=f"close for {series.symbol}")
+        if bar.high < bar.low:
+            raise PriceError(f"high is below low for {series.symbol}.")
+    return series
 
 
 __all__ = [
@@ -153,4 +179,7 @@ __all__ = [
     "utc_now",
     "validate_interval",
     "validate_outputsize",
+    "validate_price",
+    "validate_quote",
+    "validate_series",
 ]

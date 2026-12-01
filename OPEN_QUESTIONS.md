@@ -13,3 +13,4 @@ Unresolved items requiring research or user input.
 7. **DXY proxy divergence.** Quantify how closely `DX-Y.NYB` and FRED `DTWEXBGS` track ICE DXY for our use. (Owner: Phase 4.)
 8. **WorldMonitor footprint.** Measure Docker stack RAM/CPU on this laptop; decide on-demand trigger policy. (Owner: Phase 10.)
 9. ~~**Git tracking of skills.**~~ **RESOLVED (2026-12-01):** `.agents/` + `skills-lock.json` committed; `.claude/` (absolute-path symlink mirror) gitignored. Commit `b6555d0`.
+10. **Twelve Data ToS / automated access.** Confirm the free-plan terms permit automated polling and state the required attribution; record the verification. (Owner: Phase 1.)

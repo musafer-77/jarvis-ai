@@ -4,6 +4,13 @@ Append-only. Newest under "Unreleased".
 
 ## Unreleased
 
+### 2026-12-02 — Code review fixes: provider-neutral tool + value validation
+- `market_price` now depends on `PriceProvider`; `get_price_provider()` is the composition root, so adapters are injectable.
+- Reject non-finite/non-positive prices and invalid OHLC bars; `to_float` rejects `NaN`/`inf`.
+- Use public OpenJarvis imports (`openjarvis.tools`, `openjarvis.engine`).
+- Added env-vs-credentials-file precedence tests and full config-wiring assertions; 21 tests pass.
+- Recorded Twelve Data ToS/automated-access verification as `OPEN_QUESTIONS.md` #10.
+
 ### 2026-12-02 — Phase 1: engine wired + Twelve Data price adapter
 - Added `jarvis_ext/` (provider-neutral `PriceProvider` + `TwelveDataProvider` + `market_price` tool), `config/jarvis.toml`, and `scripts/jarvis.ps1`.
 - Wired OpenJarvis `LlamaCppEngine` to local llama.cpp (`lfm3` alias, `http://127.0.0.1:8080/v1`); `-rea off` disables thinking.

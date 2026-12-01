@@ -6,8 +6,8 @@ Updated every feature.
 
 ## Snapshot (2026-12-02)
 - **Phase:** 1 — Engine wired + first data adapter
-- **Status:** OpenJarvis `LlamaCppEngine` wired to local llama.cpp (`lfm3`, `:8080`); `market_price` Twelve Data adapter + tool; 15 pytest tests pass; `doctor`/`price`/`ask` verified end-to-end.
-- **Last commit:** `feat(runtime): wire OpenJarvis LlamaCppEngine and add Twelve Data price adapter` (this commit)
+- **Status:** OpenJarvis `LlamaCppEngine` wired to local llama.cpp (`lfm3`, `:8080`); provider-neutral `market_price` tool + Twelve Data adapter; 21 pytest tests pass; `doctor`/`price`/`ask` verified end-to-end.
+- **Last commit:** `fix(price): make market_price provider-neutral and validate values` (this commit)
 - **Next step:** yields + DXY adapters, deterministic TA, then the Gold Snapshot pipeline.
 
 ## Done
@@ -31,7 +31,8 @@ Updated every feature.
 - Added `jarvis_ext/` extension package: provider-neutral `PriceProvider` + `TwelveDataProvider` + `market_price` tool; `config/jarvis.toml`; `scripts/jarvis.ps1` launcher.
 - Wired OpenJarvis `LlamaCppEngine` to `http://127.0.0.1:8080/v1` with model alias `lfm3`; `-rea off` disables thinking at server start.
 - Verified `doctor` (engine healthy, key set, tool registered), `price XAU/USD` (quote + 3-bar time series), and `ask` end-to-end.
-- Added 15 pytest tests (adapter, config wiring, tool registration); installed minimal deps `psutil` + `pyyaml`.
+- Added 21 pytest tests (adapter, credentials precedence, validation, config wiring, tool registration); installed minimal deps `psutil` + `pyyaml`.
+- Code review fixes: `market_price` takes an injected `PriceProvider`; non-finite/non-positive prices and invalid OHLC bars are rejected; public OpenJarvis imports.
 
 ## In progress
 - Phase 1: yields/DXY adapters, deterministic TA, Gold Snapshot pipeline.

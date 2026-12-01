@@ -8,18 +8,22 @@ from typing import Any
 
 from openjarvis.core.registry import ToolRegistry
 from openjarvis.core.types import ToolResult
-from openjarvis.tools._stubs import BaseTool, ToolSpec
+from openjarvis.tools import BaseTool, ToolSpec
 
+from jarvis_ext.data import get_price_provider
 from jarvis_ext.data.price import (
     DEFAULT_INTERVAL,
     DEFAULT_OUTPUTSIZE,
     PriceError,
+    PriceProvider,
     normalize_symbol,
     utc_now,
     validate_interval,
     validate_outputsize,
+    validate_price,
+    validate_quote,
+    validate_series,
 )
-from jarvis_ext.data.twelve_data import TwelveDataProvider
 
 _TOOL_NAME = "market_price"
 _ACTIONS = ("price", "quote", "time_series")
@@ -32,12 +36,12 @@ class MarketPriceTool(BaseTool):
     tool_id = _TOOL_NAME
     is_local = False
 
-    def __init__(self, *, provider: TwelveDataProvider | None = None) -> None:
+    def __init__(self, *, provider: PriceProvider | None = None) -> None:
         self._provider = provider
 
-    def _get_provider(self) -> TwelveDataProvider:
+    def _get_provider(self) -> PriceProvider:
         if self._provider is None:
-            self._provider = TwelveDataProvider()
+            self._provider = get_price_provider()
         return self._provider
 
     @property
@@ -81,7 +85,7 @@ class MarketPriceTool(BaseTool):
             timeout_seconds=30.0,
             required_capabilities=["network:fetch"],
             metadata={
-                "provider": "twelve_data",
+                "provider": "price_adapter",
                 "api_key_env": "TWELVE_DATA_API_KEY",
             },
         )
@@ -97,12 +101,14 @@ class MarketPriceTool(BaseTool):
                 result = {
                     "symbol": symbol,
                     "action": action,
-                    "price": provider.price(symbol),
+                    "price": validate_price(
+                        provider.price(symbol), label=f"price for {symbol}"
+                    ),
                     "source": provider.name,
                     "fetched_at": utc_now(),
                 }
             elif action == "quote":
-                result = asdict(provider.quote(symbol))
+                result = asdict(validate_quote(provider.quote(symbol)))
                 result["action"] = action
             else:
                 interval = validate_interval(
@@ -113,8 +119,10 @@ class MarketPriceTool(BaseTool):
                     if params.get("outputsize") is not None
                     else DEFAULT_OUTPUTSIZE
                 )
-                series = provider.time_series(
-                    symbol, interval=interval, outputsize=outputsize
+                series = validate_series(
+                    provider.time_series(
+                        symbol, interval=interval, outputsize=outputsize
+                    )
                 )
                 result = asdict(series)
                 result["action"] = action
@@ -126,7 +134,7 @@ class MarketPriceTool(BaseTool):
             tool_name=_TOOL_NAME,
             content=json.dumps(result, ensure_ascii=False, separators=(",", ":")),
             success=True,
-            metadata={"provider": "twelve_data", "action": action},
+            metadata={"provider": provider.name, "action": action},
         )
 
     @staticmethod

@@ -35,7 +35,8 @@ Implemented now:
 jarvis_ext/
   data/price.py          # PriceProvider protocol + quote/bar/series types + validation
   data/twelve_data.py    # TwelveDataProvider (free-tier, credential-safe)
-  tools/market_price.py  # BaseTool -> ToolRegistry "market_price"
+  data/__init__.py       # get_price_provider() composition root
+  tools/market_price.py  # BaseTool -> ToolRegistry "market_price" (injected PriceProvider)
   __main__.py            # doctor / price / ask launcher
 ```
 

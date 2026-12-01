@@ -6,8 +6,12 @@ import httpx
 import pytest
 
 from jarvis_ext.data.price import (
+    PriceBar,
     PriceError,
+    PriceQuote,
+    PriceSeries,
     normalize_symbol,
+    to_float,
     validate_interval,
     validate_outputsize,
 )
@@ -47,6 +51,13 @@ def test_interval_and_outputsize_validation() -> None:
         validate_outputsize(5001)
 
 
+def test_to_float_rejects_non_finite() -> None:
+    assert to_float("nan") is None
+    assert to_float("inf") is None
+    assert to_float("-inf") is None
+    assert to_float("3610.5") == 3610.5
+
+
 def test_quote_uses_api_key_and_normalizes_symbol() -> None:
     seen = {}
 
@@ -82,6 +93,15 @@ def test_price_parses_float() -> None:
         client=_client(lambda request: httpx.Response(200, json={"price": "3611.5"})),
     )
     assert provider.price("GOLD") == 3611.5
+
+
+def test_price_rejects_non_positive() -> None:
+    provider = TwelveDataProvider(
+        "test-key",
+        client=_client(lambda request: httpx.Response(200, json={"price": "0"})),
+    )
+    with pytest.raises(PriceError):
+        provider.price("XAU/USD")
 
 
 def test_time_series_builds_bars() -> None:
@@ -121,6 +141,30 @@ def test_time_series_builds_bars() -> None:
     assert len(series.bars) == 2
     assert series.bars[0].close == 3610.2
     assert series.bars[1].datetime == "2026-11-28"
+
+
+def test_time_series_rejects_invalid_bar() -> None:
+    provider = TwelveDataProvider(
+        "test-key",
+        client=_client(
+            lambda request: httpx.Response(
+                200,
+                json={
+                    "values": [
+                        {
+                            "datetime": "2026-12-01",
+                            "open": "3600",
+                            "high": "3590",
+                            "low": "3595",
+                            "close": "3600",
+                        }
+                    ]
+                },
+            )
+        ),
+    )
+    with pytest.raises(PriceError):
+        provider.time_series("XAU/USD")
 
 
 def test_api_error_status_is_raised() -> None:
@@ -169,6 +213,40 @@ def test_http_429_is_raised() -> None:
     assert "429" in str(exc.value)
 
 
+def test_credentials_file_key_is_used(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("TWELVE_DATA_API_KEY", raising=False)
+    monkeypatch.setattr(
+        "jarvis_ext.data.twelve_data.load_credentials",
+        lambda: {"market_price": {"TWELVE_DATA_API_KEY": "file-key"}},
+    )
+    seen = {}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen["apikey"] = request.url.params.get("apikey")
+        return httpx.Response(200, json={"price": "3611.5"})
+
+    provider = TwelveDataProvider(client=_client(handler))
+    assert provider.price("XAU/USD") == 3611.5
+    assert seen["apikey"] == "file-key"
+
+
+def test_env_key_takes_precedence_over_file(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("TWELVE_DATA_API_KEY", "env-key")
+    monkeypatch.setattr(
+        "jarvis_ext.data.twelve_data.load_credentials",
+        lambda: {"market_price": {"TWELVE_DATA_API_KEY": "file-key"}},
+    )
+    seen = {}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen["apikey"] = request.url.params.get("apikey")
+        return httpx.Response(200, json={"price": "3611.5"})
+
+    provider = TwelveDataProvider(client=_client(handler))
+    assert provider.price("XAU/USD") == 3611.5
+    assert seen["apikey"] == "env-key"
+
+
 def test_missing_key_is_reported(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("TWELVE_DATA_API_KEY", raising=False)
     monkeypatch.setattr("jarvis_ext.data.twelve_data.load_credentials", lambda: {})
@@ -205,6 +283,51 @@ def test_tool_executes_quote_and_returns_json() -> None:
     assert payload["price"] == 3610.22
     assert payload["source"] == "twelve_data"
     assert payload["action"] == "quote"
+
+
+class _FakeProvider:
+    name = "fake"
+
+    def price(self, symbol: str) -> float:
+        return 1.5
+
+    def quote(self, symbol: str) -> PriceQuote:
+        return PriceQuote(
+            symbol=symbol, price=1.5, source=self.name, fetched_at="2026-12-02T00:00:00Z"
+        )
+
+    def time_series(
+        self, symbol: str, *, interval: str = "1day", outputsize: int = 30
+    ) -> PriceSeries:
+        return PriceSeries(
+            symbol=symbol,
+            interval=interval,
+            source=self.name,
+            fetched_at="2026-12-02T00:00:00Z",
+            bars=(
+                PriceBar(
+                    datetime="2026-12-01",
+                    open=1.0,
+                    high=2.0,
+                    low=0.5,
+                    close=1.5,
+                ),
+            ),
+        )
+
+    def health(self) -> bool:
+        return True
+
+
+def test_tool_accepts_any_price_provider() -> None:
+    tool = MarketPriceTool(provider=_FakeProvider())
+    result = tool.execute(action="price", symbol="XAU/USD")
+
+    assert result.success is True
+    payload = json.loads(result.content)
+    assert payload["price"] == 1.5
+    assert payload["source"] == "fake"
+    assert result.metadata["provider"] == "fake"
 
 
 def test_tool_rejects_unknown_action() -> None:

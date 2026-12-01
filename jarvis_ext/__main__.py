@@ -17,7 +17,7 @@ _CONFIG_PATH = _ROOT / "config" / "jarvis.toml"
 def _cmd_doctor(args: argparse.Namespace) -> int:
     from openjarvis.core.config import load_config
     from openjarvis.core.registry import ToolRegistry
-    from openjarvis.engine._discovery import get_engine
+    from openjarvis.engine import get_engine
 
     from jarvis_ext.data.twelve_data import resolve_api_key
 
@@ -45,10 +45,10 @@ def _cmd_doctor(args: argparse.Namespace) -> int:
 
 
 def _cmd_price(args: argparse.Namespace) -> int:
-    from jarvis_ext.data.price import PriceError
-    from jarvis_ext.data.twelve_data import TwelveDataProvider
+    from jarvis_ext.data import get_price_provider
+    from jarvis_ext.data.price import PriceError, validate_quote, validate_series
 
-    provider = TwelveDataProvider()
+    provider = get_price_provider()
     try:
         if args.action == "price":
             payload = {
@@ -58,11 +58,13 @@ def _cmd_price(args: argparse.Namespace) -> int:
                 "source": provider.name,
             }
         elif args.action == "quote":
-            payload = asdict(provider.quote(args.symbol))
+            payload = asdict(validate_quote(provider.quote(args.symbol)))
             payload["action"] = args.action
         else:
-            series = provider.time_series(
-                args.symbol, interval=args.interval, outputsize=args.outputsize
+            series = validate_series(
+                provider.time_series(
+                    args.symbol, interval=args.interval, outputsize=args.outputsize
+                )
             )
             payload = asdict(series)
             payload["action"] = args.action
@@ -70,7 +72,9 @@ def _cmd_price(args: argparse.Namespace) -> int:
         print(f"error: {exc}", file=sys.stderr)
         return 1
     finally:
-        provider.close()
+        close = getattr(provider, "close", None)
+        if callable(close):
+            close()
     print(json.dumps(payload, ensure_ascii=False, indent=2, default=str))
     return 0
 

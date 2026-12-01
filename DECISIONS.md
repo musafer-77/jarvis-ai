@@ -100,5 +100,5 @@ Format: ID · date · status · context · decision · consequences.
 - **Date:** 2026-12-02
 - **Status:** Accepted (verified)
 - **Context:** Twelve Data is the first price source; yfinance/Stooq fallbacks are planned.
-- **Decision:** Define a `PriceProvider` protocol and `PriceQuote`/`PriceBar`/`PriceSeries` types; implement `TwelveDataProvider`; expose `market_price` as a `BaseTool` that depends on the protocol, not the vendor.
-- **Consequences:** Adapter is testable with `httpx.MockTransport`; future providers plug in without changing the tool. The tool currently reports `source="twelve_data"` and free-plan limits.
+- **Decision:** Define a `PriceProvider` protocol and `PriceQuote`/`PriceBar`/`PriceSeries` types; implement `TwelveDataProvider`; expose `market_price` as a `BaseTool` that depends on the protocol, not the vendor. `get_price_provider()` is the composition root; the tool accepts an injected provider.
+- **Consequences:** Adapter is testable with `httpx.MockTransport` and fake providers; future providers plug in without changing the tool. The tool reports the active provider's `source` and free-plan limits.

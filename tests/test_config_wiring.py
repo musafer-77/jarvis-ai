@@ -19,6 +19,9 @@ def test_config_selects_llamacpp(tmp_path: Path, monkeypatch) -> None:
     assert config.engine.llamacpp.host == "http://127.0.0.1:8080"
     assert config.intelligence.preferred_engine == "llamacpp"
     assert config.intelligence.default_model == "lfm3"
+    assert config.intelligence.provider == "local"
+    assert config.agent.tools == "market_price"
+    assert config.tools.enabled == "market_price"
 
 
 def test_market_price_tool_is_registered() -> None:

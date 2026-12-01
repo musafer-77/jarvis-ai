@@ -22,11 +22,14 @@ from jarvis_ext.data.price import (
     utc_now,
     validate_interval,
     validate_outputsize,
+    validate_price,
+    validate_quote,
+    validate_series,
 )
 
 _BASE_URL = "https://api.twelvedata.com"
 _API_KEY_ENV = "TWELVE_DATA_API_KEY"
-_TOOL_NAME = "market_price"
+_CREDENTIALS_SECTION = "market_price"
 _STATUS_DETAILS = {
     400: "the request was invalid",
     401: "the API key is missing or rejected",
@@ -59,7 +62,7 @@ def resolve_api_key() -> str | None:
         credentials = load_credentials()
     except Exception:
         credentials = {}
-    section = credentials.get(_TOOL_NAME, {})
+    section = credentials.get(_CREDENTIALS_SECTION, {})
     if isinstance(section, dict):
         value = section.get(_API_KEY_ENV)
         if isinstance(value, str) and value.strip():
@@ -144,7 +147,7 @@ class TwelveDataProvider:
         value = to_float(payload.get("price"))
         if value is None:
             raise PriceError(f"Twelve Data returned no price for {resolved}.")
-        return value
+        return validate_price(value, label=f"price for {resolved}")
 
     def quote(self, symbol: str) -> PriceQuote:
         resolved = normalize_symbol(symbol)
@@ -154,7 +157,7 @@ class TwelveDataProvider:
             value = to_float(payload.get("price"))
         if value is None:
             raise PriceError(f"Twelve Data returned no quote for {resolved}.")
-        return PriceQuote(
+        quote = PriceQuote(
             symbol=resolved,
             price=value,
             source=self.name,
@@ -170,6 +173,7 @@ class TwelveDataProvider:
                 "previous_close": to_float(payload.get("previous_close")),
             },
         )
+        return validate_quote(quote)
 
     def time_series(
         self,
@@ -200,7 +204,7 @@ class TwelveDataProvider:
         if not bars:
             raise PriceError(f"Twelve Data returned no usable bars for {resolved}.")
         meta = payload.get("meta")
-        return PriceSeries(
+        series = PriceSeries(
             symbol=resolved,
             interval=resolved_interval,
             source=self.name,
@@ -208,6 +212,7 @@ class TwelveDataProvider:
             bars=tuple(bars),
             meta=meta if isinstance(meta, dict) else {},
         )
+        return validate_series(series)
 
     def health(self) -> bool:
         """Probe the API with one price request (consumes one API credit)."""
