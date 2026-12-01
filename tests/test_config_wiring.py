@@ -1,0 +1,30 @@
+from __future__ import annotations
+
+from pathlib import Path
+
+from openjarvis.core.config import load_config
+
+import jarvis_ext  # noqa: F401
+from openjarvis.core.registry import ToolRegistry
+
+_ROOT = Path(__file__).resolve().parents[1]
+_CONFIG = _ROOT / "config" / "jarvis.toml"
+
+
+def test_config_selects_llamacpp(tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.setenv("OPENJARVIS_HOME", str(tmp_path / "home"))
+    config = load_config(_CONFIG)
+
+    assert config.engine.default == "llamacpp"
+    assert config.engine.llamacpp.host == "http://127.0.0.1:8080"
+    assert config.intelligence.preferred_engine == "llamacpp"
+    assert config.intelligence.default_model == "lfm3"
+
+
+def test_market_price_tool_is_registered() -> None:
+    assert ToolRegistry.contains("market_price")
+    tool_cls = ToolRegistry.get("market_price")
+    spec = tool_cls().spec
+    assert spec.name == "market_price"
+    assert spec.category == "finance"
+    assert "network:fetch" in spec.required_capabilities

@@ -1,7 +1,7 @@
 # ARCHITECTURE — JARVIS AI
 
 > **Status legend:** `PLANNED` = designed, not built. `IMPLEMENTED` = built and verified.
-> As of Phase 0, the upstream foundation is **cloned and verified**; our extensions are **PLANNED**.
+> As of Phase 1, engine wiring and the first price adapter are **IMPLEMENTED**; the rest of the extension is **PLANNED**.
 
 ---
 
@@ -25,13 +25,26 @@ Verified source evidence (see `RESEARCH.md` §7): `llamacpp` engine (`engine/ope
 
 **Reusable as-is:** Telegram alerts via `channels/telegram.py`; macro/calendar via `tools/fx_macro.py` (USD free).
 
-## 2. Our extension package (PLANNED)
+**Implemented wiring:** `LlamaCppEngine` → `http://127.0.0.1:8080/v1` (model `lfm3`) via `config/jarvis.toml`; verified 2026-12-02.
+
+## 2. Our extension package (PARTIALLY IMPLEMENTED)
+
+Implemented now:
+
+```
+jarvis_ext/
+  data/price.py          # PriceProvider protocol + quote/bar/series types + validation
+  data/twelve_data.py    # TwelveDataProvider (free-tier, credential-safe)
+  tools/market_price.py  # BaseTool -> ToolRegistry "market_price"
+  __main__.py            # doctor / price / ask launcher
+```
+
+Planned:
 
 ```
 jarvis_ext/
   modes/       ModeManager, personas, tool-permission gating, memory namespaces
-  data/        BaseAdapter: price, yields, calendar, news, fedwatch(derived), geopolitics
-               + validation, freshness, health, fallback, timestamped observation schema
+  data/        yields, calendar, news, fedwatch(derived), geopolitics adapters
   tools/       deterministic TA (numpy/pandas), surprise calc, anomaly, cross-market
   agents/      Gold, Forex, USD/DXY, News, Economic, Fed, Risk, Regime, Global, Master
   pipeline/    Observe→Validate→Detect→Classify→Investigate→Analyze→Synthesize→Decide→Explain→Alert→Record→Review
@@ -47,7 +60,7 @@ Provider-independent, one interface each. Primary / fallback:
 
 | Need | Primary | Fallback | Notes |
 |---|---|---|---|
-| Gold/FX price | Twelve Data (free 800/day) | yfinance, Stooq | validate freshness |
+| Gold/FX price | Twelve Data (free 800/day) | yfinance, Stooq | **IMPLEMENTED** (`market_price`); fallbacks PLANNED |
 | Yields | FRED (DGS series) | US Treasury CSV | |
 | DXY proxy | yfinance `DX-Y.NYB` | FRED `DTWEXBGS` | **derived/delayed — never official ICE DXY** |
 | Econ calendar | Forex Factory weekly export | showmytrades/biquote | ToS + rate limits |
@@ -65,11 +78,11 @@ Observe → Validate → Detect → Classify → Specialist Investigation → An
 
 ## 6. Model runtime (IMPLEMENTED — local runtime verified 2026-12-02)
 
-llama.cpp CUDA 12.4 build **b12900** at `C:\Users\rmjaw\tools\llama.cpp-cuda`, serving LFM3-1.7B-Uncensored AD-Q4_K_M (1.05 GiB) on the MX450 via **full offload `-ngl 99`** (partial offload is slower), `-c 16384` default (32K fits at 1861/2048 MiB), `--jinja`, OpenAI endpoint `http://127.0.0.1:8080/v1` for OpenJarvis `LlamaCppEngine`. Measured ~50 t/s generation. Thinking is disabled per request (`chat_template_kwargs {"enable_thinking": false}`) for direct output/tool calls. Start/stop via `scripts/start-llama-server.ps1` / `scripts/stop-llama-server.ps1`. See `RESEARCH.md` §9.
+llama.cpp CUDA 12.4 build **b12900** at `C:\Users\rmjaw\tools\llama.cpp-cuda`, serving LFM3-1.7B-Uncensored AD-Q4_K_M (1.05 GiB) on the MX450 via **full offload `-ngl 99`** (partial offload is slower), `-c 16384` default (32K fits at 1861/2048 MiB), `--jinja`, OpenAI endpoint `http://127.0.0.1:8080/v1` for OpenJarvis `LlamaCppEngine`. Measured ~50 t/s generation. Thinking is disabled at startup with `-rea off` (PowerShell 5.1 strips JSON quotes for `--chat-template-kwargs`); the model alias is `lfm3`. Start/stop via `scripts/start-llama-server.ps1` / `scripts/stop-llama-server.ps1`. See `RESEARCH.md` §9.
 
-## 7. Interfaces (PLANNED)
+## 7. Interfaces (PARTIALLY IMPLEMENTED)
 
-CLI + Python SDK first; FastAPI server (OpenAI-compatible); thin dashboard later. WorldMonitor runs as a separate optional Docker service.
+CLI (`python -m jarvis_ext doctor|price|ask`) + Python SDK implemented; FastAPI server (OpenAI-compatible) and thin dashboard planned. WorldMonitor runs as a separate optional Docker service.
 
 ## 8. Boundaries
 

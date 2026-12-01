@@ -86,5 +86,19 @@ Format: ID · date · status · context · decision · consequences.
 - **Date:** 2026-12-02
 - **Status:** Accepted (verified)
 - **Context:** MX450 (2 GB); LFM3 needs >= b11960; benchmarked `-ngl` and context sizes.
-- **Decision:** Use official CUDA 12.4 build **b12900** at `C:\Users\rmjaw\tools\llama.cpp-cuda`; serve `-ngl 99 -c 16384 --jinja --port 8080`; disable thinking per request for direct output. Scripts in `scripts/`.
-- **Consequences:** ~50 t/s generation; full offload beats partial; 32K fits but is tight (1861/2048 MiB), so 16K is the safe default.
+- **Decision:** Use official CUDA 12.4 build **b12900** at `C:\Users\rmjaw\tools\llama.cpp-cuda`; serve `-ngl 99 -c 16384 --jinja -a lfm3 --port 8080`; disable thinking at startup with `-rea off`. Scripts in `scripts/`.
+- **Consequences:** ~50 t/s generation; full offload beats partial; 32K fits but is tight (1861/2048 MiB), so 16K is the safe default. PowerShell 5.1 strips JSON quotes, so `-rea off` is preferred over `--chat-template-kwargs`.
+
+## ADR-013 — Extension package + launcher (no core fork)
+- **Date:** 2026-12-02
+- **Status:** Accepted (verified)
+- **Context:** OpenJarvis discovers tools only from its built-in import list (`tools/__init__.py`); it has no plugin or entry-point loader.
+- **Decision:** Add `jarvis_ext/` that imports `openjarvis.tools` and registers tools via `ToolRegistry`; provide a thin `python -m jarvis_ext` launcher (`scripts/jarvis.ps1`). Do not edit `openjarvis/`.
+- **Consequences:** Tools work through our launcher/SDK; the upstream `jarvis` CLI does not auto-load them. Revisit MCP if upstream CLI compatibility becomes required.
+
+## ADR-014 — Price data behind a provider-neutral adapter
+- **Date:** 2026-12-02
+- **Status:** Accepted (verified)
+- **Context:** Twelve Data is the first price source; yfinance/Stooq fallbacks are planned.
+- **Decision:** Define a `PriceProvider` protocol and `PriceQuote`/`PriceBar`/`PriceSeries` types; implement `TwelveDataProvider`; expose `market_price` as a `BaseTool` that depends on the protocol, not the vendor.
+- **Consequences:** Adapter is testable with `httpx.MockTransport`; future providers plug in without changing the tool. The tool currently reports `source="twelve_data"` and free-plan limits.

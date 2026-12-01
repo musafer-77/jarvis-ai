@@ -1,0 +1,22 @@
+# JARVIS local runtime config (OpenJarvis-compatible).
+
+[intelligence]
+default_model = "lfm3"
+preferred_engine = "llamacpp"
+provider = "local"
+temperature = 0.7
+max_tokens = 1024
+
+[engine]
+default = "llamacpp"
+
+[engine.llamacpp]
+host = "http://127.0.0.1:8080"
+
+[agent]
+default_agent = "simple"
+tools = "market_price"
+max_turns = 6
+
+[tools]
+enabled = "market_price"

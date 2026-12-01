@@ -17,8 +17,10 @@ Granular, current work. Phase-level view in `TASKS.md`. Updated every feature.
 - [x] Install llama.cpp CUDA (b12900), use downloaded LFM3 AD-Q4_K_M
 - [x] Benchmark tok/s + VRAM on laptop (~50 t/s full offload)
 - [x] Add start/stop server scripts
-- [ ] Wire OpenJarvis Engine → llama.cpp server
-- [ ] Build price/yields/DXY adapters + validation
+- [x] Wire OpenJarvis Engine → llama.cpp server (`lfm3`, `:8080`)
+- [x] Add `jarvis_ext/` launcher + `market_price` registry wiring
+- [x] Twelve Data price adapter (`market_price`) + validation + tests
+- [ ] Build yields + DXY adapters + validation
 - [ ] Build deterministic TA tool
 - [ ] Build Gold Snapshot pipeline + CLI briefing
 - [ ] Tests for stale/missing/conflict/outage

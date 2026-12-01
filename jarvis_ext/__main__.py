@@ -1,0 +1,126 @@
+"""Command-line entry point for the JARVIS extension."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from dataclasses import asdict
+from pathlib import Path
+
+import jarvis_ext  # noqa: F401
+
+_ROOT = Path(__file__).resolve().parent.parent
+_CONFIG_PATH = _ROOT / "config" / "jarvis.toml"
+
+
+def _cmd_doctor(args: argparse.Namespace) -> int:
+    from openjarvis.core.config import load_config
+    from openjarvis.core.registry import ToolRegistry
+    from openjarvis.engine._discovery import get_engine
+
+    from jarvis_ext.data.twelve_data import resolve_api_key
+
+    config = load_config(_CONFIG_PATH)
+    print(f"engine.default: {config.engine.default}")
+    print(f"engine.llamacpp.host: {config.engine.llamacpp.host}")
+    print(f"intelligence.default_model: {config.intelligence.default_model}")
+    key_state = "set" if resolve_api_key() else "missing"
+    print(f"twelve_data_key: {key_state}")
+    tool_state = "registered" if ToolRegistry.contains("market_price") else "missing"
+    print(f"tool.market_price: {tool_state}")
+    resolved = get_engine(config, "llamacpp")
+    if resolved is None:
+        print("engine: unavailable")
+        return 1
+    engine_key, engine = resolved
+    try:
+        models = engine.list_models()
+    except Exception as exc:
+        print(f"engine: {engine_key} (model listing failed: {exc})")
+        return 1
+    print(f"engine: {engine_key} healthy")
+    print(f"models: {', '.join(models) if models else '(none)'}")
+    return 0
+
+
+def _cmd_price(args: argparse.Namespace) -> int:
+    from jarvis_ext.data.price import PriceError
+    from jarvis_ext.data.twelve_data import TwelveDataProvider
+
+    provider = TwelveDataProvider()
+    try:
+        if args.action == "price":
+            payload = {
+                "symbol": args.symbol,
+                "action": args.action,
+                "price": provider.price(args.symbol),
+                "source": provider.name,
+            }
+        elif args.action == "quote":
+            payload = asdict(provider.quote(args.symbol))
+            payload["action"] = args.action
+        else:
+            series = provider.time_series(
+                args.symbol, interval=args.interval, outputsize=args.outputsize
+            )
+            payload = asdict(series)
+            payload["action"] = args.action
+    except (PriceError, ValueError) as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
+    finally:
+        provider.close()
+    print(json.dumps(payload, ensure_ascii=False, indent=2, default=str))
+    return 0
+
+
+def _cmd_ask(args: argparse.Namespace) -> int:
+    from openjarvis import Jarvis
+
+    client = Jarvis(config_path=str(_CONFIG_PATH), engine_key="llamacpp")
+    try:
+        tools = args.tools.split(",") if args.tools else None
+        answer = client.ask(
+            args.query,
+            agent=args.agent,
+            tools=tools,
+            max_tokens=args.max_tokens,
+        )
+    finally:
+        client.close()
+    print(answer)
+    return 0 if answer.strip() else 1
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(
+        prog="jarvis_ext", description="JARVIS local extension CLI"
+    )
+    sub = parser.add_subparsers(dest="command", required=True)
+
+    doctor = sub.add_parser("doctor", help="Check engine, model and tool wiring")
+    doctor.set_defaults(func=_cmd_doctor)
+
+    price = sub.add_parser("price", help="Fetch a price, quote or time series")
+    price.add_argument("symbol")
+    price.add_argument(
+        "--action", choices=["price", "quote", "time_series"], default="quote"
+    )
+    price.add_argument("--interval", default="1day")
+    price.add_argument("--outputsize", type=int, default=30)
+    price.set_defaults(func=_cmd_price)
+
+    ask = sub.add_parser("ask", help="Ask the local model")
+    ask.add_argument("query")
+    ask.add_argument("--agent", default=None)
+    ask.add_argument("--tools", default=None)
+    ask.add_argument("--max-tokens", type=int, default=256)
+    ask.set_defaults(func=_cmd_ask)
+
+    args = parser.parse_args(argv)
+    return args.func(args)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

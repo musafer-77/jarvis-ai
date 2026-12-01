@@ -1,0 +1,234 @@
+from __future__ import annotations
+
+import json
+
+import httpx
+import pytest
+
+from jarvis_ext.data.price import (
+    PriceError,
+    normalize_symbol,
+    validate_interval,
+    validate_outputsize,
+)
+from jarvis_ext.data.twelve_data import TwelveDataProvider
+from jarvis_ext.tools.market_price import MarketPriceTool
+
+
+def _client(handler) -> httpx.Client:
+    return httpx.Client(
+        base_url="https://api.twelvedata.com",
+        transport=httpx.MockTransport(handler),
+    )
+
+
+def test_normalize_symbol() -> None:
+    assert normalize_symbol("xauusd") == "XAU/USD"
+    assert normalize_symbol("GOLD") == "XAU/USD"
+    assert normalize_symbol("eur/usd") == "EUR/USD"
+    assert normalize_symbol("AAPL") == "AAPL"
+
+
+def test_normalize_symbol_rejects_bad_input() -> None:
+    with pytest.raises(ValueError):
+        normalize_symbol("")
+    with pytest.raises(ValueError):
+        normalize_symbol("XAU USD!")
+
+
+def test_interval_and_outputsize_validation() -> None:
+    assert validate_interval("1DAY") == "1day"
+    assert validate_outputsize(None) == 30
+    with pytest.raises(ValueError):
+        validate_interval("2day")
+    with pytest.raises(ValueError):
+        validate_outputsize(0)
+    with pytest.raises(ValueError):
+        validate_outputsize(5001)
+
+
+def test_quote_uses_api_key_and_normalizes_symbol() -> None:
+    seen = {}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen["symbol"] = request.url.params.get("symbol")
+        seen["apikey"] = request.url.params.get("apikey")
+        return httpx.Response(
+            200,
+            json={
+                "symbol": "XAU/USD",
+                "name": "Gold Spot",
+                "currency": "USD",
+                "close": "3610.22",
+                "change": "5.10",
+                "percent_change": "0.14",
+                "is_market_open": True,
+            },
+        )
+
+    provider = TwelveDataProvider("test-key", client=_client(handler))
+    quote = provider.quote("XAUUSD")
+
+    assert seen == {"symbol": "XAU/USD", "apikey": "test-key"}
+    assert quote.symbol == "XAU/USD"
+    assert quote.price == 3610.22
+    assert quote.change == 5.10
+    assert quote.is_market_open is True
+
+
+def test_price_parses_float() -> None:
+    provider = TwelveDataProvider(
+        "test-key",
+        client=_client(lambda request: httpx.Response(200, json={"price": "3611.5"})),
+    )
+    assert provider.price("GOLD") == 3611.5
+
+
+def test_time_series_builds_bars() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        assert request.url.params.get("interval") == "1day"
+        assert request.url.params.get("outputsize") == "2"
+        return httpx.Response(
+            200,
+            json={
+                "meta": {"symbol": "XAU/USD", "interval": "1day"},
+                "values": [
+                    {
+                        "datetime": "2026-12-01",
+                        "open": "3600.1",
+                        "high": "3620.2",
+                        "low": "3590.3",
+                        "close": "3610.2",
+                        "volume": "123",
+                    },
+                    {
+                        "datetime": "2026-11-28",
+                        "open": "3590.0",
+                        "high": "3605.0",
+                        "low": "3580.0",
+                        "close": "3600.1",
+                        "volume": "100",
+                    },
+                ],
+                "status": "ok",
+            },
+        )
+
+    provider = TwelveDataProvider("test-key", client=_client(handler))
+    series = provider.time_series("XAU/USD", interval="1day", outputsize=2)
+
+    assert series.symbol == "XAU/USD"
+    assert len(series.bars) == 2
+    assert series.bars[0].close == 3610.2
+    assert series.bars[1].datetime == "2026-11-28"
+
+
+def test_api_error_status_is_raised() -> None:
+    provider = TwelveDataProvider(
+        "test-key",
+        client=_client(
+            lambda request: httpx.Response(
+                200,
+                json={"code": 429, "message": "rate limit exceeded", "status": "error"},
+            )
+        ),
+    )
+    with pytest.raises(PriceError) as exc:
+        provider.quote("XAU/USD")
+    assert "429" in str(exc.value)
+    assert "rate limit" in str(exc.value)
+
+
+def test_api_error_redacts_key() -> None:
+    provider = TwelveDataProvider(
+        "secret-key",
+        client=_client(
+            lambda request: httpx.Response(
+                200,
+                json={
+                    "code": 401,
+                    "message": "invalid key secret-key",
+                    "status": "error",
+                },
+            )
+        ),
+    )
+    with pytest.raises(PriceError) as exc:
+        provider.price("XAU/USD")
+    assert "secret-key" not in str(exc.value)
+    assert "[REDACTED]" in str(exc.value)
+
+
+def test_http_429_is_raised() -> None:
+    provider = TwelveDataProvider(
+        "test-key",
+        client=_client(lambda request: httpx.Response(429)),
+    )
+    with pytest.raises(PriceError) as exc:
+        provider.price("XAU/USD")
+    assert "429" in str(exc.value)
+
+
+def test_missing_key_is_reported(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("TWELVE_DATA_API_KEY", raising=False)
+    monkeypatch.setattr("jarvis_ext.data.twelve_data.load_credentials", lambda: {})
+    monkeypatch.setattr(
+        "jarvis_ext.data.twelve_data._windows_user_env", lambda name: None
+    )
+    provider = TwelveDataProvider(
+        client=_client(lambda request: httpx.Response(200, json={}))
+    )
+    with pytest.raises(PriceError) as exc:
+        provider.price("XAU/USD")
+    assert "TWELVE_DATA_API_KEY" in str(exc.value)
+
+
+def test_tool_executes_quote_and_returns_json() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            200,
+            json={
+                "symbol": "XAU/USD",
+                "name": "Gold Spot",
+                "currency": "USD",
+                "close": "3610.22",
+            },
+        )
+
+    provider = TwelveDataProvider("test-key", client=_client(handler))
+    tool = MarketPriceTool(provider=provider)
+    result = tool.execute(action="quote", symbol="GOLD")
+
+    assert result.success is True
+    payload = json.loads(result.content)
+    assert payload["symbol"] == "XAU/USD"
+    assert payload["price"] == 3610.22
+    assert payload["source"] == "twelve_data"
+    assert payload["action"] == "quote"
+
+
+def test_tool_rejects_unknown_action() -> None:
+    tool = MarketPriceTool()
+    result = tool.execute(action="unknown", symbol="XAU/USD")
+    assert result.success is False
+    assert "action must be one of" in result.content
+
+
+def test_tool_redacts_key_on_error() -> None:
+    provider = TwelveDataProvider(
+        "secret-key",
+        client=_client(
+            lambda request: httpx.Response(
+                200,
+                json={
+                    "code": 401,
+                    "message": "invalid key secret-key",
+                    "status": "error",
+                },
+            )
+        ),
+    )
+    tool = MarketPriceTool(provider=provider)
+    result = tool.execute(action="price", symbol="XAU/USD")
+    assert result.success is False
+    assert "secret-key" not in result.content

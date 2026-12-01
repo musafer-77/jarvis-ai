@@ -5,10 +5,10 @@ Updated every feature.
 ---
 
 ## Snapshot (2026-12-02)
-- **Phase:** 1 — Local model bring-up
-- **Status:** Local runtime verified: llama.cpp CUDA b12900 + LFM3 AD-Q4_K_M running on MX450 (~50 t/s); OpenAI endpoint on `:8080` tested; start/stop scripts added.
-- **Last commit:** `chore(skills): add local agent skill set and lockfile` (plus Phase 1 bring-up commit pending)
-- **Next step:** wire OpenJarvis `LlamaCppEngine`; build price/yields/DXY adapters with validation.
+- **Phase:** 1 — Engine wired + first data adapter
+- **Status:** OpenJarvis `LlamaCppEngine` wired to local llama.cpp (`lfm3`, `:8080`); `market_price` Twelve Data adapter + tool; 15 pytest tests pass; `doctor`/`price`/`ask` verified end-to-end.
+- **Last commit:** `feat(runtime): wire OpenJarvis LlamaCppEngine and add Twelve Data price adapter` (this commit)
+- **Next step:** yields + DXY adapters, deterministic TA, then the Gold Snapshot pipeline.
 
 ## Done
 - Hardware/environment detected and recorded.
@@ -28,12 +28,16 @@ Updated every feature.
 - Verified OpenAI endpoint on `:8080` (`/health`, `/v1/models`, `/v1/chat/completions`); thinking-off reply works.
 - Added `scripts/start-llama-server.ps1` + `scripts/stop-llama-server.ps1`; ADR-012.
 - Twelve Data key stored as User env var `TWELVE_DATA_API_KEY`; verified `XAU/USD` time-series + quote (Basic: 8/min, 800/day).
+- Added `jarvis_ext/` extension package: provider-neutral `PriceProvider` + `TwelveDataProvider` + `market_price` tool; `config/jarvis.toml`; `scripts/jarvis.ps1` launcher.
+- Wired OpenJarvis `LlamaCppEngine` to `http://127.0.0.1:8080/v1` with model alias `lfm3`; `-rea off` disables thinking at server start.
+- Verified `doctor` (engine healthy, key set, tool registered), `price XAU/USD` (quote + 3-bar time series), and `ask` end-to-end.
+- Added 15 pytest tests (adapter, config wiring, tool registration); installed minimal deps `psutil` + `pyyaml`.
 
 ## In progress
-- Phase 1: data adapters + OpenJarvis engine wiring (no extension code yet).
+- Phase 1: yields/DXY adapters, deterministic TA, Gold Snapshot pipeline.
 
 ## Blockers
 - None for now.
 
 ## Not implemented
-- Everything in `ARCHITECTURE.md` is PLANNED. No product code exists yet.
+- Most of `ARCHITECTURE.md` is still PLANNED; engine wiring + the Twelve Data price adapter are IMPLEMENTED.

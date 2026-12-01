@@ -4,6 +4,12 @@ Append-only. Newest under "Unreleased".
 
 ## Unreleased
 
+### 2026-12-02 — Phase 1: engine wired + Twelve Data price adapter
+- Added `jarvis_ext/` (provider-neutral `PriceProvider` + `TwelveDataProvider` + `market_price` tool), `config/jarvis.toml`, and `scripts/jarvis.ps1`.
+- Wired OpenJarvis `LlamaCppEngine` to local llama.cpp (`lfm3` alias, `http://127.0.0.1:8080/v1`); `-rea off` disables thinking.
+- Verified `doctor`, `price XAU/USD` (quote + 3-bar time series), and `ask` end-to-end; 15 pytest tests pass.
+- Installed minimal deps `psutil` + `pyyaml` for memory context injection; key resolves from process env, `credentials.toml`, or Windows User env.
+
 ### 2026-12-02 — Twelve Data key configured
 - Stored key as User env var `TWELVE_DATA_API_KEY` (not in repo).
 - Verified `XAU/USD` daily time-series and quote; Basic plan (8/min, 800/day).

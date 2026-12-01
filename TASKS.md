@@ -13,15 +13,15 @@ Phase-level view. Day-to-day actions live in `TODO.md`. Status: TODO / IN PROGRE
 - [x] Research The Free Chart (verdict: manual only)
 - [x] Lock decisions (model, DXY proxy, WorldMonitor, Telegram, Twelve Data)
 - [x] Scaffold 12 project docs
-- [ ] Clone OpenJarvis and verify at source level (engines, scheduler, MCP, memory)
-- [ ] Verify LFM Open License v1.0 personal-use terms
-- [ ] Confirm llama.cpp LFM3 support + MX450 partial-offload settings
+- [x] Clone OpenJarvis and verify at source level (engines, scheduler, MCP, memory)
+- [x] Verify LFM Open License v1.0 personal-use terms
+- [x] Confirm llama.cpp LFM3 support + MX450 offload settings
 
 ## Phase 1 — v0 "Gold Snapshot"
-- [ ] Install/configure llama.cpp + LFM3 (Q4) locally
-- [ ] Benchmark tok/s + RAM on this laptop
-- [ ] Wire OpenJarvis Engine to llama.cpp server
-- [ ] Price adapter (Twelve Data → yfinance) with validation
+- [x] Install/configure llama.cpp + LFM3 (Q4) locally
+- [x] Benchmark tok/s + RAM on this laptop
+- [x] Wire OpenJarvis Engine to llama.cpp server
+- [x] Price adapter (Twelve Data) with validation + `market_price` tool
 - [ ] FRED yields adapter + DXY proxy adapter
 - [ ] Deterministic TA tool (EMA/RSI/ATR/ADX/BB + regime)
 - [ ] Gold Snapshot pipeline (Observe→…→BUY/SELL/WAIT + explanation)
