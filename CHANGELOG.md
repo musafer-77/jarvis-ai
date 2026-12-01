@@ -4,6 +4,10 @@ Append-only. Newest under "Unreleased".
 
 ## Unreleased
 
+### 2026-12-02 — Twelve Data key configured
+- Stored key as User env var `TWELVE_DATA_API_KEY` (not in repo).
+- Verified `XAU/USD` daily time-series and quote; Basic plan (8/min, 800/day).
+
 ### 2026-12-02 — Phase 1: local model runtime verified
 - Installed official llama.cpp **CUDA 12.4 build b12900** at `C:\Users\rmjaw\tools\llama.cpp-cuda` (CUDA0 = MX450 detected).
 - Ran `AtomicChat/LFM3-1.7B-Uncensored-GGUF` AD-Q4_K_M: CPU ~16 t/s; full offload `-ngl 99` ~50 t/s (partial offload slower).

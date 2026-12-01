@@ -13,7 +13,7 @@ Granular, current work. Phase-level view in `TASKS.md`. Updated every feature.
 - [x] Commit agent skill set (`.agents/` + `skills-lock.json`)
 
 ## Next — Phase 1
-- [ ] Get Twelve Data free key
+- [x] Get Twelve Data free key (stored as User env var `TWELVE_DATA_API_KEY`; XAU/USD verified)
 - [x] Install llama.cpp CUDA (b12900), use downloaded LFM3 AD-Q4_K_M
 - [x] Benchmark tok/s + VRAM on laptop (~50 t/s full offload)
 - [x] Add start/stop server scripts

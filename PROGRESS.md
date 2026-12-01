@@ -8,7 +8,7 @@ Updated every feature.
 - **Phase:** 1 — Local model bring-up
 - **Status:** Local runtime verified: llama.cpp CUDA b12900 + LFM3 AD-Q4_K_M running on MX450 (~50 t/s); OpenAI endpoint on `:8080` tested; start/stop scripts added.
 - **Last commit:** `chore(skills): add local agent skill set and lockfile` (plus Phase 1 bring-up commit pending)
-- **Next step:** store Twelve Data key and test `XAU/USD`; wire OpenJarvis `LlamaCppEngine`; build price/yields/DXY adapters.
+- **Next step:** wire OpenJarvis `LlamaCppEngine`; build price/yields/DXY adapters with validation.
 
 ## Done
 - Hardware/environment detected and recorded.
@@ -27,12 +27,13 @@ Updated every feature.
 - Verified contexts 4K/8K/16K/32K at `-ngl 99` (32K = 1861/2048 MiB); default 16K.
 - Verified OpenAI endpoint on `:8080` (`/health`, `/v1/models`, `/v1/chat/completions`); thinking-off reply works.
 - Added `scripts/start-llama-server.ps1` + `scripts/stop-llama-server.ps1`; ADR-012.
+- Twelve Data key stored as User env var `TWELVE_DATA_API_KEY`; verified `XAU/USD` time-series + quote (Basic: 8/min, 800/day).
 
 ## In progress
 - Phase 1: data adapters + OpenJarvis engine wiring (no extension code yet).
 
 ## Blockers
-- Twelve Data free key needed (user) to test the price adapter.
+- None for now.
 
 ## Not implemented
 - Everything in `ARCHITECTURE.md` is PLANNED. No product code exists yet.

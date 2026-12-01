@@ -8,7 +8,7 @@ Kept in repo root. Updated every session/feature. (The `handoff` skill's temp co
 Phase 1: local model runtime is working; next are the first data adapters and engine wiring.
 
 ## Next action
-1. Obtain Twelve Data free key (user) → `setx TWELVE_DATA_API_KEY`, test `XAU/USD`.
+1. (Done) Twelve Data key stored in User env `TWELVE_DATA_API_KEY`; `XAU/USD` verified.
 2. Wire OpenJarvis `LlamaCppEngine` → `http://127.0.0.1:8080/v1` (start via `scripts/start-llama-server.ps1`).
 3. Build price/yields/DXY adapters with validation + fallback.
 4. Runtime verified: llama.cpp CUDA b12900, LFM3 AD-Q4_K_M, `-ngl 99`, ctx 16384, ~50 t/s (RESEARCH §9, ADR-012).
