@@ -13,7 +13,7 @@ Format: ID · date · status · context · decision · consequences.
 
 ## ADR-002 — Local model: LFM3-1.7B-Uncensored
 - **Date:** 2026-12-01
-- **Status:** Accepted (license to verify before build)
+- **Status:** Accepted (license VERIFIED — LFM Open License v1.0, personal/research use free)
 - **Context:** ~1.7B local model; candidates LFM3-1.7B-Uncensored vs Qwen3.5-2B-MoE-A1.3B-abliterated.
 - **Decision:** LFM3-1.7B-Uncensored (Q4 GGUF). Purpose-built for agentic tool-calling/structured output; proven on MX550-class GPU (~60 tok/s, ~2.3 GB peak); dense, well supported in llama.cpp.
 - **Rejected:** Qwen MoE-ified model — untrained community conversion, bleeding-edge llama.cpp, quality risk.
@@ -74,3 +74,10 @@ Format: ID · date · status · context · decision · consequences.
 - **Context:** OpenJarvis ships `tools/fx_macro.py` backed by FXMacroData REST; USD releases/calendar answer without a key.
 - **Decision:** Evaluate `fx_macro` as a free USD economic-data source alongside Forex Factory/FRED; document any key requirement.
 - **Consequences:** Possible simplification of the economic-calendar adapter; verify coverage and ToS before relying on it.
+
+## ADR-011 — Pin llama.cpp >= v0.8.0 (b11960) for LFM3
+- **Date:** 2026-12-01
+- **Status:** Accepted
+- **Context:** LFM3 (`lfm3` arch) was added to llama.cpp in v0.8.0 (b11960, 2026-10-28). Older builds cannot load LFM3.
+- **Decision:** Use a llama.cpp build >= v0.8.0/b11960 (Windows CUDA cu12 build for MX450); document the version in `RESEARCH.md` §9.
+- **Consequences:** No "latest random" builds; record the exact build used for reproducibility. MX450 offload via `-ngl N` (partial) to be benchmarked.

@@ -4,6 +4,12 @@ Append-only. Newest under "Unreleased".
 
 ## Unreleased
 
+### 2026-12-01 — Phase 0 verification complete
+- Committed agent skill set: `.agents/` (14 skills) + `skills-lock.json`; gitignored machine-local `.claude/` symlink mirror (`b6555d0`).
+- Verified **LFM Open License v1.0**: Apache-2.0-based; personal/research free, commercial free under $10M, attribution required (RESEARCH §9).
+- Verified **llama.cpp LFM3** support requires >= v0.8.0/b11960; documented MX450 partial-offload approach (ADR-011).
+- Resolved OPEN_QUESTIONS #1 (license) and #9 (skills tracking).
+
 ### 2026-12-01 — OpenJarvis cloned and verified
 - Cloned OpenJarvis (shallow, `2e3203b`) to `openjarvis/`; excluded from git via `.gitignore`.
 - Source-verified: `llamacpp` engine, `TaskScheduler`, `MemoryService`, `OrchestratorAgent`, MCP layer, `Jarvis` SDK, first-class Telegram channel, `fx_macro` tool.

@@ -24,7 +24,7 @@ Labels: VERIFIED FACT · RESEARCH FINDING · ASSUMPTION · PROPOSAL · UNRESOLVE
 - Verdict: near-ideal foundation; extend via registries, do not fork.
 
 ## 3. Models (VERIFIED FACT — Hugging Face)
-**LFM3-1.7B-Uncensored (AtomicChat GGUF):** 1.73B dense tri-hybrid (13 gated short-conv + 5 sliding-window attn + 6 global attn), 256K context, 128K vocab, native tool calling, structured outputs, agent-harness post-trained. Q4_K_M ≈ 1.13 GB; peak ~2.3 GB; ~60 tok/s on MX550; research ~73.6, agent ~76.3, coding ~33.6. License **LFM Open License v1.0** (UNRESOLVED — verify personal use).
+**LFM3-1.7B-Uncensored (AtomicChat GGUF):** 1.73B dense tri-hybrid (24 layers: 13 gated short-conv + 5 sliding-window attn + 6 global attn), 256K context, 128K vocab, native tool calling, structured outputs, agent-harness post-trained. AD-Q4_K_M ≈ 1.13 GB, AD-Q6_K ≈ 1.59 GB. License **LFM Open License v1.0** (VERIFIED — see §9).
 
 **Qwen3.5-2B-MoE-A1.3B-abliterated:** Apache-2.0, qwen35moe arch, top-12/32 experts (1.32B active). MoE conversion **not retrained**; needs bleeding-edge llama.cpp; keep thinking off. Experimental → fallback only.
 
@@ -47,7 +47,7 @@ Labels: VERIFIED FACT · RESEARCH FINDING · ASSUMPTION · PROPOSAL · UNRESOLVE
 - **No public REST/data API** (SPA, client-rendered). DXY coverage unverified.
 - Verdict: **manual companion only** (replay, visual study, Telegram alerts). Not an automated data source.
 
-## 8. OpenJarvis source-level verification (VERIFIED FACT — clone @ 2e3203b, 2026-12-01)
+## 7. OpenJarvis source-level verification (VERIFIED FACT — clone @ 2e3203b, 2026-12-01)
 Cloned to `openjarvis/` (shallow). Evidence:
 - **Engine:** `src/openjarvis/engine/openai_compat_engines.py:11` registers `llamacpp` → `LlamaCppEngine` at `http://localhost:8080/v1`. `core/config.py:266 recommend_engine()` returns `"llamacpp"` for no-GPU and generic fallback (lines 270, 285). `core/config.py:114 _detect_nvidia_gpu()` parses `nvidia-smi` (name/VRAM).
 - **Scheduler:** `src/openjarvis/scheduler/scheduler.py:77 class TaskScheduler` with `create_task/list/pause/resume/cancel`, `_poll_loop`, `_compute_next_cron`; `scheduler/store.py:52 SchedulerStore` persists run logs.
@@ -65,8 +65,23 @@ Cloned to `openjarvis/` (shallow). Evidence:
 - Alerts can reuse OpenJarvis's `channels/telegram.py` instead of a bespoke client (ADR-009).
 - `fx_macro` gives free USD macro/calendar data out of the box; a candidate economic-data source (ADR-010).
 
-## 7. Zero-cost feasibility (RESEARCH FINDING)
+## 8. Zero-cost feasibility (RESEARCH FINDING)
 - **Fully free:** local model, OpenJarvis, deterministic TA, memory, scheduler, Telegram bot alerts, FRED, Treasury yields, yfinance/Twelve Data/Stooq, Forex Factory weekly, RSS/GDELT, derived FedWatch.
 - **Free with restrictions:** Twelve Data (800/day), Forex Factory (Cloudflare/ToS), yfinance (unofficial), WorldMonitor self-host (heavy AGPL), DXY (proxy), FedWatch (derived).
 - **Difficult free:** low-latency real-time tick gold/FX; reliable historical econ actuals + revisions; institutional consensus forecasts.
 - **UNAVAILABLE UNDER ZERO-COST CONSTRAINT:** official CME FedWatch API, licensed redistributable real-time market data, official DXY, Bloomberg/Reuters-tier news, professional consensus feeds at scale.
+
+## 9. LFM license + llama.cpp runtime (VERIFIED FACT — 2026-12-01)
+**License — LFM Open License v1.0 (liquid.ai/lfm-license):**
+- Based on Apache 2.0: royalty-free, perpetual rights to use, modify, fine-tune, and distribute the model and derivatives. **No copyleft** (fine-tunes may stay proprietary). **Attribution required** (retain copyright/license/NOTICE, mark modified files).
+- **Commercial-use threshold:** free commercial use only while the Legal Entity (incl. affiliates) has annual revenue **< $10M USD**; at/above that, a paid Liquid AI license is required.
+- **Research, education, and qualified non-profit use: free with no revenue limit.**
+- **Verdict for JARVIS:** personal, local, non-redistributed use is squarely permitted. Our use is free and compliant, provided we keep the LICENSE/attribution when redistributing. The AtomicChat derivative is tagged `license: other` = `lfm-open-license-v1.0`; the uncensored edit is our responsibility to use lawfully.
+
+**llama.cpp runtime:**
+- `lfm3` architecture added in llama.cpp **v0.8.0 (build b11960, 2026-10-28)**; `LLM_ARCH_LFM3` present in `src/llama-arch.h`. LFM3 **requires v0.8.0/b11960 or later** (AtomicChat merged via PR #31252 at `19cce69`).
+- Windows builds: CPU `llama-*-bin-win-avx2-x64.zip`; NVIDIA `llama-*-bin-win-cu12-x64.zip` (CUDA; MX450 = Turing, compute 7.5, CUDA-12 capable).
+- Download: `hf download AtomicChat/LFM3-1.7B-Uncensored-GGUF LFM3-1.7B-Uncensored-AD-Q4_K_M.gguf --local-dir .`
+- Run: `llama-cli -hf AtomicChat/LFM3-1.7B-Uncensored-GGUF:AD-Q4_K_M -p "Hello"`.
+- Recommended sampling (agents/tools): `temperature=0.1, top_k=50, repetition_penalty=1.1`; tool calling needs the model chat template (`--jinja` on the server).
+- **MX450 2 GB offload (PROPOSAL — must benchmark):** partial offload via `-ngl N` (alias `--n-gpu-layers N`), start small (e.g. `-ngl 12–16`) with `-c 4096` (or 8192) and `--flash-attn`; raise/lower N until VRAM is just under 2 GB. Full `-ngl 99` is not viable for long contexts (KV cache). Tune N/context/quant in Phase 1 benchmark.

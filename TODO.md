@@ -7,9 +7,10 @@ Granular, current work. Phase-level view in `TASKS.md`. Updated every feature.
 - [x] Clone OpenJarvis into `openjarvis/` (@ `2e3203b`)
 - [x] Inspect source: Engine, Memory, Agent, Tool, Scheduler, MCP, config
 - [x] Update `ARCHITECTURE.md` + `RESEARCH.md` with file-level evidence
-- [ ] Verify LFM Open License v1.0 personal-use terms → record in `RESEARCH.md`
-- [ ] Confirm llama.cpp LFM3 support + MX450 partial-offload flags
+- [x] Verify LFM Open License v1.0 personal-use terms → recorded in `RESEARCH.md` §9
+- [x] Confirm llama.cpp LFM3 support (>= v0.8.0/b11960) + MX450 `-ngl` partial-offload flags
 - [x] Commit Phase 0 docs as feature #1
+- [x] Commit agent skill set (`.agents/` + `skills-lock.json`)
 
 ## Next — Phase 1 (after Phase 0 approved)
 - [ ] Get Twelve Data free key

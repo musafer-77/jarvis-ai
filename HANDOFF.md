@@ -5,13 +5,14 @@ Kept in repo root. Updated every session/feature. (The `handoff` skill's temp co
 ---
 
 ## Current focus
-Phase 0 remainder: LFM license verification + llama.cpp LFM3/MX450 flags, then kick off Phase 1.
+Phase 0 is complete. Next is Phase 1: local model bring-up and first data adapters.
 
 ## Next action
-1. Verify LFM Open License v1.0 personal-use terms → record in `RESEARCH.md`.
-2. Confirm llama.cpp LFM3 arch support + MX450 partial-offload flags (`-ngl`, `--n-gpu-layers`).
-3. Begin Phase 1: obtain Twelve Data free key; install llama.cpp; download LFM3 Q4; benchmark.
-4. (Docs already committed as feature #1; OpenJarvis cloned @ `2e3203b`.)
+1. Obtain Twelve Data free key (user).
+2. Install llama.cpp >= v0.8.0/b11960 (Windows CUDA cu12 build) and download `AtomicChat/LFM3-1.7B-Uncensored-GGUF` AD-Q4_K_M.
+3. Benchmark MX450 partial offload (`-ngl N`, `-c 4096–8192`, `--flash-attn`); record tok/s + RAM.
+4. Wire OpenJarvis `LlamaCppEngine` → llama.cpp server; build price/yields/DXY adapters.
+5. Phase 0 done: docs committed, skills committed (`b6555d0`), OpenJarvis cloned @ `2e3203b`, LFM license + llama.cpp LFM3 verified (RESEARCH §9, ADR-011).
 
 ## Suggested skills for next session
 - `implement` — when starting Phase 1 build work.

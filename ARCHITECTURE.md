@@ -21,7 +21,7 @@ OpenJarvis is the upstream framework (Apache-2.0). Its primitives we intend to r
 
 Rule: **extend via registries/ABCs; do not fork the core.**
 
-Verified source evidence (see `RESEARCH.md` §8): `llamacpp` engine (`engine/openai_compat_engines.py:11`), `TaskScheduler` (`scheduler/scheduler.py:77`), `MemoryService`/`FactStoreRegistry("local")` (`memory/`), `OrchestratorAgent` (`agents/orchestrator.py:64`), MCP (`mcp/`), `Jarvis` SDK (`sdk.py:124`), and a first-class **Telegram channel** (`channels/telegram.py`).
+Verified source evidence (see `RESEARCH.md` §7): `llamacpp` engine (`engine/openai_compat_engines.py:11`), `TaskScheduler` (`scheduler/scheduler.py:77`), `MemoryService`/`FactStoreRegistry("local")` (`memory/`), `OrchestratorAgent` (`agents/orchestrator.py:64`), MCP (`mcp/`), `Jarvis` SDK (`sdk.py:124`), and a first-class **Telegram channel** (`channels/telegram.py`).
 
 **Reusable as-is:** Telegram alerts via `channels/telegram.py`; macro/calendar via `tools/fx_macro.py` (USD free).
 
@@ -63,9 +63,9 @@ EMA/SMA/RSI/ATR/ADX/Bollinger, swing highs/lows, support/resistance, market stru
 
 Observe → Validate → Detect → Classify → Specialist Investigation → Analyze → Master Synthesis → Decision (BUY/SELL/WAIT/NO CLEAR DIRECTION) → Explanation → Alert → Record → Review.
 
-## 6. Model runtime (PLANNED)
+## 6. Model runtime (PLANNED — requirements VERIFIED)
 
-llama.cpp serving LFM3-1.7B-Uncensored (Q4), partial GPU offload to MX450 (2 GB) with CPU fallback; OpenAI-compatible endpoint consumed by OpenJarvis Engine.
+llama.cpp (>= v0.8.0 / b11960, which adds `lfm3`) serving LFM3-1.7B-Uncensored AD-Q4_K_M (~1.13 GB), partial GPU offload to MX450 (2 GB) via `-ngl N` + `-c 4096–8192` + `--flash-attn`, CPU (AVX-512) fallback; OpenAI-compatible endpoint (`localhost:8080/v1`) consumed by OpenJarvis `LlamaCppEngine`. Sampling for tools: temp 0.1, top_k 50, repetition_penalty 1.1; `--jinja` for the chat template. Exact `-ngl`/context to be benchmarked (Phase 1). See `RESEARCH.md` §9.
 
 ## 7. Interfaces (PLANNED)
 
