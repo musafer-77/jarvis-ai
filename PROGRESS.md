@@ -7,7 +7,7 @@ Updated every feature.
 ## Snapshot (2026-12-01)
 - **Phase:** 0 — Research & Architecture
 - **Status:** Docs complete; OpenJarvis cloned @ `2e3203b` and source-verified. Feature #1 committed.
-- **Last commit:** `docs: scaffold project documentation and agent rules (Phase 0)`
+- **Last commit:** `d89009a` docs: scaffold project documentation and agent rules (Phase 0)
 - **Next step:** verify LFM Open License v1.0 + llama.cpp LFM3/MX450 flags, then begin Phase 1.
 
 ## Done
