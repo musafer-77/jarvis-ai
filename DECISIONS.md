@@ -81,3 +81,10 @@ Format: ID · date · status · context · decision · consequences.
 - **Context:** LFM3 (`lfm3` arch) was added to llama.cpp in v0.8.0 (b11960, 2026-10-28). Older builds cannot load LFM3.
 - **Decision:** Use a llama.cpp build >= v0.8.0/b11960 (Windows CUDA cu12 build for MX450); document the version in `RESEARCH.md` §9.
 - **Consequences:** No "latest random" builds; record the exact build used for reproducibility. MX450 offload via `-ngl N` (partial) to be benchmarked.
+
+## ADR-012 — Local runtime: CUDA b12900, full offload, ctx 16384
+- **Date:** 2026-12-02
+- **Status:** Accepted (verified)
+- **Context:** MX450 (2 GB); LFM3 needs >= b11960; benchmarked `-ngl` and context sizes.
+- **Decision:** Use official CUDA 12.4 build **b12900** at `C:\Users\rmjaw\tools\llama.cpp-cuda`; serve `-ngl 99 -c 16384 --jinja --port 8080`; disable thinking per request for direct output. Scripts in `scripts/`.
+- **Consequences:** ~50 t/s generation; full offload beats partial; 32K fits but is tight (1861/2048 MiB), so 16K is the safe default.

@@ -4,11 +4,11 @@ Updated every feature.
 
 ---
 
-## Snapshot (2026-12-01)
-- **Phase:** 0 — Research & Architecture
-- **Status:** Phase 0 complete. Docs, skills, OpenJarvis clone, LFM license, and llama.cpp LFM3 requirements all verified and committed.
-- **Last commit:** `chore(skills): add local agent skill set and lockfile` (plus Phase 0 verification commit)
-- **Next step:** begin Phase 1 — Twelve Data key, install llama.cpp >= v0.8.0, download LFM3 AD-Q4_K_M, benchmark MX450 `-ngl`.
+## Snapshot (2026-12-02)
+- **Phase:** 1 — Local model bring-up
+- **Status:** Local runtime verified: llama.cpp CUDA b12900 + LFM3 AD-Q4_K_M running on MX450 (~50 t/s); OpenAI endpoint on `:8080` tested; start/stop scripts added.
+- **Last commit:** `chore(skills): add local agent skill set and lockfile` (plus Phase 1 bring-up commit pending)
+- **Next step:** store Twelve Data key and test `XAU/USD`; wire OpenJarvis `LlamaCppEngine`; build price/yields/DXY adapters.
 
 ## Done
 - Hardware/environment detected and recorded.
@@ -22,12 +22,17 @@ Updated every feature.
 - llama.cpp LFM3 support confirmed: requires >= v0.8.0/b11960; MX450 partial offload via `-ngl N` + `-c 4096–8192` + `--flash-attn` (ADR-011).
 - Agent skill set committed (`.agents/` + `skills-lock.json`; `.claude/` gitignored).
 
+- Installed llama.cpp **CUDA 12.4 b12900** (`C:\Users\rmjaw\tools\llama.cpp-cuda`); CUDA0 = MX450 detected.
+- Verified LFM3 AD-Q4_K_M loads; benchmarked: CPU ~16 t/s, full offload `-ngl 99` ~50 t/s (partial offload is slower).
+- Verified contexts 4K/8K/16K/32K at `-ngl 99` (32K = 1861/2048 MiB); default 16K.
+- Verified OpenAI endpoint on `:8080` (`/health`, `/v1/models`, `/v1/chat/completions`); thinking-off reply works.
+- Added `scripts/start-llama-server.ps1` + `scripts/stop-llama-server.ps1`; ADR-012.
+
 ## In progress
-- Phase 1 kickoff pending (no code yet).
+- Phase 1: data adapters + OpenJarvis engine wiring (no extension code yet).
 
 ## Blockers
-- Twelve Data free key needed at Phase 1 start (user).
-- MX450 `-ngl`/context/quant tuning requires a benchmark (Phase 1).
+- Twelve Data free key needed (user) to test the price adapter.
 
 ## Not implemented
 - Everything in `ARCHITECTURE.md` is PLANNED. No product code exists yet.

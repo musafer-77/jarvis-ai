@@ -12,10 +12,11 @@ Granular, current work. Phase-level view in `TASKS.md`. Updated every feature.
 - [x] Commit Phase 0 docs as feature #1
 - [x] Commit agent skill set (`.agents/` + `skills-lock.json`)
 
-## Next — Phase 1 (after Phase 0 approved)
+## Next — Phase 1
 - [ ] Get Twelve Data free key
-- [ ] Install llama.cpp, download LFM3 Q4
-- [ ] Benchmark tok/s + RAM on laptop
+- [x] Install llama.cpp CUDA (b12900), use downloaded LFM3 AD-Q4_K_M
+- [x] Benchmark tok/s + VRAM on laptop (~50 t/s full offload)
+- [x] Add start/stop server scripts
 - [ ] Wire OpenJarvis Engine → llama.cpp server
 - [ ] Build price/yields/DXY adapters + validation
 - [ ] Build deterministic TA tool

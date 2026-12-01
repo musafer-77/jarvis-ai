@@ -4,6 +4,13 @@ Append-only. Newest under "Unreleased".
 
 ## Unreleased
 
+### 2026-12-02 — Phase 1: local model runtime verified
+- Installed official llama.cpp **CUDA 12.4 build b12900** at `C:\Users\rmjaw\tools\llama.cpp-cuda` (CUDA0 = MX450 detected).
+- Ran `AtomicChat/LFM3-1.7B-Uncensored-GGUF` AD-Q4_K_M: CPU ~16 t/s; full offload `-ngl 99` ~50 t/s (partial offload slower).
+- Verified contexts 4K–32K at `-ngl 99` (32K = 1861/2048 MiB); default 16K.
+- Verified OpenAI endpoint on `:8080` (`/health`, `/v1/models`, `/v1/chat/completions`); thinking-off reply works.
+- Added `scripts/start-llama-server.ps1` and `scripts/stop-llama-server.ps1`; ADR-012.
+
 ### 2026-12-01 — Phase 0 verification complete
 - Committed agent skill set: `.agents/` (14 skills) + `skills-lock.json`; gitignored machine-local `.claude/` symlink mirror (`b6555d0`).
 - Verified **LFM Open License v1.0**: Apache-2.0-based; personal/research free, commercial free under $10M, attribution required (RESEARCH §9).

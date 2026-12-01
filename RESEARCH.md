@@ -84,4 +84,8 @@ Cloned to `openjarvis/` (shallow). Evidence:
 - Download: `hf download AtomicChat/LFM3-1.7B-Uncensored-GGUF LFM3-1.7B-Uncensored-AD-Q4_K_M.gguf --local-dir .`
 - Run: `llama-cli -hf AtomicChat/LFM3-1.7B-Uncensored-GGUF:AD-Q4_K_M -p "Hello"`.
 - Recommended sampling (agents/tools): `temperature=0.1, top_k=50, repetition_penalty=1.1`; tool calling needs the model chat template (`--jinja` on the server).
-- **MX450 2 GB offload (PROPOSAL — must benchmark):** partial offload via `-ngl N` (alias `--n-gpu-layers N`), start small (e.g. `-ngl 12–16`) with `-c 4096` (or 8192) and `--flash-attn`; raise/lower N until VRAM is just under 2 GB. Full `-ngl 99` is not viable for long contexts (KV cache). Tune N/context/quant in Phase 1 benchmark.
+- **Installed runtime (VERIFIED 2026-12-02):** official CUDA 12.4 build **b12900** (`llama-b12900-bin-win-cuda-12.4-x64.zip` + `cudart-…-12.4-x64.zip`) extracted to `C:\Users\rmjaw\tools\llama.cpp-cuda`; `--list-devices` → `CUDA0: NVIDIA GeForce MX450 (2047 MiB)`.
+- **Benchmark (`llama-bench`, t=6, pp256/tg32):** ngl 0 → 15.8 t/s; ngl 24 → 41.8 t/s; **ngl 99 → 53.8 t/s**. Partial offload (ngl 8–16) is *worse* (5–14 t/s) from split-layer overhead → **use full offload `-ngl 99`**.
+- **Context fit (ngl 99):** 4096 / 8192 / 16384 / 32768 all load and run (~50 t/s generation); at 32K VRAM = **1861 / 2048 MiB** (tight). **Default `-c 16384`** for headroom; 32K works if nothing else uses the GPU.
+- **Thinking:** LFM3 reasons by default; pass `chat_template_kwargs {"enable_thinking": false}` for direct output/tool calls (verified reply `JARVIS online` in 6 tokens).
+- **Scripts:** `scripts/start-llama-server.ps1` (default ctx 16384, ngl 99, `:8080`) and `scripts/stop-llama-server.ps1`.

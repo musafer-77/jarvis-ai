@@ -63,9 +63,9 @@ EMA/SMA/RSI/ATR/ADX/Bollinger, swing highs/lows, support/resistance, market stru
 
 Observe → Validate → Detect → Classify → Specialist Investigation → Analyze → Master Synthesis → Decision (BUY/SELL/WAIT/NO CLEAR DIRECTION) → Explanation → Alert → Record → Review.
 
-## 6. Model runtime (PLANNED — requirements VERIFIED)
+## 6. Model runtime (IMPLEMENTED — local runtime verified 2026-12-02)
 
-llama.cpp (>= v0.8.0 / b11960, which adds `lfm3`) serving LFM3-1.7B-Uncensored AD-Q4_K_M (~1.13 GB), partial GPU offload to MX450 (2 GB) via `-ngl N` + `-c 4096–8192` + `--flash-attn`, CPU (AVX-512) fallback; OpenAI-compatible endpoint (`localhost:8080/v1`) consumed by OpenJarvis `LlamaCppEngine`. Sampling for tools: temp 0.1, top_k 50, repetition_penalty 1.1; `--jinja` for the chat template. Exact `-ngl`/context to be benchmarked (Phase 1). See `RESEARCH.md` §9.
+llama.cpp CUDA 12.4 build **b12900** at `C:\Users\rmjaw\tools\llama.cpp-cuda`, serving LFM3-1.7B-Uncensored AD-Q4_K_M (1.05 GiB) on the MX450 via **full offload `-ngl 99`** (partial offload is slower), `-c 16384` default (32K fits at 1861/2048 MiB), `--jinja`, OpenAI endpoint `http://127.0.0.1:8080/v1` for OpenJarvis `LlamaCppEngine`. Measured ~50 t/s generation. Thinking is disabled per request (`chat_template_kwargs {"enable_thinking": false}`) for direct output/tool calls. Start/stop via `scripts/start-llama-server.ps1` / `scripts/stop-llama-server.ps1`. See `RESEARCH.md` §9.
 
 ## 7. Interfaces (PLANNED)
 
