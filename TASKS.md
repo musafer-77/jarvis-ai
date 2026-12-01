@@ -1,0 +1,32 @@
+# TASKS — Phase-level backlog
+
+Phase-level view. Day-to-day actions live in `TODO.md`. Status: TODO / IN PROGRESS / DONE / BLOCKED.
+
+---
+
+## Phase 0 — Research & architecture
+- [x] Detect and record hardware/environment facts
+- [x] Research OpenJarvis architecture, license, primitives
+- [x] Research WorldMonitor capabilities, license, footprint
+- [x] Evaluate LFM3 vs Qwen MoE model options
+- [x] Research free data sources (prices, yields, DXY, calendar, news, FedWatch)
+- [x] Research The Free Chart (verdict: manual only)
+- [x] Lock decisions (model, DXY proxy, WorldMonitor, Telegram, Twelve Data)
+- [x] Scaffold 12 project docs
+- [ ] Clone OpenJarvis and verify at source level (engines, scheduler, MCP, memory)
+- [ ] Verify LFM Open License v1.0 personal-use terms
+- [ ] Confirm llama.cpp LFM3 support + MX450 partial-offload settings
+
+## Phase 1 — v0 "Gold Snapshot"
+- [ ] Install/configure llama.cpp + LFM3 (Q4) locally
+- [ ] Benchmark tok/s + RAM on this laptop
+- [ ] Wire OpenJarvis Engine to llama.cpp server
+- [ ] Price adapter (Twelve Data → yfinance) with validation
+- [ ] FRED yields adapter + DXY proxy adapter
+- [ ] Deterministic TA tool (EMA/RSI/ATR/ADX/BB + regime)
+- [ ] Gold Snapshot pipeline (Observe→…→BUY/SELL/WAIT + explanation)
+- [ ] CLI/SDK query + console daily briefing
+- [ ] Tests: stale/missing/conflict/outage/timeout
+
+## Phases 2–16
+See `ROADMAP.md`. Each phase expands into `TODO.md` items when reached.

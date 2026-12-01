@@ -1,0 +1,78 @@
+# ARCHITECTURE — JARVIS AI
+
+> **Status legend:** `PLANNED` = designed, not built. `IMPLEMENTED` = built and verified.
+> As of Phase 0, the upstream foundation is **cloned and verified**; our extensions are **PLANNED**.
+
+---
+
+## 1. Foundation: OpenJarvis (IMPLEMENTED — cloned @ 2e3203b, verified)
+
+OpenJarvis is the upstream framework (Apache-2.0). Its primitives we intend to reuse:
+
+| Primitive | Provides | We reuse for |
+|---|---|---|
+| Engine | `InferenceEngine` ABC → llama.cpp, Ollama, etc.; hardware auto-detect | Local LFM3 inference |
+| Memory | `MemoryBackend` ABC → SQLite/FTS5 (default), FAISS, BM25, Hybrid | Trading + companion memory |
+| Agentic Logic | `BaseAgent` ABC; Orchestrator, Operative, MonitorOperative | Specialist agents + master |
+| Tools | `BaseTool` ABC; MCP layer | Deterministic TA/data tools |
+| Scheduler | `TaskScheduler` (cron/interval/once), SQLite run logs, MCP tools | Adaptive monitoring |
+| EventBus | pub/sub | Pipeline signalling |
+| SDK / API | `Jarvis` Python SDK, FastAPI + SSE | Interface + alerts |
+
+Rule: **extend via registries/ABCs; do not fork the core.**
+
+Verified source evidence (see `RESEARCH.md` §8): `llamacpp` engine (`engine/openai_compat_engines.py:11`), `TaskScheduler` (`scheduler/scheduler.py:77`), `MemoryService`/`FactStoreRegistry("local")` (`memory/`), `OrchestratorAgent` (`agents/orchestrator.py:64`), MCP (`mcp/`), `Jarvis` SDK (`sdk.py:124`), and a first-class **Telegram channel** (`channels/telegram.py`).
+
+**Reusable as-is:** Telegram alerts via `channels/telegram.py`; macro/calendar via `tools/fx_macro.py` (USD free).
+
+## 2. Our extension package (PLANNED)
+
+```
+jarvis_ext/
+  modes/       ModeManager, personas, tool-permission gating, memory namespaces
+  data/        BaseAdapter: price, yields, calendar, news, fedwatch(derived), geopolitics
+               + validation, freshness, health, fallback, timestamped observation schema
+  tools/       deterministic TA (numpy/pandas), surprise calc, anomaly, cross-market
+  agents/      Gold, Forex, USD/DXY, News, Economic, Fed, Risk, Regime, Global, Master
+  pipeline/    Observe→Validate→Detect→Classify→Investigate→Analyze→Synthesize→Decide→Explain→Alert→Record→Review
+  alerts/      priorities + dedup/cooldown/escalation → Telegram + desktop
+  monitor/     adaptive polling via TaskScheduler + EventBus (session-aware)
+  memory/      separate trading vs companion collections; event/outcome tables
+  ui/          thin dashboard on FastAPI (later)
+```
+
+## 3. Data adapters (PLANNED)
+
+Provider-independent, one interface each. Primary / fallback:
+
+| Need | Primary | Fallback | Notes |
+|---|---|---|---|
+| Gold/FX price | Twelve Data (free 800/day) | yfinance, Stooq | validate freshness |
+| Yields | FRED (DGS series) | US Treasury CSV | |
+| DXY proxy | yfinance `DX-Y.NYB` | FRED `DTWEXBGS` | **derived/delayed — never official ICE DXY** |
+| Econ calendar | Forex Factory weekly export | showmytrades/biquote | ToS + rate limits |
+| News | RSS + GDELT | WorldMonitor feeds | dedup + verify |
+| FedWatch | `cme-fedwatch` (derived from free CME settlement + FRED EFFR) | — | derived, ~5-day history |
+| Geopolitics | WorldMonitor self-host API (on-demand) | — | optional, AGPL, separate service |
+
+## 4. Deterministic engine (PLANNED)
+
+EMA/SMA/RSI/ATR/ADX/Bollinger, swing highs/lows, support/resistance, market structure, trend/regime, breakouts, volatility, momentum, anomaly detection, cross-market divergence, economic surprise. Configurable, asset/timeframe-specific thresholds. No LLM-invented numbers.
+
+## 5. Pipeline (PLANNED)
+
+Observe → Validate → Detect → Classify → Specialist Investigation → Analyze → Master Synthesis → Decision (BUY/SELL/WAIT/NO CLEAR DIRECTION) → Explanation → Alert → Record → Review.
+
+## 6. Model runtime (PLANNED)
+
+llama.cpp serving LFM3-1.7B-Uncensored (Q4), partial GPU offload to MX450 (2 GB) with CPU fallback; OpenAI-compatible endpoint consumed by OpenJarvis Engine.
+
+## 7. Interfaces (PLANNED)
+
+CLI + Python SDK first; FastAPI server (OpenAI-compatible); thin dashboard later. WorldMonitor runs as a separate optional Docker service.
+
+## 8. Boundaries
+
+- JARVIS must not depend on WorldMonitor for core operation.
+- Model orchestrates; deterministic tools compute.
+- Analysis-only: no execution path exists by design.

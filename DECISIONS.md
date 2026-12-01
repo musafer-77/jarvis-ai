@@ -1,0 +1,76 @@
+# DECISIONS — Architecture Decision Records
+
+Format: ID · date · status · context · decision · consequences.
+
+---
+
+## ADR-001 — Foundation is OpenJarvis (extend, do not fork)
+- **Date:** 2026-12-01
+- **Status:** Accepted
+- **Context:** Need a local-first agent framework with engines, memory, tools, scheduler, MCP.
+- **Decision:** Build JARVIS as extensions on OpenJarvis (Apache-2.0) via its registries/ABCs. Keep the core minimally modified.
+- **Consequences:** Reuse proven primitives; must respect upstream compatibility; our code lives in `jarvis_ext/`.
+
+## ADR-002 — Local model: LFM3-1.7B-Uncensored
+- **Date:** 2026-12-01
+- **Status:** Accepted (license to verify before build)
+- **Context:** ~1.7B local model; candidates LFM3-1.7B-Uncensored vs Qwen3.5-2B-MoE-A1.3B-abliterated.
+- **Decision:** LFM3-1.7B-Uncensored (Q4 GGUF). Purpose-built for agentic tool-calling/structured output; proven on MX550-class GPU (~60 tok/s, ~2.3 GB peak); dense, well supported in llama.cpp.
+- **Rejected:** Qwen MoE-ified model — untrained community conversion, bleeding-edge llama.cpp, quality risk.
+- **Consequences:** Not suited to complex multi-step reasoning → deterministic tools do the heavy lifting.
+
+## ADR-003 — Inference runtime: llama.cpp
+- **Date:** 2026-12-01
+- **Status:** Accepted
+- **Context:** 2 GB VRAM MX450; need partial offload + CPU fallback.
+- **Decision:** llama.cpp via OpenJarvis Engine; OpenAI-compatible server.
+- **Consequences:** Partial GPU offload; AVX-512 CPU fallback; benchmark before fixing quant.
+
+## ADR-004 — DXY via proxy
+- **Date:** 2026-12-01
+- **Status:** Accepted
+- **Context:** DXY is an ICE proprietary index; no free official API.
+- **Decision:** Primary yfinance `DX-Y.NYB` (delayed); fallback FRED `DTWEXBGS` (broad dollar). Label all values "derived/delayed proxy."
+- **Consequences:** Never present as official ICE DXY; cross-check the two.
+
+## ADR-005 — WorldMonitor as optional on-demand service
+- **Date:** 2026-12-01
+- **Status:** Accepted
+- **Context:** WorldMonitor (AGPL-3.0) is a heavy full web stack; must not be a core dependency.
+- **Decision:** Run separately via Docker on demand; consume via its API through a data adapter. JARVIS remains independent.
+- **Consequences:** Global intelligence optional; avoid 24/7 resource load.
+
+## ADR-006 — Alerts channel: Telegram (deferred)
+- **Date:** 2026-12-01
+- **Status:** Accepted (implementation deferred)
+- **Context:** Preferred initial channel is Telegram; user will create bot token later.
+- **Decision:** Design alert layer provider-independent; wire Telegram when token exists.
+- **Consequences:** No blocking dependency on Telegram during v0.
+
+## ADR-007 — Twelve Data free tier accepted
+- **Date:** 2026-12-01
+- **Status:** Accepted
+- **Context:** Need gold/FX prices within zero-cost.
+- **Decision:** Twelve Data free tier (800 req/day) as primary price adapter; yfinance/Stooq fallback.
+- **Consequences:** Respect rate limits; free-tier signup required.
+
+## ADR-008 — Documentation set and separation
+- **Date:** 2026-12-01
+- **Status:** Accepted
+- **Context:** Base spec lists 8 docs; user added AGENTS/HANDOFF/TODO/PROGRESS.
+- **Decision:** 12 docs. `AGENTS.md` and `HANDOFF.md` in repo root as living files. `TASKS.md` = phase backlog; `TODO.md` = live checklist; `PROGRESS.md` = state snapshot; `CHANGELOG.md` = history; `DECISIONS.md` = ADRs.
+- **Consequences:** Clear, non-duplicated roles; state files updated every feature.
+
+## ADR-009 — Use OpenJarvis Telegram channel for alerts
+- **Date:** 2026-12-01
+- **Status:** Accepted (verified channel exists)
+- **Context:** Alerts need a free channel; OpenJarvis ships `channels/telegram.py` and `python-telegram-bot`.
+- **Decision:** Reuse the OpenJarvis Telegram channel rather than building a bespoke client; still keep the alert layer provider-independent.
+- **Consequences:** Less custom code; wire the bot token when provided.
+
+## ADR-010 — FXMacroData tool as a candidate macro/econ source
+- **Date:** 2026-12-01
+- **Status:** Accepted (candidate)
+- **Context:** OpenJarvis ships `tools/fx_macro.py` backed by FXMacroData REST; USD releases/calendar answer without a key.
+- **Decision:** Evaluate `fx_macro` as a free USD economic-data source alongside Forex Factory/FRED; document any key requirement.
+- **Consequences:** Possible simplification of the economic-calendar adapter; verify coverage and ToS before relying on it.

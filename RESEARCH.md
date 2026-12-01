@@ -1,0 +1,72 @@
+# RESEARCH — Verified Findings
+
+Labels: VERIFIED FACT · RESEARCH FINDING · ASSUMPTION · PROPOSAL · UNRESOLVED QUESTION.
+
+---
+
+## 1. Environment (VERIFIED FACT — detected 2026-12-01)
+- Windows 11 Home build 26300, PowerShell 5.1.
+- i7-1165G7, 4C/8T, 2.8 GHz (Tiger Lake, AVX-512).
+- 16 GB RAM (15.75 usable), dual-channel 3200 MHz.
+- NVIDIA MX450 **2 GB VRAM** + Intel Iris Xe.
+- 954 GB NVMe, 682 GB free. Python 3.11.9. `uv` not installed. Git 2.55.
+- Implication: 2 GB VRAM is the ceiling → llama.cpp partial offload + CPU fallback.
+
+## 2. OpenJarvis (VERIFIED FACT — repo + docs + source)
+- Repo `github.com/open-jarvis/OpenJarvis`, Apache-2.0, active (~6.6k stars, 1,400+ commits).
+- Five primitives: Intelligence, Engine, Agentic Logic, Memory, Learning.
+- Engine ABC → Ollama, vLLM, SGLang, **llama.cpp**, MLX, Exo, LiteLLM, Cloud; hardware auto-detect (no GPU → llama.cpp).
+- Memory → SQLite/FTS5 (default), FAISS, ColBERTv2, BM25, Hybrid.
+- Agents → Simple, Orchestrator, NativeReAct, RLM, OpenHands, Operative, MonitorOperative.
+- Tools → Calculator, Think, Retrieval, LLM, FileRead; plus **MCP** layer.
+- **Scheduler** → `TaskScheduler` (cron/interval/once + background polling), SQLite run logs, MCP tools.
+- EventBus pub/sub; Docker/Podman sandbox; Click CLI; Python SDK; FastAPI + SSE; Tauri desktop; `~/.openjarvis/config.toml`; personas (SOUL/MEMORY/USER.md).
+- Verdict: near-ideal foundation; extend via registries, do not fork.
+
+## 3. Models (VERIFIED FACT — Hugging Face)
+**LFM3-1.7B-Uncensored (AtomicChat GGUF):** 1.73B dense tri-hybrid (13 gated short-conv + 5 sliding-window attn + 6 global attn), 256K context, 128K vocab, native tool calling, structured outputs, agent-harness post-trained. Q4_K_M ≈ 1.13 GB; peak ~2.3 GB; ~60 tok/s on MX550; research ~73.6, agent ~76.3, coding ~33.6. License **LFM Open License v1.0** (UNRESOLVED — verify personal use).
+
+**Qwen3.5-2B-MoE-A1.3B-abliterated:** Apache-2.0, qwen35moe arch, top-12/32 experts (1.32B active). MoE conversion **not retrained**; needs bleeding-edge llama.cpp; keep thinking off. Experimental → fallback only.
+
+## 4. WorldMonitor (VERIFIED FACT)
+- `github.com/koala73/worldmonitor`, AGPL-3.0-only, TypeScript/Vite/Tauri + Redis + Node sidecar + 60+ edge functions.
+- 468 feeds / 829 providers, 59 map layers, Country Instability Index, finance/commodity/energy variants; local AI via Ollama or any OpenAI-compatible endpoint.
+- Self-host via Docker; provides API + OpenAPI + thin SDKs (npm/py/ruby/go, MIT).
+- Verdict: separate optional on-demand service; consume via API; not a core dependency.
+
+## 5. Free data sources (VERIFIED FACT / RESEARCH FINDING)
+- **Prices:** Twelve Data free (800 req/day, XAU + 1,300 pairs, 20y); Stooq (free, now API-key gated); yfinance (free, unofficial, no key, no stated limit — research/educational); AlgoSpecial XAUUSD (60/min, 1k/day); goldapi.dev (100/hr); Dukascopy/HistData/TrueFX for deep history.
+- **Yields:** FRED (free key, DGS series) or US Treasury daily CSV (no key).
+- **DXY:** yfinance `DX-Y.NYB`; FRED `DTWEXBGS` (broad dollar). No official free DXY.
+- **Econ calendar:** Forex Factory weekly JSON/XML/CSV (free; Cloudflare; no actuals in file); showmytrades / biquote keyless APIs; FRED release dates.
+- **News:** RSS + GDELT (free); NewsAPI dev tier.
+- **FedWatch:** official CME API **$25/mo (paid)**; zero-cost path = `cme-fedwatch` pip (derives from free CME settlement + FRED EFFR, ~5-day history).
+
+## 6. The Free Chart (thefreechart.com) (VERIFIED FACT)
+- Browser charting platform: replay from 2004, paper trading, 50+ indicators, custom indicators, **Telegram alerts**, cloud sync.
+- **No public REST/data API** (SPA, client-rendered). DXY coverage unverified.
+- Verdict: **manual companion only** (replay, visual study, Telegram alerts). Not an automated data source.
+
+## 8. OpenJarvis source-level verification (VERIFIED FACT — clone @ 2e3203b, 2026-12-01)
+Cloned to `openjarvis/` (shallow). Evidence:
+- **Engine:** `src/openjarvis/engine/openai_compat_engines.py:11` registers `llamacpp` → `LlamaCppEngine` at `http://localhost:8080/v1`. `core/config.py:266 recommend_engine()` returns `"llamacpp"` for no-GPU and generic fallback (lines 270, 285). `core/config.py:114 _detect_nvidia_gpu()` parses `nvidia-smi` (name/VRAM).
+- **Scheduler:** `src/openjarvis/scheduler/scheduler.py:77 class TaskScheduler` with `create_task/list/pause/resume/cancel`, `_poll_loop`, `_compute_next_cron`; `scheduler/store.py:52 SchedulerStore` persists run logs.
+- **Memory:** `src/openjarvis/memory/service.py:42 MemoryService`; `memory/store.py:216 FactStoreRegistry.register("local")` (SQLite/FTS5).
+- **Agents:** `src/openjarvis/agents/orchestrator.py:64 @AgentRegistry.register("orchestrator") class OrchestratorAgent`; also `operative.py`, `monitor_operative.py`, `native_react.py`, `morning_digest.py`, `deep_research.py`, `proactive_agent.py`.
+- **Tools:** `tools/fx_macro.py` = `FXMacroData` REST tool (USD releases last 90 days + USD calendar + catalogue answer **without a key**; other currencies/full history/FX rates need `FXMACRODATA_API_KEY`). Others: web_search, http_request, calculator, think, retrieval, browser, etc.
+- **MCP:** `src/openjarvis/mcp/{client,loader,protocol,server,transport}.py`.
+- **Channels:** `src/openjarvis/channels/telegram.py` exists (Telegram is a first-class channel); `python-telegram-bot>=22.8` is a core dependency in `pyproject.toml`.
+- **SDK/API:** `src/openjarvis/sdk.py:124 class Jarvis` with `ask/ask_full/ask_stream/ask_full_stream`.
+- **Skills & workflow subsystems:** `src/openjarvis/skills/` and `src/openjarvis/workflow/` (graph/builder/engine/loader).
+- **Python:** `pyproject.toml` requires `>=3.11,<3.14` (our 3.11.9 OK). Deps include `croniter`, `python-telegram-bot`, `openai`, `httpx`, `numpy` transitive.
+- **Install (Windows):** native `install.ps1` (installs uv + Ollama + starter model); manual `uv sync --extra dev`.
+
+**New findings for the plan:**
+- Alerts can reuse OpenJarvis's `channels/telegram.py` instead of a bespoke client (ADR-009).
+- `fx_macro` gives free USD macro/calendar data out of the box; a candidate economic-data source (ADR-010).
+
+## 7. Zero-cost feasibility (RESEARCH FINDING)
+- **Fully free:** local model, OpenJarvis, deterministic TA, memory, scheduler, Telegram bot alerts, FRED, Treasury yields, yfinance/Twelve Data/Stooq, Forex Factory weekly, RSS/GDELT, derived FedWatch.
+- **Free with restrictions:** Twelve Data (800/day), Forex Factory (Cloudflare/ToS), yfinance (unofficial), WorldMonitor self-host (heavy AGPL), DXY (proxy), FedWatch (derived).
+- **Difficult free:** low-latency real-time tick gold/FX; reliable historical econ actuals + revisions; institutional consensus forecasts.
+- **UNAVAILABLE UNDER ZERO-COST CONSTRAINT:** official CME FedWatch API, licensed redistributable real-time market data, official DXY, Bloomberg/Reuters-tier news, professional consensus feeds at scale.
