@@ -2,17 +2,27 @@
 
 from __future__ import annotations
 
+from dataclasses import dataclass, replace
 from typing import Protocol
 
 from jarvis_ext.data.price import PriceQuote, PriceSeries
 from jarvis_ext.data.yahoo import YahooChartProvider
 
-MACRO_SYMBOLS: dict[str, tuple[str, str, str, str | None]] = {
-    "DXY": ("DX-Y.NYB", "dollar_index", "index", None),
-    "US10Y": ("^TNX", "yield", "percent", "10y"),
-    "US30Y": ("^TYX", "yield", "percent", "30y"),
-    "US5Y": ("^FVX", "yield", "percent", "5y"),
-    "US13W": ("^IRX", "yield", "percent", "13w"),
+
+@dataclass(frozen=True, slots=True)
+class MacroSpec:
+    yahoo_symbol: str
+    kind: str
+    unit: str
+    tenor: str | None = None
+
+
+MACRO_SYMBOLS: dict[str, MacroSpec] = {
+    "DXY": MacroSpec("DX-Y.NYB", "dollar_index", "index"),
+    "US10Y": MacroSpec("^TNX", "yield", "percent", "10y"),
+    "US30Y": MacroSpec("^TYX", "yield", "percent", "30y"),
+    "US5Y": MacroSpec("^FVX", "yield", "percent", "5y"),
+    "US13W": MacroSpec("^IRX", "yield", "percent", "13w"),
 }
 
 _ALIASES = {
@@ -67,7 +77,7 @@ class MacroProvider(Protocol):
 class YahooMacroProvider:
     """Map DXY/yield keys to Yahoo symbols and annotate the result."""
 
-    name = "yahoo"
+    name = "yahoo_macro"
 
     def __init__(self, *, provider: YahooChartProvider | None = None) -> None:
         self._provider = provider or YahooChartProvider()
@@ -77,24 +87,18 @@ class YahooMacroProvider:
 
     def quote(self, key: str) -> PriceQuote:
         resolved = normalize_macro(key)
-        symbol, kind, unit, tenor = MACRO_SYMBOLS[resolved]
-        quote = self._provider.quote(symbol)
-        return PriceQuote(
+        spec = MACRO_SYMBOLS[resolved]
+        quote = self._provider.quote(spec.yahoo_symbol)
+        return replace(
+            quote,
             symbol=resolved,
-            price=quote.price,
             source=self.name,
-            fetched_at=quote.fetched_at,
-            name=quote.name,
-            currency=quote.currency,
-            change=quote.change,
-            percent_change=quote.percent_change,
-            is_market_open=quote.is_market_open,
             extra={
                 **quote.extra,
                 "macro": resolved,
-                "kind": kind,
-                "unit": unit,
-                "tenor": tenor,
+                "kind": spec.kind,
+                "unit": spec.unit,
+                "tenor": spec.tenor,
             },
         )
 
@@ -106,22 +110,20 @@ class YahooMacroProvider:
         interval: str = "1d",
     ) -> PriceSeries:
         resolved = normalize_macro(key)
-        symbol, kind, unit, tenor = MACRO_SYMBOLS[resolved]
+        spec = MACRO_SYMBOLS[resolved]
         series = self._provider.time_series(
-            symbol, range_=range_, interval=interval
+            spec.yahoo_symbol, range_=range_, interval=interval
         )
-        return PriceSeries(
+        return replace(
+            series,
             symbol=resolved,
-            interval=series.interval,
             source=self.name,
-            fetched_at=series.fetched_at,
-            bars=series.bars,
             meta={
                 **series.meta,
                 "macro": resolved,
-                "kind": kind,
-                "unit": unit,
-                "tenor": tenor,
+                "kind": spec.kind,
+                "unit": spec.unit,
+                "tenor": spec.tenor,
             },
         )
 
@@ -129,4 +131,10 @@ class YahooMacroProvider:
         return self._provider.health()
 
 
-__all__ = ["MACRO_SYMBOLS", "MacroProvider", "YahooMacroProvider", "normalize_macro"]
+__all__ = [
+    "MACRO_SYMBOLS",
+    "MacroProvider",
+    "MacroSpec",
+    "YahooMacroProvider",
+    "normalize_macro",
+]

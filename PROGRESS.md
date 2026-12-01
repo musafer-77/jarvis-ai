@@ -6,8 +6,8 @@ Updated every feature.
 
 ## Snapshot (2026-12-02)
 - **Phase:** 1 — Engine wired + price/macro adapters
-- **Status:** OpenJarvis `LlamaCppEngine` wired to local llama.cpp (`lfm3`, `:8080`); provider-neutral `market_price` + `macro` tools; 30 pytest tests pass; `doctor`/`price`/`macro`/`ask` verified.
-- **Last commit:** `feat(macro): add keyless DXY and Treasury yield adapters` (this commit)
+- **Status:** OpenJarvis `LlamaCppEngine` wired to local llama.cpp (`lfm3`, `:8080`); provider-neutral `market_price` + `macro` tools; 34 pytest tests pass; `doctor`/`price`/`macro`/`ask` verified.
+- **Last commit:** `fix(macro): correct 1-day change and normalize intervals` (this commit)
 - **Next step:** deterministic TA, then the Gold Snapshot pipeline.
 
 ## Done
@@ -31,9 +31,10 @@ Updated every feature.
 - Added `jarvis_ext/` extension package: provider-neutral `PriceProvider` + `TwelveDataProvider` + `market_price` tool; `config/jarvis.toml`; `scripts/jarvis.ps1` launcher.
 - Wired OpenJarvis `LlamaCppEngine` to `http://127.0.0.1:8080/v1` with model alias `lfm3`; `-rea off` disables thinking at server start.
 - Verified `doctor` (engine healthy, key set, tool registered), `price XAU/USD` (quote + 3-bar time series), and `ask` end-to-end.
-- Added 30 pytest tests (price adapter, credentials precedence, validation, Yahoo macro, config wiring, tool registration); installed minimal deps `psutil` + `pyyaml`.
+- Added 34 pytest tests (price adapter, credentials precedence, validation, Yahoo macro, config wiring, tool registration); installed minimal deps `psutil` + `pyyaml`.
 - Code review fixes: `market_price` takes an injected `PriceProvider`; non-finite/non-positive prices and invalid OHLC bars are rejected; public OpenJarvis imports.
 - Added keyless `macro` tool: DXY (`DX-Y.NYB`) and US yields (`^TNX`, `^TYX`, `^FVX`, `^IRX`) via the Yahoo chart endpoint; verified live. FRED/Treasury CSV were unreachable on 2026-12-02.
+- Macro review fixes: 1-day change, normalized intervals, rejected invalid OHLC, `MacroSpec`, `source="yahoo_macro"`, honest User-Agent.
 
 ## In progress
 - Phase 1: deterministic TA and the Gold Snapshot pipeline; FRED yields fallback when reachable.

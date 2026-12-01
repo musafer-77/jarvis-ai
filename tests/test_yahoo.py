@@ -56,7 +56,7 @@ def _quote_payload() -> dict:
 def test_yahoo_quote_parses_meta() -> None:
     def handler(request: httpx.Request) -> httpx.Response:
         assert "chart" in request.url.path
-        assert request.url.params.get("range") == "5d"
+        assert request.url.params.get("range") == "1d"
         return httpx.Response(200, json=_quote_payload())
 
     provider = YahooChartProvider(client=_client(handler))
@@ -66,8 +66,10 @@ def test_yahoo_quote_parses_meta() -> None:
     assert quote.price == 5.05
     assert quote.name == "CBOE 10Y Note"
     assert quote.currency == "USD"
+    assert quote.source == "yahoo"
     assert quote.change == pytest.approx(0.146)
     assert quote.extra["exchange"] == "CGI"
+    assert quote.extra["previous_close"] == 4.904
     assert quote.extra["as_of"] is not None
 
 
@@ -90,9 +92,39 @@ def test_yahoo_time_series_skips_null_close() -> None:
     series = provider.time_series("^TNX", range_="5d", interval="1d")
 
     assert len(series.bars) == 2
+    assert series.interval == "1day"
     assert series.bars[1].close == 5.05
     assert series.bars[1].high >= series.bars[1].low
+    assert len(series.bars[0].datetime) == 10
     assert series.meta["range"] == "5d"
+
+
+def test_yahoo_time_series_rejects_invalid_bar() -> None:
+    payload = _quote_payload()
+    payload["chart"]["result"][0]["indicators"]["quote"][0]["high"] = [
+        5.0,
+        4.95,
+        5.0,
+    ]
+    payload["chart"]["result"][0]["indicators"]["quote"][0]["low"] = [
+        4.7,
+        4.8,
+        5.1,
+    ]
+
+    provider = YahooChartProvider(
+        client=_client(lambda request: httpx.Response(200, json=payload))
+    )
+    with pytest.raises(PriceError):
+        provider.time_series("^TNX", range_="5d", interval="1d")
+
+
+def test_yahoo_time_series_rejects_bad_interval() -> None:
+    provider = YahooChartProvider(
+        client=_client(lambda request: httpx.Response(200, json=_quote_payload()))
+    )
+    with pytest.raises(ValueError):
+        provider.time_series("^TNX", range_="5d", interval="2day")
 
 
 def test_yahoo_error_is_raised() -> None:
@@ -145,9 +177,26 @@ def test_macro_provider_annotates_quote() -> None:
 
     assert quote.symbol == "US10Y"
     assert quote.price == 5.05
+    assert quote.source == "yahoo_macro"
     assert quote.extra["kind"] == "yield"
     assert quote.extra["unit"] == "percent"
     assert quote.extra["tenor"] == "10y"
+
+
+def test_macro_provider_annotates_series() -> None:
+    provider = YahooMacroProvider(
+        provider=YahooChartProvider(
+            client=_client(lambda request: httpx.Response(200, json=_quote_payload()))
+        )
+    )
+    series = provider.time_series("10y", range_="5d", interval="1d")
+
+    assert series.symbol == "US10Y"
+    assert series.interval == "1day"
+    assert series.source == "yahoo_macro"
+    assert series.meta["kind"] == "yield"
+    assert series.meta["unit"] == "percent"
+    assert series.meta["tenor"] == "10y"
 
 
 class _FakeMacroProvider:
@@ -193,6 +242,18 @@ def test_macro_tool_accepts_any_provider() -> None:
     assert payload["symbol"] == "DXY"
     assert payload["price"] == 104.7
     assert payload["source"] == "fake"
+    assert result.metadata["provider"] == "fake"
+
+
+def test_macro_tool_series_returns_json() -> None:
+    tool = MacroTool(provider=_FakeMacroProvider())
+    result = tool.execute(action="series", symbol="DXY", range="5d", interval="1d")
+
+    assert result.success is True
+    payload = json.loads(result.content)
+    assert payload["action"] == "series"
+    assert payload["symbol"] == "DXY"
+    assert len(payload["bars"]) == 1
     assert result.metadata["provider"] == "fake"
 
 

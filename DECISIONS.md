@@ -103,9 +103,9 @@ Format: ID · date · status · context · decision · consequences.
 - **Decision:** Define a `PriceProvider` protocol and `PriceQuote`/`PriceBar`/`PriceSeries` types; implement `TwelveDataProvider`; expose `market_price` as a `BaseTool` that depends on the protocol, not the vendor. `get_price_provider()` is the composition root; the tool accepts an injected provider.
 - **Consequences:** Adapter is testable with `httpx.MockTransport` and fake providers; future providers plug in without changing the tool. The tool reports the active provider's `source` and free-plan limits.
 
-## ADR-015 � Keyless Yahoo chart feed for DXY and yields
+## ADR-015 � Keyless Yahoo chart feed for DXY and yields
 - **Date:** 2026-12-02
 - **Status:** Accepted (verified live)
 - **Context:** Phase 1 needs DXY and US Treasury yields. FRED's public CSV endpoint timed out from this network; `yfinance` would add a heavy pandas/numpy dependency. Yahoo's chart endpoint exposes `DX-Y.NYB`, `^TNX`, `^TYX`, `^FVX` and `^IRX` without a key.
 - **Decision:** Use the Yahoo chart endpoint via `httpx` behind `YahooChartProvider` and `YahooMacroProvider`; expose it as the `macro` tool. Keep FRED (`DTWEXBGS`, DGS series) as the planned fallback/primary when reachable. Label the feed unofficial/delayed.
-- **Consequences:** Zero-key, zero-cost DXY/yield data with no new dependencies; tests use `httpx.MockTransport`. The endpoint is undocumented and may change or rate-limit, so FRED remains the fallback. Never present the DXY feed as official ICE data.
+- **Consequences:** Zero-key, zero-cost DXY/yield data with no new dependencies; tests use `httpx.MockTransport`. Quotes request `range=1d` for a correct 1-day change, and intervals are normalized to the shared `1day`/`1week`/`1month` domain. The endpoint is undocumented and may change or rate-limit, so FRED remains the fallback. Never present the DXY feed as official ICE data; ToS/automated access is tracked in OPEN_QUESTIONS #12.

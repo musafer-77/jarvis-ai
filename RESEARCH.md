@@ -95,3 +95,4 @@ Cloned to `openjarvis/` (shallow). Evidence:
 - **FRED CSV (UNRESOLVED):** `https://fred.stlouisfed.org/graph/fredgraph.csv?id=DGS10` timed out from this network on 2026-12-02 (both PowerShell and Python/httpx). FRED remains the planned primary/fallback; retry when reachable. See `OPEN_QUESTIONS.md` #11.
 - **US Treasury CSV (UNRESOLVED):** the 2026 daily-yield-curve CSV URL returned 404 on 2026-12-02; revisit the current endpoint before relying on it.
 - **Caveat:** the Yahoo endpoint is undocumented and may rate-limit or change; label its DXY/yield output as third-party, unofficial/delayed data.
+- **ToS/automated access (UNRESOLVED):** not yet verified; see `OPEN_QUESTIONS.md` #12. The adapter uses an honest `JARVIS/0.1 (local research)` User-Agent.

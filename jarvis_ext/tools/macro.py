@@ -38,9 +38,9 @@ class MacroTool(BaseTool):
         return ToolSpec(
             name=_TOOL_NAME,
             description=(
-                "Read the ICE US Dollar Index (DXY) or US Treasury yields. "
-                "DXY and yields are third-party market data, not official "
-                "JARVIS values."
+                "Read a DXY proxy (Yahoo DX-Y.NYB) or US Treasury yields. "
+                "This is third-party, unofficial/delayed market data, not "
+                "official ICE data and not an official JARVIS value."
             ),
             parameters={
                 "type": "object",

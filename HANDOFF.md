@@ -10,7 +10,7 @@ Phase 1: engine wired; provider-neutral `market_price` (Twelve Data) and `macro`
 ## Next action
 1. (Done) Twelve Data key stored in User env `TWELVE_DATA_API_KEY`; `XAU/USD` verified.
 2. (Done) OpenJarvis `LlamaCppEngine` → `http://127.0.0.1:8080/v1`; model alias `lfm3`; `doctor`/`ask` verified.
-3. (Done) Twelve Data price adapter + provider-neutral `market_price` tool + 30 tests.
+3. (Done) Twelve Data price adapter + provider-neutral `market_price` tool + 34 tests.
 4. (Done) `macro` tool: DXY (`DX-Y.NYB`) + US10Y/US30Y/US5Y/US13W via keyless Yahoo chart feed.
 5. Add FRED yields fallback when reachable; then deterministic TA and the Gold Snapshot pipeline.
 6. Runtime verified: llama.cpp CUDA b12900, LFM3 AD-Q4_K_M, `-ngl 99`, ctx 16384, ~50 t/s (RESEARCH §9, ADR-012).

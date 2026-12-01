@@ -4,6 +4,13 @@ Append-only. Newest under "Unreleased".
 
 ## Unreleased
 
+### 2026-12-02 — Macro review fixes: 1-day change + interval contract
+- `YahooChartProvider.quote` now requests `range=1d`, so `change`/`previous_close` are 1-day, matching `regularMarketChangePercent`.
+- Yahoo intervals are normalized to the shared `1day`/`1week`/`1month` domain; invalid intervals are rejected.
+- Invalid OHLC bars are rejected by `validate_series` instead of being silently rewritten.
+- `YahooMacroProvider` uses `dataclasses.replace` and reports `source="yahoo_macro"`; `MacroSpec` replaces the tuple.
+- Macro spec labels DXY as an unofficial/delayed proxy; honest `JARVIS/0.1 (local research)` User-Agent; 34 tests pass.
+
 ### 2026-12-02 — Phase 1: keyless DXY and Treasury yield adapters
 - Added `jarvis_ext/data/yahoo.py` (`YahooChartProvider`) and `jarvis_ext/data/macro.py` (`MacroProvider` + DXY/US10Y/US30Y/US5Y/US13W mapping).
 - Added `macro` tool (`quote|series`) registered on `ToolRegistry`; config enables `market_price,macro`.

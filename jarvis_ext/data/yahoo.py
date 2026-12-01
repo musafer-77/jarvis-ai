@@ -21,9 +21,36 @@ from jarvis_ext.data.price import (
 )
 
 _BASE_URL = "https://query1.finance.yahoo.com"
-_USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Jarvis/0.1"
+_USER_AGENT = "JARVIS/0.1 (local research)"
 _DEFAULT_RANGE = "5d"
 _DEFAULT_INTERVAL = "1d"
+_INTERVALS: dict[str, tuple[str, str]] = {
+    "1min": ("1m", "1min"),
+    "1m": ("1m", "1min"),
+    "5min": ("5m", "5min"),
+    "5m": ("5m", "5min"),
+    "15min": ("15m", "15min"),
+    "15m": ("15m", "15min"),
+    "30min": ("30m", "30min"),
+    "30m": ("30m", "30min"),
+    "1h": ("1h", "1h"),
+    "60m": ("1h", "1h"),
+    "1day": ("1d", "1day"),
+    "1d": ("1d", "1day"),
+    "1week": ("1wk", "1week"),
+    "1wk": ("1wk", "1week"),
+    "1month": ("1mo", "1month"),
+    "1mo": ("1mo", "1month"),
+}
+
+
+def validate_yahoo_interval(value: object) -> tuple[str, str]:
+    text = value.strip().lower() if isinstance(value, str) else ""
+    if text not in _INTERVALS:
+        raise ValueError(
+            "interval must be one of: " + ", ".join(sorted(_INTERVALS)) + "."
+        )
+    return _INTERVALS[text]
 
 
 class YahooChartProvider:
@@ -93,7 +120,7 @@ class YahooChartProvider:
         return result
 
     def quote(self, symbol: str) -> PriceQuote:
-        result = self._request(symbol, range_=_DEFAULT_RANGE, interval=_DEFAULT_INTERVAL)
+        result = self._request(symbol, range_="1d", interval=_DEFAULT_INTERVAL)
         meta = result.get("meta")
         if not isinstance(meta, dict):
             raise PriceError(f"Yahoo Finance returned no quote for {symbol}.")
@@ -128,17 +155,14 @@ class YahooChartProvider:
         range_: str = _DEFAULT_RANGE,
         interval: str = _DEFAULT_INTERVAL,
     ) -> PriceSeries:
-        result = self._request(symbol, range_=range_, interval=interval)
+        yahoo_interval, canonical = validate_yahoo_interval(interval)
+        result = self._request(symbol, range_=range_, interval=yahoo_interval)
         timestamps = result.get("timestamp")
         if not isinstance(timestamps, list):
             raise PriceError(f"Yahoo Finance returned no timestamps for {symbol}.")
-        indicators = result.get("indicators")
-        if not isinstance(indicators, dict):
-            raise PriceError(f"Yahoo Finance returned no indicators for {symbol}.")
-        quotes = indicators.get("quote")
-        if not isinstance(quotes, list) or not quotes or not isinstance(quotes[0], dict):
+        quote = _quote_block(result)
+        if quote is None:
             raise PriceError(f"Yahoo Finance returned no bars for {symbol}.")
-        quote = quotes[0]
         opens = quote.get("open")
         highs = quote.get("high")
         lows = quote.get("low")
@@ -152,9 +176,7 @@ class YahooChartProvider:
             open_value = to_float(_at(opens, index)) or close
             high_value = to_float(_at(highs, index)) or close
             low_value = to_float(_at(lows, index)) or close
-            high_value = max(high_value, low_value, close)
-            low_value = min(low_value, high_value, close)
-            moment = _moment(timestamp, interval)
+            moment = _moment(timestamp, canonical)
             if moment is None:
                 continue
             bars.append(
@@ -173,7 +195,7 @@ class YahooChartProvider:
         meta = meta if isinstance(meta, dict) else {}
         series = PriceSeries(
             symbol=symbol,
-            interval=interval,
+            interval=canonical,
             source=self.name,
             fetched_at=utc_now(),
             bars=tuple(bars),
@@ -204,14 +226,21 @@ def _at(values: Any, index: int) -> Any:
     return None
 
 
-def _last_close(result: dict[str, Any]) -> float | None:
+def _quote_block(result: dict[str, Any]) -> dict[str, Any] | None:
     indicators = result.get("indicators")
     if not isinstance(indicators, dict):
         return None
     quotes = indicators.get("quote")
     if not isinstance(quotes, list) or not quotes or not isinstance(quotes[0], dict):
         return None
-    closes = quotes[0].get("close")
+    return quotes[0]
+
+
+def _last_close(result: dict[str, Any]) -> float | None:
+    quote = _quote_block(result)
+    if quote is None:
+        return None
+    closes = quote.get("close")
     if not isinstance(closes, list):
         return None
     for value in reversed(closes):
@@ -234,7 +263,7 @@ def _moment(value: Any, interval: str) -> str | None:
         moment = datetime.fromtimestamp(int(value), tz=timezone.utc)
     except (TypeError, ValueError, OSError):
         return None
-    if interval.endswith(("d", "wk", "mo")):
+    if interval.endswith(("day", "week", "month")):
         return moment.date().isoformat()
     return moment.isoformat(timespec="seconds")
 
@@ -249,4 +278,4 @@ def _error_text(error: Any) -> str:
     return "the request failed"
 
 
-__all__ = ["YahooChartProvider"]
+__all__ = ["YahooChartProvider", "validate_yahoo_interval"]

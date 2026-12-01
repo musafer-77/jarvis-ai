@@ -1,7 +1,7 @@
 # ARCHITECTURE — JARVIS AI
 
 > **Status legend:** `PLANNED` = designed, not built. `IMPLEMENTED` = built and verified.
-> As of Phase 1, engine wiring and the first price adapter are **IMPLEMENTED**; the rest of the extension is **PLANNED**.
+> As of Phase 1, engine wiring, the price adapter, and the macro adapters are **IMPLEMENTED**; the rest of the extension is **PLANNED**.
 
 ---
 
