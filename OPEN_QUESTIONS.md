@@ -14,3 +14,4 @@ Unresolved items requiring research or user input.
 8. **WorldMonitor footprint.** Measure Docker stack RAM/CPU on this laptop; decide on-demand trigger policy. (Owner: Phase 10.)
 9. ~~**Git tracking of skills.**~~ **RESOLVED (2026-12-01):** `.agents/` + `skills-lock.json` committed; `.claude/` (absolute-path symlink mirror) gitignored. Commit `b6555d0`.
 10. **Twelve Data ToS / automated access.** Confirm the free-plan terms permit automated polling and state the required attribution; record the verification. (Owner: Phase 1.)
+11. **FRED / Treasury CSV reachability.** FRED CSV timed out and the Treasury 2026 CSV returned 404 on 2026-12-02; verify the working endpoints and make FRED the primary yields source. (Owner: Phase 1.)

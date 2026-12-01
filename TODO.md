@@ -20,7 +20,8 @@ Granular, current work. Phase-level view in `TASKS.md`. Updated every feature.
 - [x] Wire OpenJarvis Engine → llama.cpp server (`lfm3`, `:8080`)
 - [x] Add `jarvis_ext/` launcher + `market_price` registry wiring
 - [x] Twelve Data price adapter (`market_price`) + validation + tests
-- [ ] Build yields + DXY adapters + validation
+- [x] Build yields + DXY adapters (`macro`, Yahoo keyless) + validation
+- [ ] Add FRED yields fallback when reachable
 - [ ] Build deterministic TA tool
 - [ ] Build Gold Snapshot pipeline + CLI briefing
 - [ ] Tests for stale/missing/conflict/outage

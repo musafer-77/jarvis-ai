@@ -89,3 +89,9 @@ Cloned to `openjarvis/` (shallow). Evidence:
 - **Context fit (ngl 99):** 4096 / 8192 / 16384 / 32768 all load and run (~50 t/s generation); at 32K VRAM = **1861 / 2048 MiB** (tight). **Default `-c 16384`** for headroom; 32K works if nothing else uses the GPU.
 - **Thinking:** LFM3 reasons by default; pass `chat_template_kwargs {"enable_thinking": false}` for direct output/tool calls (verified reply `JARVIS online` in 6 tokens).
 - **Scripts:** `scripts/start-llama-server.ps1` (default ctx 16384, ngl 99, `:8080`) and `scripts/stop-llama-server.ps1`.
+
+## 10. Macro data sources (VERIFIED 2026-12-02)
+- **Yahoo Finance chart endpoint (VERIFIED live):** `https://query1.finance.yahoo.com/v8/finance/chart/<symbol>?range=5d&interval=1d` returned 200 for `DX-Y.NYB` (DXY ~104.72), `^TNX` (10Y ~5.05%), `^TYX` (30Y ~5.41%), `^FVX` (5Y ~4.88%), and `^IRX` (13W ~4.21%). No API key; requires a browser-like `User-Agent`.
+- **FRED CSV (UNRESOLVED):** `https://fred.stlouisfed.org/graph/fredgraph.csv?id=DGS10` timed out from this network on 2026-12-02 (both PowerShell and Python/httpx). FRED remains the planned primary/fallback; retry when reachable. See `OPEN_QUESTIONS.md` #11.
+- **US Treasury CSV (UNRESOLVED):** the 2026 daily-yield-curve CSV URL returned 404 on 2026-12-02; revisit the current endpoint before relying on it.
+- **Caveat:** the Yahoo endpoint is undocumented and may rate-limit or change; label its DXY/yield output as third-party, unofficial/delayed data.

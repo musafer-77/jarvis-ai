@@ -22,7 +22,8 @@ Phase-level view. Day-to-day actions live in `TODO.md`. Status: TODO / IN PROGRE
 - [x] Benchmark tok/s + RAM on this laptop
 - [x] Wire OpenJarvis Engine to llama.cpp server
 - [x] Price adapter (Twelve Data) with validation + `market_price` tool
-- [ ] FRED yields adapter + DXY proxy adapter
+- [x] Yields + DXY proxy adapter (`macro`, Yahoo keyless) + validation
+- [ ] FRED yields fallback when reachable
 - [ ] Deterministic TA tool (EMA/RSI/ATR/ADX/BB + regime)
 - [ ] Gold Snapshot pipeline (Observe→…→BUY/SELL/WAIT + explanation)
 - [ ] CLI/SDK query + console daily briefing

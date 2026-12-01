@@ -4,6 +4,12 @@ Append-only. Newest under "Unreleased".
 
 ## Unreleased
 
+### 2026-12-02 — Phase 1: keyless DXY and Treasury yield adapters
+- Added `jarvis_ext/data/yahoo.py` (`YahooChartProvider`) and `jarvis_ext/data/macro.py` (`MacroProvider` + DXY/US10Y/US30Y/US5Y/US13W mapping).
+- Added `macro` tool (`quote|series`) registered on `ToolRegistry`; config enables `market_price,macro`.
+- Verified live: DXY ~104.72, US10Y ~5.05%, 5-day yield series; 30 pytest tests pass.
+- FRED CSV timed out and the Treasury 2026 CSV returned 404 on 2026-12-02; FRED remains the planned fallback (OPEN_QUESTIONS #11).
+
 ### 2026-12-02 — Code review fixes: provider-neutral tool + value validation
 - `market_price` now depends on `PriceProvider`; `get_price_provider()` is the composition root, so adapters are injectable.
 - Reject non-finite/non-positive prices and invalid OHLC bars; `to_float` rejects `NaN`/`inf`.

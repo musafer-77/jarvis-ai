@@ -5,10 +5,10 @@ Updated every feature.
 ---
 
 ## Snapshot (2026-12-02)
-- **Phase:** 1 — Engine wired + first data adapter
-- **Status:** OpenJarvis `LlamaCppEngine` wired to local llama.cpp (`lfm3`, `:8080`); provider-neutral `market_price` tool + Twelve Data adapter; 21 pytest tests pass; `doctor`/`price`/`ask` verified end-to-end.
-- **Last commit:** `fix(price): make market_price provider-neutral and validate values` (this commit)
-- **Next step:** yields + DXY adapters, deterministic TA, then the Gold Snapshot pipeline.
+- **Phase:** 1 — Engine wired + price/macro adapters
+- **Status:** OpenJarvis `LlamaCppEngine` wired to local llama.cpp (`lfm3`, `:8080`); provider-neutral `market_price` + `macro` tools; 30 pytest tests pass; `doctor`/`price`/`macro`/`ask` verified.
+- **Last commit:** `feat(macro): add keyless DXY and Treasury yield adapters` (this commit)
+- **Next step:** deterministic TA, then the Gold Snapshot pipeline.
 
 ## Done
 - Hardware/environment detected and recorded.
@@ -31,11 +31,12 @@ Updated every feature.
 - Added `jarvis_ext/` extension package: provider-neutral `PriceProvider` + `TwelveDataProvider` + `market_price` tool; `config/jarvis.toml`; `scripts/jarvis.ps1` launcher.
 - Wired OpenJarvis `LlamaCppEngine` to `http://127.0.0.1:8080/v1` with model alias `lfm3`; `-rea off` disables thinking at server start.
 - Verified `doctor` (engine healthy, key set, tool registered), `price XAU/USD` (quote + 3-bar time series), and `ask` end-to-end.
-- Added 21 pytest tests (adapter, credentials precedence, validation, config wiring, tool registration); installed minimal deps `psutil` + `pyyaml`.
+- Added 30 pytest tests (price adapter, credentials precedence, validation, Yahoo macro, config wiring, tool registration); installed minimal deps `psutil` + `pyyaml`.
 - Code review fixes: `market_price` takes an injected `PriceProvider`; non-finite/non-positive prices and invalid OHLC bars are rejected; public OpenJarvis imports.
+- Added keyless `macro` tool: DXY (`DX-Y.NYB`) and US yields (`^TNX`, `^TYX`, `^FVX`, `^IRX`) via the Yahoo chart endpoint; verified live. FRED/Treasury CSV were unreachable on 2026-12-02.
 
 ## In progress
-- Phase 1: yields/DXY adapters, deterministic TA, Gold Snapshot pipeline.
+- Phase 1: deterministic TA and the Gold Snapshot pipeline; FRED yields fallback when reachable.
 
 ## Blockers
 - None for now.

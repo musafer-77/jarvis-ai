@@ -1,7 +1,8 @@
-"""Price data adapters."""
+"""Price and macro data adapters."""
 
 from __future__ import annotations
 
+from jarvis_ext.data.macro import MacroProvider
 from jarvis_ext.data.price import PriceProvider
 
 
@@ -13,4 +14,12 @@ def get_price_provider() -> PriceProvider:
     return TwelveDataProvider()
 
 
-__all__ = ["get_price_provider"]
+def get_macro_provider() -> MacroProvider:
+    """Build the configured macro provider at the composition root."""
+
+    from jarvis_ext.data.macro import YahooMacroProvider
+
+    return YahooMacroProvider()
+
+
+__all__ = ["get_macro_provider", "get_price_provider"]

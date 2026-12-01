@@ -35,9 +35,12 @@ Implemented now:
 jarvis_ext/
   data/price.py          # PriceProvider protocol + quote/bar/series types + validation
   data/twelve_data.py    # TwelveDataProvider (free-tier, credential-safe)
-  data/__init__.py       # get_price_provider() composition root
+  data/yahoo.py          # YahooChartProvider (keyless DXY/yield feed)
+  data/macro.py          # MacroProvider + DXY/US10Y/US30Y/US5Y/US13W mapping
+  data/__init__.py       # get_price_provider() / get_macro_provider() composition roots
   tools/market_price.py  # BaseTool -> ToolRegistry "market_price" (injected PriceProvider)
-  __main__.py            # doctor / price / ask launcher
+  tools/macro.py         # BaseTool -> ToolRegistry "macro" (injected MacroProvider)
+  __main__.py            # doctor / price / macro / ask launcher
 ```
 
 Planned:
@@ -55,15 +58,15 @@ jarvis_ext/
   ui/          thin dashboard on FastAPI (later)
 ```
 
-## 3. Data adapters (PLANNED)
+## 3. Data adapters (PARTIALLY IMPLEMENTED)
 
 Provider-independent, one interface each. Primary / fallback:
 
 | Need | Primary | Fallback | Notes |
 |---|---|---|---|
 | Gold/FX price | Twelve Data (free 800/day) | yfinance, Stooq | **IMPLEMENTED** (`market_price`); fallbacks PLANNED |
-| Yields | FRED (DGS series) | US Treasury CSV | |
-| DXY proxy | yfinance `DX-Y.NYB` | FRED `DTWEXBGS` | **derived/delayed — never official ICE DXY** |
+| Yields | FRED (DGS series) — PLANNED | Yahoo `^TNX`/`^TYX`/`^FVX`/`^IRX` | **IMPLEMENTED** (`macro`); FRED CSV timed out 2026-12-02 |
+| DXY proxy | Yahoo `DX-Y.NYB` | FRED `DTWEXBGS` — PLANNED | **IMPLEMENTED** (`macro`); unofficial/delayed feed — label as proxy, never official ICE DXY |
 | Econ calendar | Forex Factory weekly export | showmytrades/biquote | ToS + rate limits |
 | News | RSS + GDELT | WorldMonitor feeds | dedup + verify |
 | FedWatch | `cme-fedwatch` (derived from free CME settlement + FRED EFFR) | — | derived, ~5-day history |

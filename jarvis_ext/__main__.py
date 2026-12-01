@@ -27,8 +27,9 @@ def _cmd_doctor(args: argparse.Namespace) -> int:
     print(f"intelligence.default_model: {config.intelligence.default_model}")
     key_state = "set" if resolve_api_key() else "missing"
     print(f"twelve_data_key: {key_state}")
-    tool_state = "registered" if ToolRegistry.contains("market_price") else "missing"
-    print(f"tool.market_price: {tool_state}")
+    for name in ("market_price", "macro"):
+        state = "registered" if ToolRegistry.contains(name) else "missing"
+        print(f"tool.{name}: {state}")
     resolved = get_engine(config, "llamacpp")
     if resolved is None:
         print("engine: unavailable")
@@ -79,6 +80,36 @@ def _cmd_price(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_macro(args: argparse.Namespace) -> int:
+    from jarvis_ext.data import get_macro_provider
+    from jarvis_ext.data.macro import normalize_macro
+    from jarvis_ext.data.price import PriceError, validate_quote, validate_series
+
+    provider = get_macro_provider()
+    try:
+        symbol = normalize_macro(args.symbol)
+        if args.action == "quote":
+            payload = asdict(validate_quote(provider.quote(symbol)))
+        else:
+            payload = asdict(
+                validate_series(
+                    provider.time_series(
+                        symbol, range_=args.range, interval=args.interval
+                    )
+                )
+            )
+        payload["action"] = args.action
+    except (PriceError, ValueError) as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
+    finally:
+        close = getattr(provider, "close", None)
+        if callable(close):
+            close()
+    print(json.dumps(payload, ensure_ascii=False, indent=2, default=str))
+    return 0
+
+
 def _cmd_ask(args: argparse.Namespace) -> int:
     from openjarvis import Jarvis
 
@@ -114,6 +145,13 @@ def main(argv: list[str] | None = None) -> int:
     price.add_argument("--interval", default="1day")
     price.add_argument("--outputsize", type=int, default=30)
     price.set_defaults(func=_cmd_price)
+
+    macro = sub.add_parser("macro", help="Fetch DXY or US Treasury yields")
+    macro.add_argument("symbol")
+    macro.add_argument("--action", choices=["quote", "series"], default="quote")
+    macro.add_argument("--range", default="5d")
+    macro.add_argument("--interval", default="1d")
+    macro.set_defaults(func=_cmd_macro)
 
     ask = sub.add_parser("ask", help="Ask the local model")
     ask.add_argument("query")
