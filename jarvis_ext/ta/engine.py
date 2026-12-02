@@ -22,11 +22,18 @@ from jarvis_ext.ta.indicators import (
 )
 from jarvis_ext.ta.types import (
     Anomaly,
+    BreakoutState,
     DataQuality,
     IndicatorSet,
+    MomentumState,
+    Regime,
+    StructureState,
     TAParameters,
     TAError,
     TechnicalAnalysis,
+    TrendState,
+    TrendStrength,
+    VolatilityState,
 )
 
 
@@ -81,7 +88,17 @@ def _prepare(
                 volume=bar.volume,
             )
         )
-    parsed.sort(key=lambda item: item.moment)
+    parsed.sort(
+        key=lambda item: (
+            item.moment,
+            item.raw_datetime,
+            item.open,
+            item.high,
+            item.low,
+            item.close,
+            item.volume if item.volume is not None else -1.0,
+        )
+    )
     deduped: list[_Bar] = []
     duplicates = 0
     for bar in parsed:
@@ -103,6 +120,7 @@ def _data_quality(
     bars: Sequence[_Bar],
     params: TAParameters,
     duplicates: int,
+    reference: datetime,
 ) -> DataQuality:
     bar_count = len(bars)
     sufficient = bar_count >= params.min_bars
@@ -116,7 +134,7 @@ def _data_quality(
     stale = False
     large_gaps = 0
     if median_spacing is not None and median_spacing > 0:
-        age = (datetime.now(timezone.utc) - bars[-1].moment).total_seconds()
+        age = (reference - bars[-1].moment).total_seconds()
         stale = age > params.stale_after_bars * median_spacing
         large_gaps = sum(
             1
@@ -155,7 +173,7 @@ def _trend_state(
     ema_long: float | None,
     adx_value: float | None,
     params: TAParameters,
-) -> tuple[str, str]:
+) -> tuple[TrendState, TrendStrength]:
     if ema_fast is None or ema_slow is None:
         return "uncertain", "unknown"
     if adx_value is None:
@@ -189,10 +207,10 @@ def _momentum_state(
     close: float,
     rsi_value: float | None,
     ema_fast: float | None,
-    roc_5: float | None,
-    roc_20: float | None,
+    roc_fast: float | None,
+    roc_slow: float | None,
     params: TAParameters,
-) -> tuple[str, tuple[str, ...]]:
+) -> tuple[MomentumState, tuple[str, ...]]:
     if rsi_value is None:
         return "unknown", ()
     flags: list[str] = []
@@ -200,10 +218,10 @@ def _momentum_state(
         flags.append("rsi_overbought")
     if rsi_value <= params.rsi_oversold:
         flags.append("rsi_oversold")
-    if roc_5 is not None and roc_20 is not None:
-        if roc_5 > 0 and roc_20 > 0:
+    if roc_fast is not None and roc_slow is not None:
+        if roc_fast > 0 and roc_slow > 0:
             flags.append("positive_roc")
-        elif roc_5 < 0 and roc_20 < 0:
+        elif roc_fast < 0 and roc_slow < 0:
             flags.append("negative_roc")
     if rsi_value > params.rsi_bull and (ema_fast is None or close > ema_fast):
         return "bullish", tuple(flags)
@@ -216,7 +234,7 @@ def _volatility_state(
     atr_pct: float | None,
     percentile: float | None,
     params: TAParameters,
-) -> str:
+) -> VolatilityState:
     if atr_pct is None or percentile is None:
         return "unknown"
     if percentile <= params.volatility_low_pct:
@@ -234,7 +252,7 @@ def _breakout_state(
     prior_low: float | None,
     atr_value: float | None,
     params: TAParameters,
-) -> str:
+) -> BreakoutState:
     if prior_high is None or prior_low is None or atr_value is None:
         return "unknown"
     buffer = params.breakout_buffer_atr * atr_value
@@ -248,7 +266,7 @@ def _breakout_state(
 def _structure_state(
     swing_highs: Sequence[float],
     swing_lows: Sequence[float],
-) -> str:
+) -> StructureState:
     if len(swing_highs) < 2 or len(swing_lows) < 2:
         return "unknown"
     higher_high = swing_highs[-1] > swing_highs[-2]
@@ -329,26 +347,26 @@ def _anomalies(
 
 def _regime(
     data_quality: DataQuality,
-    breakout: str,
-    volatility: str,
-    trend: str,
-    trend_strength: str,
+    breakout: BreakoutState,
+    volatility: VolatilityState,
+    trend: TrendState,
+    trend_strength: TrendStrength,
     adx_value: float | None,
     bb_width_percentile: float | None,
     params: TAParameters,
-) -> str:
+) -> Regime:
     if not data_quality.usable:
         return "uncertain"
+    if trend == "bullish" and trend_strength == "strong":
+        return "bullish_trend"
+    if trend == "bearish" and trend_strength == "strong":
+        return "bearish_trend"
     if breakout == "breakout":
         return "breakout"
     if breakout == "breakdown":
         return "breakdown"
     if volatility in ("high", "extreme"):
         return "high_volatility"
-    if trend == "bullish" and trend_strength == "strong":
-        return "bullish_trend"
-    if trend == "bearish" and trend_strength == "strong":
-        return "bearish_trend"
     if trend == "sideways" and adx_value is not None and adx_value < params.adx_weak:
         if (
             bb_width_percentile is not None
@@ -366,12 +384,12 @@ def _regime(
 def _evidence(
     close: float,
     indicators: IndicatorSet,
-    trend: str,
-    trend_strength: str,
-    momentum: str,
-    volatility: str,
-    structure: str,
-    breakout: str,
+    trend: TrendState,
+    trend_strength: TrendStrength,
+    momentum: MomentumState,
+    volatility: VolatilityState,
+    structure: StructureState,
+    breakout: BreakoutState,
     anomalies: Sequence[Anomaly],
     data_quality: DataQuality,
     params: TAParameters,
@@ -423,7 +441,8 @@ def _evidence(
         )
     if indicators.volume_ratio is not None:
         items.append(
-            f"Volume {indicators.volume_ratio:.2f}x its 20-bar average."
+            f"Volume {indicators.volume_ratio:.2f}x its "
+            f"{params.volume_sma_period}-bar average."
         )
     for anomaly in anomalies:
         items.append(f"Anomaly {anomaly.kind}: {anomaly.detail}")
@@ -440,11 +459,11 @@ def _format_level(value: float | None) -> str:
 
 
 def _contradictions(
-    trend: str,
-    momentum: str,
-    structure: str,
-    volatility: str,
-    breakout: str,
+    trend: TrendState,
+    momentum: MomentumState,
+    structure: StructureState,
+    volatility: VolatilityState,
+    breakout: BreakoutState,
     momentum_flags: Sequence[str],
     data_quality: DataQuality,
     params: TAParameters,
@@ -489,11 +508,14 @@ def analyze(
 ) -> TechnicalAnalysis:
     resolved = params or TAParameters()
     bars, duplicates = _prepare(series)
-    data_quality = _data_quality(bars, resolved, duplicates)
+    try:
+        reference = _parse_moment(series.fetched_at)
+    except TAError:
+        reference = bars[-1].moment
+    data_quality = _data_quality(bars, resolved, duplicates, reference)
     closes = [bar.close for bar in bars]
     highs = [bar.high for bar in bars]
     lows = [bar.low for bar in bars]
-    opens = [bar.open for bar in bars]
     close = closes[-1]
     change_pct = (
         (closes[-1] / closes[-2] - 1.0) * 100.0 if len(closes) >= 2 else None
@@ -512,8 +534,8 @@ def analyze(
     bb_middle_series, bb_upper_series, bb_lower_series = bollinger(
         closes, resolved.bb_period, resolved.bb_std
     )
-    roc_5_series = roc(closes, 5)
-    roc_20_series = roc(closes, 20)
+    roc_fast_series = roc(closes, resolved.roc_fast)
+    roc_slow_series = roc(closes, resolved.roc_slow)
 
     atr_pct_values = [
         value / price * 100.0
@@ -596,7 +618,7 @@ def analyze(
     volume_ratio = None
     if has_volume:
         numeric_volumes = [float(value) for value in volume_values if value is not None]
-        volume_sma = sma(numeric_volumes, 20)[-1]
+        volume_sma = sma(numeric_volumes, resolved.volume_sma_period)[-1]
         if volume_sma is not None and volume_sma > 0:
             volume_ratio = numeric_volumes[-1] / volume_sma
 
@@ -621,8 +643,8 @@ def analyze(
         bb_percent_b=bb_percent_b,
         volume_sma=volume_sma,
         volume_ratio=volume_ratio,
-        roc_5=_latest(roc_5_series),
-        roc_20=_latest(roc_20_series),
+        roc_fast=_latest(roc_fast_series),
+        roc_slow=_latest(roc_slow_series),
         swing_high=swing_high_values[-1] if swing_high_values else None,
         swing_low=swing_low_values[-1] if swing_low_values else None,
         prior_high=prior_high,
@@ -646,8 +668,8 @@ def analyze(
         close,
         indicators.rsi,
         indicators.ema_fast,
-        indicators.roc_5,
-        indicators.roc_20,
+        indicators.roc_fast,
+        indicators.roc_slow,
         resolved,
     )
     volatility = _volatility_state(

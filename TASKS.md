@@ -25,6 +25,9 @@ Phase-level view. Day-to-day actions live in `TODO.md`. Status: TODO / IN PROGRE
 - [x] Yields + DXY proxy adapter (`macro`, Yahoo keyless) + validation
 - [ ] FRED yields adapter (CSV reachable again 2026-12-02) + Yahoo fallback
 - [x] Deterministic TA engine + `technical_analysis` tool (EMA/RSI/ATR/ADX/BB + regime)
+- [x] TA review hardening (deterministic staleness/duplicates, midrank volatility, trend-first regime, configurable periods)
+- [ ] Multi-timeframe TA context (HTF/LTF; deferred)
+- [ ] Per-asset/timeframe TA threshold calibration (deferred)
 - [ ] Gold Snapshot pipeline (Observe→…→BUY/SELL/WAIT + explanation)
 - [ ] CLI/SDK query + console daily briefing
 - [ ] Tests: stale/missing/conflict/outage/timeout

@@ -7,7 +7,7 @@ from datetime import date, datetime, timedelta, timezone
 import pytest
 
 from jarvis_ext.data.price import PriceBar, PriceSeries
-from jarvis_ext.ta import TAError, analyze
+from jarvis_ext.ta import TAParameters, TAError, analyze
 
 
 def _series(
@@ -70,11 +70,21 @@ def test_downtrend_is_bearish() -> None:
     assert analysis.trend_strength in ("strong", "weak")
 
 
-def test_flat_market_is_sideways_or_consolidation() -> None:
+def test_flat_market_is_consolidation() -> None:
     closes = [100.0 + (0.1 if index % 2 else -0.1) for index in range(260)]
     analysis = analyze(_series(closes))
     assert analysis.trend in ("sideways", "uncertain")
-    assert analysis.regime in ("sideways", "consolidation")
+    assert analysis.regime == "consolidation"
+
+
+def test_high_volatility_without_direction_is_flagged() -> None:
+    closes = [100.0] * 100
+    highs = [101.0] * 60 + [120.0] * 40
+    lows = [99.0] * 60 + [80.0] * 40
+    analysis = analyze(_series(closes, highs=highs, lows=lows))
+    assert analysis.trend == "sideways"
+    assert analysis.volatility in ("high", "extreme")
+    assert analysis.regime == "high_volatility"
 
 
 def test_breakout_is_detected() -> None:
@@ -110,6 +120,19 @@ def test_stale_series_is_flagged() -> None:
     assert analysis.regime == "uncertain"
 
 
+def test_staleness_uses_series_fetch_time() -> None:
+    series = _series([100.0] * 80, start=date(2020, 1, 1))
+    fetched = PriceSeries(
+        symbol=series.symbol,
+        interval=series.interval,
+        source=series.source,
+        fetched_at=f"{series.bars[-1].datetime}T12:00:00+00:00",
+        bars=series.bars,
+    )
+    analysis = analyze(fetched)
+    assert analysis.data_quality.stale is False
+
+
 def test_duplicate_timestamps_are_collapsed() -> None:
     series = _series([100.0 + index for index in range(80)])
     bars = list(series.bars)
@@ -125,6 +148,45 @@ def test_duplicate_timestamps_are_collapsed() -> None:
     assert analysis.data_quality.duplicates == 1
     assert "duplicate_timestamps" in analysis.data_quality.flags
     assert analysis.data_quality.bar_count == 80
+
+
+def test_duplicate_order_does_not_change_analysis() -> None:
+    series = _series([100.0 + index for index in range(80)])
+    duplicate = series.bars[9]
+    first_bars = list(series.bars)
+    first_bars.insert(10, duplicate)
+    second_bars = [duplicate, *series.bars]
+    first = PriceSeries(
+        symbol=series.symbol,
+        interval=series.interval,
+        source=series.source,
+        fetched_at=series.fetched_at,
+        bars=tuple(first_bars),
+    )
+    second = PriceSeries(
+        symbol=series.symbol,
+        interval=series.interval,
+        source=series.source,
+        fetched_at=series.fetched_at,
+        bars=tuple(second_bars),
+    )
+    assert asdict(analyze(first)) == asdict(analyze(second))
+
+
+def test_large_gaps_are_flagged() -> None:
+    series = _series([100.0 + index for index in range(80)])
+    bars = list(series.bars)
+    del bars[40:45]
+    gapped = PriceSeries(
+        symbol=series.symbol,
+        interval=series.interval,
+        source=series.source,
+        fetched_at=series.fetched_at,
+        bars=tuple(bars),
+    )
+    analysis = analyze(gapped)
+    assert analysis.data_quality.large_gaps == 1
+    assert "large_gaps" in analysis.data_quality.flags
 
 
 def test_descending_input_is_sorted() -> None:
@@ -166,6 +228,22 @@ def test_volume_indicators_are_optional() -> None:
     assert with_volume.indicators.volume_sma is not None
     assert with_volume.indicators.volume_ratio is not None
     assert with_volume.indicators.volume_ratio > 1.0
+
+
+def test_custom_roc_and_volume_periods_are_used() -> None:
+    params = TAParameters(roc_fast=3, roc_slow=10, volume_sma_period=5)
+    analysis = analyze(
+        _series(
+            [100.0 + index for index in range(80)],
+            volumes=[1000.0 + index for index in range(80)],
+        ),
+        params,
+    )
+    assert analysis.params.roc_fast == 3
+    assert analysis.params.roc_slow == 10
+    assert analysis.indicators.roc_fast is not None
+    assert analysis.indicators.roc_slow is not None
+    assert any("5-bar average" in item for item in analysis.evidence)
 
 
 def test_structure_tracks_higher_highs_and_lows() -> None:

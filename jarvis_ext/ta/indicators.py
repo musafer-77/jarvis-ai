@@ -251,8 +251,9 @@ def swing_points(
 def percentile_rank(values: Sequence[float], value: float) -> float | None:
     if not values:
         return None
-    count = sum(1 for item in values if item <= value)
-    return 100.0 * count / len(values)
+    less = sum(1 for item in values if item < value)
+    equal = sum(1 for item in values if item == value)
+    return 100.0 * (less + 0.5 * equal) / len(values)
 
 
 __all__ = [

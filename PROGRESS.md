@@ -6,8 +6,8 @@ Updated every feature.
 
 ## Snapshot (2026-12-02)
 - **Phase:** 1 — Engine wired + price/macro adapters + deterministic TA
-- **Status:** OpenJarvis `LlamaCppEngine` wired to local llama.cpp (`lfm3`, `:8080`); provider-neutral `market_price` + `macro` + `technical_analysis` tools; 67 pytest tests pass; `doctor`/`price`/`macro`/`ta`/`ask` verified.
-- **Last commit:** `feat(ta): add deterministic technical analysis engine and tool` (this commit)
+- **Status:** OpenJarvis `LlamaCppEngine` wired to local llama.cpp (`lfm3`, `:8080`); provider-neutral `market_price` + `macro` + `technical_analysis` tools; 72 pytest tests pass; `doctor`/`price`/`macro`/`ta`/`ask` verified.
+- **Last commit:** `feat(ta): harden deterministic TA after review` (this commit)
 - **Next step:** FRED yields adapter, then the Gold Snapshot pipeline.
 
 ## Done
@@ -38,6 +38,7 @@ Updated every feature.
 - Added `jarvis_ext/ta/` (pure Python stdlib): SMA/EMA, RSI, ATR, ADX/+DI/-DI, Bollinger, ROC, swings, support/resistance, structure, breakout/breakdown, volatility, momentum, basic anomalies, data-quality flags, and deterministic evidence/contradictions.
 - Added `technical_analysis` tool + `ta` CLI; config enables `market_price,macro,technical_analysis`; verified live `ta XAU/USD` (250 bars, bearish trend, ADX 24.9, ATR 2.21%).
 - Added ADR-016; 67 pytest tests pass; FRED CSV verified reachable again (adapter next).
+- TA review fixes: staleness uses `series.fetched_at`; deterministic duplicate collapse; midrank percentiles fix flat-market volatility; trend-first regime; configurable ROC/volume periods; CLI reuses the tool; added gap/high-vol/duplicate-order tests; 72 tests pass.
 
 ## In progress
 - Phase 1: FRED yields adapter and the Gold Snapshot pipeline.

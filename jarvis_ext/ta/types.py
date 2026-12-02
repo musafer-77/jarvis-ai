@@ -18,6 +18,7 @@ StructureState = Literal[
     "unknown",
 ]
 BreakoutState = Literal["breakout", "breakdown", "none", "unknown"]
+AnomalyKind = Literal["atr_expansion", "abnormal_candle", "gap", "sharp_move"]
 Regime = Literal[
     "bullish_trend",
     "bearish_trend",
@@ -46,6 +47,9 @@ class TAParameters:
     adx_period: int = 14
     bb_period: int = 20
     bb_std: float = 2.0
+    roc_fast: int = 5
+    roc_slow: int = 20
+    volume_sma_period: int = 20
     swing_lookback: int = 5
     structure_lookback: int = 20
     support_resistance_lookback: int = 100
@@ -81,6 +85,9 @@ class TAParameters:
             self.atr_period,
             self.adx_period,
             self.bb_period,
+            self.roc_fast,
+            self.roc_slow,
+            self.volume_sma_period,
             self.swing_lookback,
             self.structure_lookback,
             self.support_resistance_lookback,
@@ -147,8 +154,8 @@ class IndicatorSet:
     bb_percent_b: float | None = None
     volume_sma: float | None = None
     volume_ratio: float | None = None
-    roc_5: float | None = None
-    roc_20: float | None = None
+    roc_fast: float | None = None
+    roc_slow: float | None = None
     swing_high: float | None = None
     swing_low: float | None = None
     prior_high: float | None = None
@@ -159,7 +166,7 @@ class IndicatorSet:
 
 @dataclass(frozen=True, slots=True)
 class Anomaly:
-    kind: str
+    kind: AnomalyKind
     detail: str
 
 
@@ -191,6 +198,7 @@ class TechnicalAnalysis:
 
 __all__ = [
     "Anomaly",
+    "AnomalyKind",
     "BreakoutState",
     "DataQuality",
     "IndicatorSet",

@@ -12,10 +12,11 @@ Phase 1: engine wired; provider-neutral `market_price` (Twelve Data), `macro` (k
 2. (Done) OpenJarvis `LlamaCppEngine` → `http://127.0.0.1:8080/v1`; model alias `lfm3`; `doctor`/`ask` verified.
 3. (Done) Twelve Data price adapter + provider-neutral `market_price` tool.
 4. (Done) `macro` tool: DXY (`DX-Y.NYB`) + US10Y/US30Y/US5Y/US13W via keyless Yahoo chart feed.
-5. (Done) Deterministic TA engine + `technical_analysis` tool + `ta` CLI; 67 tests; live `XAU/USD` verified.
-6. Add FRED CSV yields adapter (reachable again 2026-12-02) with Yahoo fallback.
-7. Build the Gold Snapshot pipeline and CLI briefing.
-8. Runtime verified: llama.cpp CUDA b12900, LFM3 AD-Q4_K_M, `-ngl 99`, ctx 16384, ~50 t/s (RESEARCH §9, ADR-012).
+5. (Done) Deterministic TA engine + `technical_analysis` tool + `ta` CLI; live `XAU/USD` verified.
+6. (Done) TA code-review fixes: deterministic staleness/duplicates, midrank percentiles, trend-first regime, configurable ROC/volume periods; 72 tests pass.
+7. Add FRED CSV yields adapter (reachable again 2026-12-02) with Yahoo fallback.
+8. Build the Gold Snapshot pipeline and CLI briefing.
+9. Runtime verified: llama.cpp CUDA b12900, LFM3 AD-Q4_K_M, `-ngl 99`, ctx 16384, ~50 t/s (RESEARCH §9, ADR-012).
 
 ## Suggested skills for next session
 - `implement` — for the next Phase 1 feature slice.
@@ -43,5 +44,6 @@ LFM3-1.7B-Uncensored · llama.cpp · DXY proxy (DX-Y.NYB + DTWEXBGS) · WorldMon
 - LFM3 thinks by default; the start script uses `-rea off` because PowerShell 5.1 strips quotes from `--chat-template-kwargs`.
 - Twelve Data key resolves from process env → `~/.openjarvis/credentials.toml` → Windows User env (`winreg`); never log it.
 - The Yahoo chart endpoint is unofficial/delayed; FRED CSV is reachable again (2026-12-02) but the Treasury CSV still 404s. Never present derived FedWatch or the DXY feed as official.
-- TA thresholds are v0 heuristics; `data_quality.usable=False` (insufficient/stale) must veto bias in the pipeline.
+- TA thresholds are v0 heuristics; `data_quality.usable=False` (insufficient/stale) must veto bias in the pipeline. Staleness is measured from `series.fetched_at`, not wall clock.
+- TA regime prefers a strong trend over breakout/high-volatility labels; read `breakout`/`volatility` separately.
 - No trade execution, ever.

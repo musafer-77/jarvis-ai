@@ -78,7 +78,7 @@ Provider-independent, one interface each. Primary / fallback:
 
 ## 4. Deterministic engine (CORE IMPLEMENTED)
 
-**IMPLEMENTED (`jarvis_ext/ta/`, pure Python stdlib):** SMA/EMA, RSI, ATR, ADX/+DI/-DI, Bollinger Bands, ROC, swing highs/lows, support/resistance, market structure, trend/regime, breakout/breakdown, volatility percentile, momentum, basic anomalies (ATR expansion, abnormal candle, gap, sharp move), and data-quality flags (insufficient, stale, duplicates, large gaps). `analyze(series, params)` returns evidence, contradictions, and a regime; it never emits BUY/SELL. Configurable `TAParameters`; v0 thresholds are heuristics, not validated science. No LLM-invented numbers.
+**IMPLEMENTED (`jarvis_ext/ta/`, pure Python stdlib):** SMA/EMA, RSI, ATR, ADX/+DI/-DI, Bollinger Bands, ROC, swing highs/lows, support/resistance, market structure, trend/regime, breakout/breakdown, volatility percentile, momentum, basic anomalies (ATR expansion, abnormal candle, gap, sharp move), and data-quality flags (insufficient, stale, duplicates, large gaps). `analyze(series, params)` returns evidence, contradictions, and a regime; it never emits BUY/SELL. Configurable `TAParameters`; v0 thresholds are heuristics, not validated science. No LLM-invented numbers. Staleness is relative to `series.fetched_at`; duplicate timestamps collapse deterministically; percentile rank is midranked; a strong trend takes regime precedence over breakout/high-volatility labels. ROC and volume periods are configurable.
 
 **PLANNED:** cross-market divergence, economic surprise, advanced anomaly/correlation analysis, and validated per-asset/timeframe calibration.
 

@@ -112,35 +112,25 @@ def _cmd_macro(args: argparse.Namespace) -> int:
 
 def _cmd_ta(args: argparse.Namespace) -> int:
     from jarvis_ext.data import get_price_provider
-    from jarvis_ext.data.price import (
-        PriceError,
-        normalize_symbol,
-        validate_interval,
-        validate_outputsize,
-        validate_series,
-    )
-    from jarvis_ext.ta import TAError, analyze
+    from jarvis_ext.tools.technical import TechnicalAnalysisTool
 
     provider = get_price_provider()
     try:
-        symbol = normalize_symbol(args.symbol)
-        interval = validate_interval(args.interval)
-        outputsize = validate_outputsize(args.outputsize)
-        series = validate_series(
-            provider.time_series(
-                symbol, interval=interval, outputsize=outputsize
-            )
+        tool = TechnicalAnalysisTool(provider=provider)
+        result = tool.execute(
+            action="analyze",
+            symbol=args.symbol,
+            interval=args.interval,
+            outputsize=args.outputsize,
         )
-        analysis = analyze(series)
-        payload = asdict(analysis)
-        payload["action"] = "analyze"
-    except (TAError, PriceError, ValueError) as exc:
-        print(f"error: {exc}", file=sys.stderr)
-        return 1
     finally:
         close = getattr(provider, "close", None)
         if callable(close):
             close()
+    if not result.success:
+        print(f"error: {result.content}", file=sys.stderr)
+        return 1
+    payload = json.loads(result.content)
     print(json.dumps(payload, ensure_ascii=False, indent=2, default=str))
     return 0
 

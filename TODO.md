@@ -27,6 +27,8 @@ Granular, current work. Phase-level view in `TASKS.md`. Updated every feature.
 - [ ] Tests for stale/missing/conflict/outage
 
 ## Backlog (captured, not now)
+- [ ] Per-asset/timeframe TA threshold calibration (global `TAParameters` in v0)
+- [ ] Multi-timeframe context (HTF/LTF) for the Gold Snapshot pipeline
 - [ ] Specialist agents (Gold/Forex/USD/News/Econ/Fed/Risk/Regime/Global)
 - [ ] Scheduler-driven adaptive monitoring
 - [ ] Telegram alerting

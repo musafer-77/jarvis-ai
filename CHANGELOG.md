@@ -4,10 +4,17 @@ Append-only. Newest under "Unreleased".
 
 ## Unreleased
 
+### 2026-12-02 — TA review fixes
+- Staleness is now measured from `PriceSeries.fetched_at`, so the same series is reproducible; duplicate bars collapse in a deterministic `(timestamp, OHLC)` order.
+- Percentile rank uses a midrank, so flat/equal series map to ~50 instead of 100; flat markets no longer read as extreme volatility.
+- Regime precedence now favors a strong trend over breakout/high-volatility labels; breakout and volatility remain separate fields.
+- Exposed `roc_fast`, `roc_slow`, and `volume_sma_period` in `TAParameters`; typed state helpers with the Literal aliases.
+- `ta` CLI now reuses `TechnicalAnalysisTool` instead of duplicating validation; added tests for large gaps, high-volatility/flat regimes, duplicate-order determinism, and configurable periods; 72 tests pass.
+
 ### 2026-12-02 — Phase 1: deterministic TA engine + tool
 - Added `jarvis_ext/ta/` (pure Python stdlib): `TAParameters`, `IndicatorSet`, `DataQuality`, `TechnicalAnalysis`, SMA/EMA/RSI/ATR/ADX/Bollinger/ROC, swings, support/resistance, structure, breakout/breakdown, volatility, momentum, basic anomalies, and deterministic evidence/contradictions.
 - Added `technical_analysis` tool (injected `PriceProvider`) and `ta` CLI; config enables `market_price,macro,technical_analysis`.
-- `analyze()` sorts descending provider bars, collapses duplicate timestamps, validates OHLC, and flags insufficient/stale/gapped data; TA never emits BUY/SELL.
+- `analyze()` accepts descending provider bars, sorts them ascending for calculation, collapses duplicate timestamps deterministically, validates OHLC, and flags insufficient/stale/gapped data; TA never emits BUY/SELL.
 - Verified live `ta XAU/USD --outputsize 250` (250 bars, bearish trend, ADX 24.9, ATR 2.21%); 67 pytest tests pass.
 - FRED `fredgraph.csv` verified reachable again for `DGS2/DGS10/DGS30/DFII10/T10Y2Y/DTWEXBGS`; adapter is the next slice. Treasury CSV still 404.
 - Added ADR-016 (pure-Python deterministic TA; v0 thresholds are heuristics).

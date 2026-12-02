@@ -67,7 +67,8 @@ def test_swing_points_on_zigzag() -> None:
 
 
 def test_percentile_rank() -> None:
-    assert percentile_rank([1.0, 2.0, 3.0, 4.0], 3.0) == pytest.approx(75.0)
+    assert percentile_rank([1.0, 2.0, 3.0, 4.0], 3.0) == pytest.approx(62.5)
+    assert percentile_rank([2.0, 2.0, 2.0], 2.0) == pytest.approx(50.0)
     assert percentile_rank([], 1.0) is None
 
 
