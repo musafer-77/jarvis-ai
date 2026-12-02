@@ -5,10 +5,10 @@ Updated every feature.
 ---
 
 ## Snapshot (2026-12-02)
-- **Phase:** 1 — Engine wired + price/macro adapters
-- **Status:** OpenJarvis `LlamaCppEngine` wired to local llama.cpp (`lfm3`, `:8080`); provider-neutral `market_price` + `macro` tools; 34 pytest tests pass; `doctor`/`price`/`macro`/`ask` verified.
-- **Last commit:** `fix(macro): correct 1-day change and normalize intervals` (this commit)
-- **Next step:** deterministic TA, then the Gold Snapshot pipeline.
+- **Phase:** 1 — Engine wired + price/macro adapters + deterministic TA
+- **Status:** OpenJarvis `LlamaCppEngine` wired to local llama.cpp (`lfm3`, `:8080`); provider-neutral `market_price` + `macro` + `technical_analysis` tools; 67 pytest tests pass; `doctor`/`price`/`macro`/`ta`/`ask` verified.
+- **Last commit:** `feat(ta): add deterministic technical analysis engine and tool` (this commit)
+- **Next step:** FRED yields adapter, then the Gold Snapshot pipeline.
 
 ## Done
 - Hardware/environment detected and recorded.
@@ -35,12 +35,15 @@ Updated every feature.
 - Code review fixes: `market_price` takes an injected `PriceProvider`; non-finite/non-positive prices and invalid OHLC bars are rejected; public OpenJarvis imports.
 - Added keyless `macro` tool: DXY (`DX-Y.NYB`) and US yields (`^TNX`, `^TYX`, `^FVX`, `^IRX`) via the Yahoo chart endpoint; verified live. FRED/Treasury CSV were unreachable on 2026-12-02.
 - Macro review fixes: 1-day change, normalized intervals, rejected invalid OHLC, `MacroSpec`, `source="yahoo_macro"`, honest User-Agent.
+- Added `jarvis_ext/ta/` (pure Python stdlib): SMA/EMA, RSI, ATR, ADX/+DI/-DI, Bollinger, ROC, swings, support/resistance, structure, breakout/breakdown, volatility, momentum, basic anomalies, data-quality flags, and deterministic evidence/contradictions.
+- Added `technical_analysis` tool + `ta` CLI; config enables `market_price,macro,technical_analysis`; verified live `ta XAU/USD` (250 bars, bearish trend, ADX 24.9, ATR 2.21%).
+- Added ADR-016; 67 pytest tests pass; FRED CSV verified reachable again (adapter next).
 
 ## In progress
-- Phase 1: deterministic TA and the Gold Snapshot pipeline; FRED yields fallback when reachable.
+- Phase 1: FRED yields adapter and the Gold Snapshot pipeline.
 
 ## Blockers
 - None for now.
 
 ## Not implemented
-- Most of `ARCHITECTURE.md` is still PLANNED; engine wiring + the Twelve Data price adapter are IMPLEMENTED.
+- Most of `ARCHITECTURE.md` is still PLANNED; engine wiring, the price/macro adapters, and the deterministic TA core are IMPLEMENTED.

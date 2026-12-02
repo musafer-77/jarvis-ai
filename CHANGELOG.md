@@ -4,6 +4,14 @@ Append-only. Newest under "Unreleased".
 
 ## Unreleased
 
+### 2026-12-02 — Phase 1: deterministic TA engine + tool
+- Added `jarvis_ext/ta/` (pure Python stdlib): `TAParameters`, `IndicatorSet`, `DataQuality`, `TechnicalAnalysis`, SMA/EMA/RSI/ATR/ADX/Bollinger/ROC, swings, support/resistance, structure, breakout/breakdown, volatility, momentum, basic anomalies, and deterministic evidence/contradictions.
+- Added `technical_analysis` tool (injected `PriceProvider`) and `ta` CLI; config enables `market_price,macro,technical_analysis`.
+- `analyze()` sorts descending provider bars, collapses duplicate timestamps, validates OHLC, and flags insufficient/stale/gapped data; TA never emits BUY/SELL.
+- Verified live `ta XAU/USD --outputsize 250` (250 bars, bearish trend, ADX 24.9, ATR 2.21%); 67 pytest tests pass.
+- FRED `fredgraph.csv` verified reachable again for `DGS2/DGS10/DGS30/DFII10/T10Y2Y/DTWEXBGS`; adapter is the next slice. Treasury CSV still 404.
+- Added ADR-016 (pure-Python deterministic TA; v0 thresholds are heuristics).
+
 ### 2026-12-02 — Macro review fixes: 1-day change + interval contract
 - `YahooChartProvider.quote` now requests `range=1d`, so `change`/`previous_close` are 1-day, matching `regularMarketChangePercent`.
 - Yahoo intervals are normalized to the shared `1day`/`1week`/`1month` domain; invalid intervals are rejected.

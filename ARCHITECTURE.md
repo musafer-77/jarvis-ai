@@ -1,7 +1,7 @@
 # ARCHITECTURE — JARVIS AI
 
 > **Status legend:** `PLANNED` = designed, not built. `IMPLEMENTED` = built and verified.
-> As of Phase 1, engine wiring, the price adapter, and the macro adapters are **IMPLEMENTED**; the rest of the extension is **PLANNED**.
+> As of Phase 1, engine wiring, the price adapter, the macro adapters, and the deterministic TA core are **IMPLEMENTED**; the rest of the extension is **PLANNED**.
 
 ---
 
@@ -38,9 +38,13 @@ jarvis_ext/
   data/yahoo.py          # YahooChartProvider (keyless DXY/yield feed)
   data/macro.py          # MacroProvider + DXY/US10Y/US30Y/US5Y/US13W mapping
   data/__init__.py       # get_price_provider() / get_macro_provider() composition roots
+  ta/types.py            # TAParameters + deterministic analysis result types
+  ta/indicators.py       # pure SMA/EMA/RSI/ATR/ADX/Bollinger/swing/ROC functions
+  ta/engine.py           # analyze(series) -> trend/momentum/volatility/structure/regime
   tools/market_price.py  # BaseTool -> ToolRegistry "market_price" (injected PriceProvider)
   tools/macro.py         # BaseTool -> ToolRegistry "macro" (injected MacroProvider)
-  __main__.py            # doctor / price / macro / ask launcher
+  tools/technical.py     # BaseTool -> ToolRegistry "technical_analysis" (injected PriceProvider)
+  __main__.py            # doctor / price / macro / ta / ask launcher
 ```
 
 Planned:
@@ -48,8 +52,8 @@ Planned:
 ```
 jarvis_ext/
   modes/       ModeManager, personas, tool-permission gating, memory namespaces
-  data/        yields, calendar, news, fedwatch(derived), geopolitics adapters
-  tools/       deterministic TA (numpy/pandas), surprise calc, anomaly, cross-market
+  data/        FRED yields, calendar, news, fedwatch(derived), geopolitics adapters
+  tools/       advanced TA (cross-market divergence, economic surprise), alerts
   agents/      Gold, Forex, USD/DXY, News, Economic, Fed, Risk, Regime, Global, Master
   pipeline/    Observe→Validate→Detect→Classify→Investigate→Analyze→Synthesize→Decide→Explain→Alert→Record→Review
   alerts/      priorities + dedup/cooldown/escalation → Telegram + desktop
@@ -65,16 +69,18 @@ Provider-independent, one interface each. Primary / fallback:
 | Need | Primary | Fallback | Notes |
 |---|---|---|---|
 | Gold/FX price | Twelve Data (free 800/day) | yfinance, Stooq | **IMPLEMENTED** (`market_price`); fallbacks PLANNED |
-| Yields | FRED (DGS series) — PLANNED | Yahoo `^TNX`/`^TYX`/`^FVX`/`^IRX` | **IMPLEMENTED** (`macro`); FRED CSV timed out 2026-12-02 |
+| Yields | FRED CSV (DGS series) — adapter PLANNED | Yahoo `^TNX`/`^TYX`/`^FVX`/`^IRX` | **IMPLEMENTED** (`macro`, Yahoo fallback); FRED CSV reachable again 2026-12-02 |
 | DXY proxy | Yahoo `DX-Y.NYB` | FRED `DTWEXBGS` — PLANNED | **IMPLEMENTED** (`macro`); unofficial/delayed feed — label as proxy, never official ICE DXY |
 | Econ calendar | Forex Factory weekly export | showmytrades/biquote | ToS + rate limits |
 | News | RSS + GDELT | WorldMonitor feeds | dedup + verify |
 | FedWatch | `cme-fedwatch` (derived from free CME settlement + FRED EFFR) | — | derived, ~5-day history |
 | Geopolitics | WorldMonitor self-host API (on-demand) | — | optional, AGPL, separate service |
 
-## 4. Deterministic engine (PLANNED)
+## 4. Deterministic engine (CORE IMPLEMENTED)
 
-EMA/SMA/RSI/ATR/ADX/Bollinger, swing highs/lows, support/resistance, market structure, trend/regime, breakouts, volatility, momentum, anomaly detection, cross-market divergence, economic surprise. Configurable, asset/timeframe-specific thresholds. No LLM-invented numbers.
+**IMPLEMENTED (`jarvis_ext/ta/`, pure Python stdlib):** SMA/EMA, RSI, ATR, ADX/+DI/-DI, Bollinger Bands, ROC, swing highs/lows, support/resistance, market structure, trend/regime, breakout/breakdown, volatility percentile, momentum, basic anomalies (ATR expansion, abnormal candle, gap, sharp move), and data-quality flags (insufficient, stale, duplicates, large gaps). `analyze(series, params)` returns evidence, contradictions, and a regime; it never emits BUY/SELL. Configurable `TAParameters`; v0 thresholds are heuristics, not validated science. No LLM-invented numbers.
+
+**PLANNED:** cross-market divergence, economic surprise, advanced anomaly/correlation analysis, and validated per-asset/timeframe calibration.
 
 ## 5. Pipeline (PLANNED)
 
@@ -86,7 +92,7 @@ llama.cpp CUDA 12.4 build **b12900** at `C:\Users\rmjaw\tools\llama.cpp-cuda`, s
 
 ## 7. Interfaces (PARTIALLY IMPLEMENTED)
 
-CLI (`python -m jarvis_ext doctor|price|ask`) + Python SDK implemented; FastAPI server (OpenAI-compatible) and thin dashboard planned. WorldMonitor runs as a separate optional Docker service.
+CLI (`python -m jarvis_ext doctor|price|macro|ta|ask`) + Python SDK implemented; FastAPI server (OpenAI-compatible) and thin dashboard planned. WorldMonitor runs as a separate optional Docker service.
 
 ## 8. Boundaries
 

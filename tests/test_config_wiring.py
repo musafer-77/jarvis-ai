@@ -20,8 +20,8 @@ def test_config_selects_llamacpp(tmp_path: Path, monkeypatch) -> None:
     assert config.intelligence.preferred_engine == "llamacpp"
     assert config.intelligence.default_model == "lfm3"
     assert config.intelligence.provider == "local"
-    assert config.agent.tools == "market_price,macro"
-    assert config.tools.enabled == "market_price,macro"
+    assert config.agent.tools == "market_price,macro,technical_analysis"
+    assert config.tools.enabled == "market_price,macro,technical_analysis"
 
 
 def test_market_price_tool_is_registered() -> None:
@@ -37,5 +37,13 @@ def test_macro_tool_is_registered() -> None:
     assert ToolRegistry.contains("macro")
     spec = ToolRegistry.get("macro")().spec
     assert spec.name == "macro"
+    assert spec.category == "finance"
+    assert "network:fetch" in spec.required_capabilities
+
+
+def test_technical_analysis_tool_is_registered() -> None:
+    assert ToolRegistry.contains("technical_analysis")
+    spec = ToolRegistry.get("technical_analysis")().spec
+    assert spec.name == "technical_analysis"
     assert spec.category == "finance"
     assert "network:fetch" in spec.required_capabilities

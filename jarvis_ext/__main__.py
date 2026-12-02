@@ -27,7 +27,7 @@ def _cmd_doctor(args: argparse.Namespace) -> int:
     print(f"intelligence.default_model: {config.intelligence.default_model}")
     key_state = "set" if resolve_api_key() else "missing"
     print(f"twelve_data_key: {key_state}")
-    for name in ("market_price", "macro"):
+    for name in ("market_price", "macro", "technical_analysis"):
         state = "registered" if ToolRegistry.contains(name) else "missing"
         print(f"tool.{name}: {state}")
     resolved = get_engine(config, "llamacpp")
@@ -110,6 +110,41 @@ def _cmd_macro(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_ta(args: argparse.Namespace) -> int:
+    from jarvis_ext.data import get_price_provider
+    from jarvis_ext.data.price import (
+        PriceError,
+        normalize_symbol,
+        validate_interval,
+        validate_outputsize,
+        validate_series,
+    )
+    from jarvis_ext.ta import TAError, analyze
+
+    provider = get_price_provider()
+    try:
+        symbol = normalize_symbol(args.symbol)
+        interval = validate_interval(args.interval)
+        outputsize = validate_outputsize(args.outputsize)
+        series = validate_series(
+            provider.time_series(
+                symbol, interval=interval, outputsize=outputsize
+            )
+        )
+        analysis = analyze(series)
+        payload = asdict(analysis)
+        payload["action"] = "analyze"
+    except (TAError, PriceError, ValueError) as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
+    finally:
+        close = getattr(provider, "close", None)
+        if callable(close):
+            close()
+    print(json.dumps(payload, ensure_ascii=False, indent=2, default=str))
+    return 0
+
+
 def _cmd_ask(args: argparse.Namespace) -> int:
     from openjarvis import Jarvis
 
@@ -152,6 +187,12 @@ def main(argv: list[str] | None = None) -> int:
     macro.add_argument("--range", default="5d")
     macro.add_argument("--interval", default="1d")
     macro.set_defaults(func=_cmd_macro)
+
+    ta = sub.add_parser("ta", help="Run deterministic technical analysis")
+    ta.add_argument("symbol")
+    ta.add_argument("--interval", default="1day")
+    ta.add_argument("--outputsize", type=int, default=250)
+    ta.set_defaults(func=_cmd_ta)
 
     ask = sub.add_parser("ask", help="Ask the local model")
     ask.add_argument("query")
