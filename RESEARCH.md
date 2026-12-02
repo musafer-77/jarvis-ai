@@ -10,7 +10,7 @@ Labels: VERIFIED FACT · RESEARCH FINDING · ASSUMPTION · PROPOSAL · UNRESOLVE
 - 16 GB RAM (15.75 usable), dual-channel 3200 MHz.
 - NVIDIA MX450 **2 GB VRAM** + Intel Iris Xe.
 - 954 GB NVMe, 682 GB free. Python 3.11.9. `uv` not installed. Git 2.55.
-- Implication: 2 GB VRAM is the ceiling → llama.cpp partial offload + CPU fallback.
+- Implication: 2 GB VRAM is the ceiling → full offload (`-ngl 99`) is fastest; CPU fallback. See §9.
 
 ## 2. OpenJarvis (VERIFIED FACT — repo + docs + source)
 - Repo `github.com/open-jarvis/OpenJarvis`, Apache-2.0, active (~6.6k stars, 1,400+ commits).

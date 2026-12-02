@@ -4,6 +4,9 @@ Append-only. Newest under "Unreleased".
 
 ## Unreleased
 
+### 2026-12-02 — Documentation refresh
+- Updated `PROJECT_MASTER`, `ROADMAP`, `PROGRESS`, `TODO`, `TASKS`, `RESEARCH`, and `HANDOFF` to reflect Phase 1 status, full offload, 72 tests, and the current FRED/Gold Snapshot next steps.
+
 ### 2026-12-02 — TA review fixes
 - Staleness is now measured from `PriceSeries.fetched_at`, so the same series is reproducible; duplicate bars collapse in a deterministic `(timestamp, OHLC)` order.
 - Percentile rank uses a midrank, so flat/equal series map to ~50 instead of 100; flat markets no longer read as extreme volatility.

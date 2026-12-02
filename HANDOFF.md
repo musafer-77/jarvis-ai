@@ -8,15 +8,15 @@ Kept in repo root. Updated every session/feature. (The `handoff` skill's temp co
 Phase 1: engine wired; provider-neutral `market_price` (Twelve Data), `macro` (keyless Yahoo DXY/yields), and `technical_analysis` (pure-Python deterministic TA) tools work and validate values. Next is the FRED yields adapter, then the Gold Snapshot pipeline.
 
 ## Next action
-1. (Done) Twelve Data key stored in User env `TWELVE_DATA_API_KEY`; `XAU/USD` verified.
-2. (Done) OpenJarvis `LlamaCppEngine` → `http://127.0.0.1:8080/v1`; model alias `lfm3`; `doctor`/`ask` verified.
-3. (Done) Twelve Data price adapter + provider-neutral `market_price` tool.
-4. (Done) `macro` tool: DXY (`DX-Y.NYB`) + US10Y/US30Y/US5Y/US13W via keyless Yahoo chart feed.
-5. (Done) Deterministic TA engine + `technical_analysis` tool + `ta` CLI; live `XAU/USD` verified.
-6. (Done) TA code-review fixes: deterministic staleness/duplicates, midrank percentiles, trend-first regime, configurable ROC/volume periods; 72 tests pass.
-7. Add FRED CSV yields adapter (reachable again 2026-12-02) with Yahoo fallback.
-8. Build the Gold Snapshot pipeline and CLI briefing.
-9. Runtime verified: llama.cpp CUDA b12900, LFM3 AD-Q4_K_M, `-ngl 99`, ctx 16384, ~50 t/s (RESEARCH §9, ADR-012).
+1. (Done) Runtime verified: llama.cpp CUDA b12900, LFM3 AD-Q4_K_M, `-ngl 99`, ctx 16384, ~50 t/s (RESEARCH §9, ADR-012).
+2. (Done) Twelve Data key stored in User env `TWELVE_DATA_API_KEY`; `XAU/USD` verified.
+3. (Done) OpenJarvis `LlamaCppEngine` → `http://127.0.0.1:8080/v1`; model alias `lfm3`; `doctor`/`ask` verified.
+4. (Done) Twelve Data price adapter + provider-neutral `market_price` tool.
+5. (Done) `macro` tool: DXY (`DX-Y.NYB`) + US10Y/US30Y/US5Y/US13W via keyless Yahoo chart feed.
+6. (Done) Deterministic TA engine + `technical_analysis` tool + `ta` CLI; live `XAU/USD` verified.
+7. (Done) TA code-review fixes: deterministic staleness/duplicates, midrank percentiles, trend-first regime, configurable ROC/volume periods; 72 tests pass.
+8. Add FRED CSV yields adapter (reachable again 2026-12-02) with Yahoo fallback.
+9. Build the Gold Snapshot pipeline and CLI briefing.
 
 ## Suggested skills for next session
 - `implement` — for the next Phase 1 feature slice.

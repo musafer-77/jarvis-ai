@@ -1,6 +1,6 @@
 # ROADMAP — JARVIS AI
 
-Provisional. Refined against real dependencies. Phase 0 is current.
+Provisional. Refined against real dependencies. Phase 1 is current; Phase 0 is complete.
 
 ---
 
@@ -12,11 +12,11 @@ hardware/model loop → OpenJarvis config → data adapters → deterministic to
 
 | Phase | Focus | Status |
 |---|---|---|
-| 0 | Research, architecture, docs, OpenJarvis clone + verification | **IN PROGRESS** |
-| 1 | v0 "Gold Snapshot": model runs + one honest end-to-end pipeline | PLANNED |
-| 2 | Model integration hardening (quant choice, offload, latency, context) | PLANNED |
-| 3 | Deterministic tool foundation (TA, validation, surprise, anomaly) | PLANNED |
-| 4 | Market data adapters (schemas, health, fallbacks, rate limits, history) | PLANNED |
+| 0 | Research, architecture, docs, OpenJarvis clone + verification | **DONE** |
+| 1 | v0 "Gold Snapshot": model runs + one honest end-to-end pipeline | **IN PROGRESS** |
+| 2 | Model integration hardening (quant choice, offload, latency, context) | **DONE** |
+| 3 | Deterministic tool foundation (TA, validation, surprise, anomaly) | **IN PROGRESS** |
+| 4 | Market data adapters (schemas, health, fallbacks, rate limits, history) | **IN PROGRESS** |
 | 5 | Gold intelligence (drivers, USD, yields, fundamentals, regime, bias) | PLANNED |
 | 6 | Forex intelligence (approved pairs, relative strength, cross-market) | PLANNED |
 | 7 | News intelligence (discovery, verification, dedup, classification) | PLANNED |

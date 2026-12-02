@@ -2,7 +2,7 @@
 
 Personal Intelligence System — dual-mode local-first assistant.
 
-Status: **PLANNED / Phase 0** (no product code implemented yet).
+Status: **Phase 1 — Gold Snapshot** (engine, price/macro adapters, and deterministic TA implemented; pipeline pending).
 
 ---
 
@@ -44,7 +44,7 @@ Windows 11, i7-1165G7 (4C/8T, AVX-512), 16 GB RAM, NVIDIA MX450 **2 GB VRAM** + 
 ## 6. Foundation & model
 
 - **Foundation:** extend **OpenJarvis** (Apache-2.0) — reuse its Engine/Memory/Agent/Tool/Scheduler/MCP primitives; keep the core minimally modified.
-- **Model:** **LFM3-1.7B-Uncensored** (GGUF) via llama.cpp, partial MX450 offload / CPU fallback.
+- **Model:** **LFM3-1.7B-Uncensored** (GGUF) via llama.cpp, full MX450 offload (`-ngl 99`) with CPU fallback; see `RESEARCH.md` §9 and ADR-012.
 - **Global intelligence:** **WorldMonitor** consumed as an optional, on-demand self-hosted API — never a core dependency.
 
 ## 7. Market priorities

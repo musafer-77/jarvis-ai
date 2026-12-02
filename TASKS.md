@@ -4,7 +4,7 @@ Phase-level view. Day-to-day actions live in `TODO.md`. Status: TODO / IN PROGRE
 
 ---
 
-## Phase 0 — Research & architecture
+## Phase 0 — Research & architecture (DONE)
 - [x] Detect and record hardware/environment facts
 - [x] Research OpenJarvis architecture, license, primitives
 - [x] Research WorldMonitor capabilities, license, footprint
@@ -17,7 +17,7 @@ Phase-level view. Day-to-day actions live in `TODO.md`. Status: TODO / IN PROGRE
 - [x] Verify LFM Open License v1.0 personal-use terms
 - [x] Confirm llama.cpp LFM3 support + MX450 offload settings
 
-## Phase 1 — v0 "Gold Snapshot"
+## Phase 1 — v0 "Gold Snapshot" (IN PROGRESS)
 - [x] Install/configure llama.cpp + LFM3 (Q4) locally
 - [x] Benchmark tok/s + RAM on this laptop
 - [x] Wire OpenJarvis Engine to llama.cpp server
@@ -30,7 +30,8 @@ Phase-level view. Day-to-day actions live in `TODO.md`. Status: TODO / IN PROGRE
 - [ ] Per-asset/timeframe TA threshold calibration (deferred)
 - [ ] Gold Snapshot pipeline (Observe→…→BUY/SELL/WAIT + explanation)
 - [ ] CLI/SDK query + console daily briefing
-- [ ] Tests: stale/missing/conflict/outage/timeout
+- [x] Tests: stale/insufficient/gap/duplicate/provider outage
+- [ ] Tests: conflicting signals/timeouts
 
 ## Phases 2–16
 See `ROADMAP.md`. Each phase expands into `TODO.md` items when reached.

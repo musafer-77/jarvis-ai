@@ -7,7 +7,7 @@ Updated every feature.
 ## Snapshot (2026-12-02)
 - **Phase:** 1 — Engine wired + price/macro adapters + deterministic TA
 - **Status:** OpenJarvis `LlamaCppEngine` wired to local llama.cpp (`lfm3`, `:8080`); provider-neutral `market_price` + `macro` + `technical_analysis` tools; 72 pytest tests pass; `doctor`/`price`/`macro`/`ta`/`ask` verified.
-- **Last commit:** `feat(ta): harden deterministic TA after review` (this commit)
+- **Last feature commit:** `ce6e961 fix(ta): harden deterministic analysis after review`
 - **Next step:** FRED yields adapter, then the Gold Snapshot pipeline.
 
 ## Done
@@ -19,7 +19,7 @@ Updated every feature.
 - Added ADR-009 (reuse OpenJarvis Telegram channel) and ADR-010 (`fx_macro` candidate macro source); added `.gitignore` (vendored clone excluded).
 
 - LFM Open License v1.0 verified: personal/research free, commercial free <$10M, attribution required (RESEARCH §9).
-- llama.cpp LFM3 support confirmed: requires >= v0.8.0/b11960; MX450 partial offload via `-ngl N` + `-c 4096–8192` + `--flash-attn` (ADR-011).
+- llama.cpp LFM3 support confirmed: requires >= v0.8.0/b11960; initial partial-offload plan (ADR-011) was superseded by full offload `-ngl 99` (ADR-012).
 - Agent skill set committed (`.agents/` + `skills-lock.json`; `.claude/` gitignored).
 
 - Installed llama.cpp **CUDA 12.4 b12900** (`C:\Users\rmjaw\tools\llama.cpp-cuda`); CUDA0 = MX450 detected.
@@ -37,7 +37,7 @@ Updated every feature.
 - Macro review fixes: 1-day change, normalized intervals, rejected invalid OHLC, `MacroSpec`, `source="yahoo_macro"`, honest User-Agent.
 - Added `jarvis_ext/ta/` (pure Python stdlib): SMA/EMA, RSI, ATR, ADX/+DI/-DI, Bollinger, ROC, swings, support/resistance, structure, breakout/breakdown, volatility, momentum, basic anomalies, data-quality flags, and deterministic evidence/contradictions.
 - Added `technical_analysis` tool + `ta` CLI; config enables `market_price,macro,technical_analysis`; verified live `ta XAU/USD` (250 bars, bearish trend, ADX 24.9, ATR 2.21%).
-- Added ADR-016; 67 pytest tests pass; FRED CSV verified reachable again (adapter next).
+- Added ADR-016; FRED CSV verified reachable again (adapter next).
 - TA review fixes: staleness uses `series.fetched_at`; deterministic duplicate collapse; midrank percentiles fix flat-market volatility; trend-first regime; configurable ROC/volume periods; CLI reuses the tool; added gap/high-vol/duplicate-order tests; 72 tests pass.
 
 ## In progress

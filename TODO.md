@@ -2,7 +2,7 @@
 
 Granular, current work. Phase-level view in `TASKS.md`. Updated every feature.
 
-## Now — Phase 0 close-out
+## Phase 0 — done
 - [x] Scaffold 12 project docs
 - [x] Clone OpenJarvis into `openjarvis/` (@ `2e3203b`)
 - [x] Inspect source: Engine, Memory, Agent, Tool, Scheduler, MCP, config
@@ -23,8 +23,10 @@ Granular, current work. Phase-level view in `TASKS.md`. Updated every feature.
 - [x] Build yields + DXY adapters (`macro`, Yahoo keyless) + validation
 - [ ] Add FRED yields adapter (CSV reachable again 2026-12-02) + Yahoo fallback
 - [x] Build deterministic TA engine + `technical_analysis` tool (pure Python stdlib)
+- [x] Harden TA after review (deterministic staleness/duplicates, midrank volatility, trend-first regime, configurable periods)
 - [ ] Build Gold Snapshot pipeline + CLI briefing
-- [ ] Tests for stale/missing/conflict/outage
+- [x] Tests for stale/insufficient/gap/duplicate/provider outage
+- [ ] Tests for conflicting signals/timeouts
 
 ## Backlog (captured, not now)
 - [ ] Per-asset/timeframe TA threshold calibration (global `TAParameters` in v0)
