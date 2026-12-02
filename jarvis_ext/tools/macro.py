@@ -12,7 +12,11 @@ from openjarvis.tools import BaseTool, ToolSpec
 
 from jarvis_ext.data import get_macro_provider
 from jarvis_ext.data.macro import MACRO_SYMBOLS, MacroProvider, normalize_macro
-from jarvis_ext.data.price import PriceError, validate_quote, validate_series
+from jarvis_ext.data.price import (
+    PriceError,
+    validate_macro_quote,
+    validate_macro_series,
+)
 
 _TOOL_NAME = "macro"
 _ACTIONS = ("quote", "series")
@@ -38,9 +42,10 @@ class MacroTool(BaseTool):
         return ToolSpec(
             name=_TOOL_NAME,
             description=(
-                "Read a DXY proxy (Yahoo DX-Y.NYB) or US Treasury yields. "
-                "This is third-party, unofficial/delayed market data, not "
-                "official ICE data and not an official JARVIS value."
+                "Read a DXY proxy (Yahoo DX-Y.NYB) or US Treasury yields "
+                "from FRED with Yahoo fallback. This is third-party, "
+                "unofficial/delayed market data, not official ICE data and "
+                "not an official JARVIS value."
             ),
             parameters={
                 "type": "object",
@@ -82,9 +87,9 @@ class MacroTool(BaseTool):
             symbol = normalize_macro(params.get("symbol"))
             provider = self._get_provider()
             if action == "quote":
-                result = asdict(validate_quote(provider.quote(symbol)))
+                result = asdict(validate_macro_quote(provider.quote(symbol)))
             else:
-                series = validate_series(
+                series = validate_macro_series(
                     provider.time_series(
                         symbol,
                         range_=params.get("range") or "5d",
@@ -97,11 +102,12 @@ class MacroTool(BaseTool):
             return self._failure(str(exc))
         except Exception:
             return self._failure("Macro lookup failed unexpectedly.")
+        source = result.get("source") or provider.name
         return ToolResult(
             tool_name=_TOOL_NAME,
             content=json.dumps(result, ensure_ascii=False, separators=(",", ":")),
             success=True,
-            metadata={"provider": provider.name, "action": action, "symbol": symbol},
+            metadata={"provider": source, "action": action, "symbol": symbol},
         )
 
     @staticmethod

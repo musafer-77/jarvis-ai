@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from jarvis_ext.data.macro import MacroProvider
+from jarvis_ext.data.macro import FallbackMacroProvider, MacroProvider
 from jarvis_ext.data.price import PriceProvider
 
 
@@ -17,9 +17,10 @@ def get_price_provider() -> PriceProvider:
 def get_macro_provider() -> MacroProvider:
     """Build the configured macro provider at the composition root."""
 
+    from jarvis_ext.data.fred import FredMacroProvider
     from jarvis_ext.data.macro import YahooMacroProvider
 
-    return YahooMacroProvider()
+    return FallbackMacroProvider(FredMacroProvider(), YahooMacroProvider())
 
 
 __all__ = ["get_macro_provider", "get_price_provider"]

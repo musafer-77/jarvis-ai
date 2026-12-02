@@ -5,24 +5,67 @@ from __future__ import annotations
 from dataclasses import dataclass, replace
 from typing import Protocol
 
-from jarvis_ext.data.price import PriceQuote, PriceSeries
+from jarvis_ext.data.price import PriceError, PriceQuote, PriceSeries
 from jarvis_ext.data.yahoo import YahooChartProvider
 
 
 @dataclass(frozen=True, slots=True)
 class MacroSpec:
-    yahoo_symbol: str
+    yahoo_symbol: str | None
     kind: str
     unit: str
     tenor: str | None = None
+    fred_series: str | None = None
+    instrument: str | None = None
 
 
 MACRO_SYMBOLS: dict[str, MacroSpec] = {
-    "DXY": MacroSpec("DX-Y.NYB", "dollar_index", "index"),
-    "US10Y": MacroSpec("^TNX", "yield", "percent", "10y"),
-    "US30Y": MacroSpec("^TYX", "yield", "percent", "30y"),
-    "US5Y": MacroSpec("^FVX", "yield", "percent", "5y"),
-    "US13W": MacroSpec("^IRX", "yield", "percent", "13w"),
+    "DXY": MacroSpec(
+        "DX-Y.NYB",
+        "dollar_index",
+        "index",
+        instrument="US Dollar Index proxy",
+    ),
+    "US2Y": MacroSpec(
+        None,
+        "yield",
+        "percent",
+        "2y",
+        fred_series="DGS2",
+        instrument="2-year Treasury constant maturity",
+    ),
+    "US5Y": MacroSpec(
+        "^FVX",
+        "yield",
+        "percent",
+        "5y",
+        fred_series="DGS5",
+        instrument="5-year Treasury constant maturity",
+    ),
+    "US10Y": MacroSpec(
+        "^TNX",
+        "yield",
+        "percent",
+        "10y",
+        fred_series="DGS10",
+        instrument="10-year Treasury constant maturity",
+    ),
+    "US30Y": MacroSpec(
+        "^TYX",
+        "yield",
+        "percent",
+        "30y",
+        fred_series="DGS30",
+        instrument="30-year Treasury constant maturity",
+    ),
+    "US13W": MacroSpec(
+        "^IRX",
+        "yield",
+        "percent",
+        "13w",
+        fred_series="DTB3",
+        instrument="3-month Treasury bill, discount basis",
+    ),
 }
 
 _ALIASES = {
@@ -30,19 +73,26 @@ _ALIASES = {
     "USDX": "DXY",
     "DX": "DXY",
     "DX-Y.NYB": "DXY",
+    "2Y": "US2Y",
+    "DGS2": "US2Y",
+    "US2": "US2Y",
+    "5Y": "US5Y",
+    "FVX": "US5Y",
+    "^FVX": "US5Y",
+    "DGS5": "US5Y",
     "10Y": "US10Y",
     "TNX": "US10Y",
     "^TNX": "US10Y",
     "US10": "US10Y",
+    "DGS10": "US10Y",
     "30Y": "US30Y",
     "TYX": "US30Y",
     "^TYX": "US30Y",
-    "5Y": "US5Y",
-    "FVX": "US5Y",
-    "^FVX": "US5Y",
+    "DGS30": "US30Y",
     "13W": "US13W",
     "IRX": "US13W",
     "^IRX": "US13W",
+    "DTB3": "US13W",
 }
 
 
@@ -56,6 +106,13 @@ def normalize_macro(value: object) -> str:
             "macro symbol must be one of: " + ", ".join(sorted(MACRO_SYMBOLS)) + "."
         )
     return key
+
+
+def _yahoo_target(resolved: str) -> tuple[MacroSpec, str]:
+    spec = MACRO_SYMBOLS[resolved]
+    if spec.yahoo_symbol is None:
+        raise PriceError(f"Yahoo has no proxy for {resolved}.")
+    return spec, spec.yahoo_symbol
 
 
 class MacroProvider(Protocol):
@@ -87,8 +144,8 @@ class YahooMacroProvider:
 
     def quote(self, key: str) -> PriceQuote:
         resolved = normalize_macro(key)
-        spec = MACRO_SYMBOLS[resolved]
-        quote = self._provider.quote(spec.yahoo_symbol)
+        spec, symbol = _yahoo_target(resolved)
+        quote = self._provider.quote(symbol)
         return replace(
             quote,
             symbol=resolved,
@@ -99,6 +156,7 @@ class YahooMacroProvider:
                 "kind": spec.kind,
                 "unit": spec.unit,
                 "tenor": spec.tenor,
+                "instrument": spec.instrument,
             },
         )
 
@@ -110,9 +168,9 @@ class YahooMacroProvider:
         interval: str = "1d",
     ) -> PriceSeries:
         resolved = normalize_macro(key)
-        spec = MACRO_SYMBOLS[resolved]
+        spec, symbol = _yahoo_target(resolved)
         series = self._provider.time_series(
-            spec.yahoo_symbol, range_=range_, interval=interval
+            symbol, range_=range_, interval=interval
         )
         return replace(
             series,
@@ -124,6 +182,7 @@ class YahooMacroProvider:
                 "kind": spec.kind,
                 "unit": spec.unit,
                 "tenor": spec.tenor,
+                "instrument": spec.instrument,
             },
         )
 
@@ -131,7 +190,51 @@ class YahooMacroProvider:
         return self._provider.health()
 
 
+class FallbackMacroProvider:
+    """Try the primary macro provider, then a fallback on data errors."""
+
+    name = "fred_macro"
+
+    def __init__(
+        self, primary: MacroProvider, fallback: MacroProvider
+    ) -> None:
+        self._primary = primary
+        self._fallback = fallback
+
+    def close(self) -> None:
+        for provider in (self._primary, self._fallback):
+            close = getattr(provider, "close", None)
+            if callable(close):
+                close()
+
+    def quote(self, key: str) -> PriceQuote:
+        try:
+            return self._primary.quote(key)
+        except PriceError:
+            return self._fallback.quote(key)
+
+    def time_series(
+        self,
+        key: str,
+        *,
+        range_: str = "5d",
+        interval: str = "1d",
+    ) -> PriceSeries:
+        try:
+            return self._primary.time_series(
+                key, range_=range_, interval=interval
+            )
+        except PriceError:
+            return self._fallback.time_series(
+                key, range_=range_, interval=interval
+            )
+
+    def health(self) -> bool:
+        return self._primary.health() or self._fallback.health()
+
+
 __all__ = [
+    "FallbackMacroProvider",
     "MACRO_SYMBOLS",
     "MacroProvider",
     "MacroSpec",

@@ -164,6 +164,30 @@ def validate_series(series: PriceSeries) -> PriceSeries:
     return series
 
 
+def validate_macro_value(value: float, *, label: str = "macro value") -> float:
+    if not math.isfinite(value):
+        raise PriceError(f"{label} must be a finite number.")
+    return value
+
+
+def validate_macro_quote(quote: PriceQuote) -> PriceQuote:
+    validate_macro_value(quote.price, label=f"value for {quote.symbol}")
+    return quote
+
+
+def validate_macro_series(series: PriceSeries) -> PriceSeries:
+    if not series.bars:
+        raise PriceError(f"no bars were returned for {series.symbol}.")
+    for bar in series.bars:
+        validate_macro_value(bar.open, label=f"open for {series.symbol}")
+        validate_macro_value(bar.high, label=f"high for {series.symbol}")
+        validate_macro_value(bar.low, label=f"low for {series.symbol}")
+        validate_macro_value(bar.close, label=f"close for {series.symbol}")
+        if bar.high < bar.low:
+            raise PriceError(f"high is below low for {series.symbol}.")
+    return series
+
+
 __all__ = [
     "DEFAULT_INTERVAL",
     "DEFAULT_OUTPUTSIZE",
@@ -178,6 +202,9 @@ __all__ = [
     "to_float",
     "utc_now",
     "validate_interval",
+    "validate_macro_quote",
+    "validate_macro_series",
+    "validate_macro_value",
     "validate_outputsize",
     "validate_price",
     "validate_quote",

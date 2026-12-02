@@ -83,16 +83,20 @@ def _cmd_price(args: argparse.Namespace) -> int:
 def _cmd_macro(args: argparse.Namespace) -> int:
     from jarvis_ext.data import get_macro_provider
     from jarvis_ext.data.macro import normalize_macro
-    from jarvis_ext.data.price import PriceError, validate_quote, validate_series
+    from jarvis_ext.data.price import (
+        PriceError,
+        validate_macro_quote,
+        validate_macro_series,
+    )
 
     provider = get_macro_provider()
     try:
         symbol = normalize_macro(args.symbol)
         if args.action == "quote":
-            payload = asdict(validate_quote(provider.quote(symbol)))
+            payload = asdict(validate_macro_quote(provider.quote(symbol)))
         else:
             payload = asdict(
-                validate_series(
+                validate_macro_series(
                     provider.time_series(
                         symbol, range_=args.range, interval=args.interval
                     )
