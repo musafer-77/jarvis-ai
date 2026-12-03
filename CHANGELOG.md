@@ -9,6 +9,7 @@ Append-only. Newest under "Unreleased".
 - FRED is now the primary yields source: `US2Y→DGS2`, `US5Y→DGS5`, `US10Y→DGS10`, `US30Y→DGS30`, `US13W→DTB3` (3-month T-bill, discount basis, labeled); Yahoo is the fallback and remains the DXY primary.
 - Added `FallbackMacroProvider`; FRED is daily-only, skips blank/malformed rows, and accepts finite negative yields/spreads via `validate_macro_quote`/`validate_macro_series`.
 - `US2Y` falls back to Yahoo `2YY=F` (2-year T-note yield futures), labeled distinctly from FRED `DGS2`; FRED terms verified for personal, non-commercial use with attribution and no bulk extraction.
+- Review fixes: series `as_of`, percent-change suppression for non-positive bases, CLI/composition tests, and shared macro validation/metadata helpers.
 - Verified live `US10Y` 5.06%, `US2Y` 4.84%, `US30Y` 5.41%, `US13W` 4.22%, `DXY` 105.039; 86 pytest tests pass.
 - Added ADR-017; updated architecture, research, open questions, task state, and handoff.
 

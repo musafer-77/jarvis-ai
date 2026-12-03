@@ -7,7 +7,7 @@ Updated every feature.
 ## Snapshot (2026-12-02)
 - **Phase:** 1 — Engine wired + price/macro/FRED adapters + deterministic TA
 - **Status:** OpenJarvis `LlamaCppEngine` wired to local llama.cpp (`lfm3`, `:8080`); provider-neutral `market_price` + `macro` (FRED primary yields, Yahoo fallback/DXY) + `technical_analysis` tools; 86 pytest tests pass; `doctor`/`price`/`macro`/`ta`/`ask` verified.
-- **Last feature commit:** `3e9fae9 feat(data): add FRED yields adapter with Yahoo fallback`
+- **Last feature commit:** `dbc3cf6 fix(data): harden FRED macro adapter after review`
 - **Next step:** Gold Snapshot pipeline.
 
 ## Done
@@ -43,6 +43,7 @@ Updated every feature.
 - Added `FallbackMacroProvider` and macro-specific validation (`validate_macro_quote`/`validate_macro_series`) so finite negative yields/spreads are valid; `macro` tool/CLI report the actual source.
 - `US2Y` falls back to Yahoo `2YY=F` (2-year T-note yield futures), labeled distinctly from the FRED constant-maturity series.
 - FRED terms verified for personal, non-commercial use with attribution and no bulk extraction; the adapter fetches one series on demand.
+- FRED review fixes: `US2Y` Yahoo `2YY=F` fallback label, series `as_of`, non-positive percent-change guard, CLI/composition tests.
 - Verified live: `US10Y` 5.06%, `US2Y` 4.84%, `US30Y` 5.41%, `US13W` 4.22%, `DXY` 105.039; 86 tests pass.
 
 ## In progress
