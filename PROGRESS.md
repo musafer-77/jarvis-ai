@@ -5,10 +5,10 @@ Updated every feature.
 ---
 
 ## Snapshot (2026-12-02)
-- **Phase:** 1 — Engine wired + price/macro adapters + deterministic TA
-- **Status:** OpenJarvis `LlamaCppEngine` wired to local llama.cpp (`lfm3`, `:8080`); provider-neutral `market_price` + `macro` + `technical_analysis` tools; 72 pytest tests pass; `doctor`/`price`/`macro`/`ta`/`ask` verified.
-- **Last feature commit:** `ce6e961 fix(ta): harden deterministic analysis after review`
-- **Next step:** FRED yields adapter, then the Gold Snapshot pipeline.
+- **Phase:** 1 — Engine wired + price/macro/FRED adapters + deterministic TA
+- **Status:** OpenJarvis `LlamaCppEngine` wired to local llama.cpp (`lfm3`, `:8080`); provider-neutral `market_price` + `macro` (FRED primary yields, Yahoo fallback/DXY) + `technical_analysis` tools; 84 pytest tests pass; `doctor`/`price`/`macro`/`ta`/`ask` verified.
+- **Last feature commit:** `3e9fae9 feat(data): add FRED yields adapter with Yahoo fallback`
+- **Next step:** Gold Snapshot pipeline.
 
 ## Done
 - Hardware/environment detected and recorded.
@@ -39,12 +39,15 @@ Updated every feature.
 - Added `technical_analysis` tool + `ta` CLI; config enables `market_price,macro,technical_analysis`; verified live `ta XAU/USD` (250 bars, bearish trend, ADX 24.9, ATR 2.21%).
 - Added ADR-016; FRED CSV verified reachable again (adapter next).
 - TA review fixes: staleness uses `series.fetched_at`; deterministic duplicate collapse; midrank percentiles fix flat-market volatility; trend-first regime; configurable ROC/volume periods; CLI reuses the tool; added gap/high-vol/duplicate-order tests; 72 tests pass.
+- Added `jarvis_ext/data/fred.py` (`FredMacroProvider`) as the primary yields source: `US2Y→DGS2`, `US5Y→DGS5`, `US10Y→DGS10`, `US30Y→DGS30`, `US13W→DTB3`; daily only; blank/malformed rows skipped; Yahoo fallback; DXY remains Yahoo.
+- Added `FallbackMacroProvider` and macro-specific validation (`validate_macro_quote`/`validate_macro_series`) so finite negative yields/spreads are valid; `macro` tool/CLI report the actual source.
+- Verified live: `US10Y` 4.93%, `US2Y` 4.74%, `US13W` 4.21%, `DXY` 104.835; 84 tests pass.
 
 ## In progress
-- Phase 1: FRED yields adapter and the Gold Snapshot pipeline.
+- Phase 1: Gold Snapshot pipeline.
 
 ## Blockers
 - None for now.
 
 ## Not implemented
-- Most of `ARCHITECTURE.md` is still PLANNED; engine wiring, the price/macro adapters, and the deterministic TA core are IMPLEMENTED.
+- Most of `ARCHITECTURE.md` is still PLANNED; engine wiring, the price/macro/FRED adapters, and the deterministic TA core are IMPLEMENTED.

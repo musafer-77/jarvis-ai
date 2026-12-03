@@ -5,7 +5,7 @@ Kept in repo root. Updated every session/feature. (The `handoff` skill's temp co
 ---
 
 ## Current focus
-Phase 1: engine wired; provider-neutral `market_price` (Twelve Data), `macro` (keyless Yahoo DXY/yields), and `technical_analysis` (pure-Python deterministic TA) tools work and validate values. Next is the FRED yields adapter, then the Gold Snapshot pipeline.
+Phase 1: engine wired; provider-neutral `market_price` (Twelve Data), `macro` (FRED primary yields, Yahoo fallback/DXY), and `technical_analysis` (pure-Python deterministic TA) tools work and validate values. Next is the Gold Snapshot pipeline.
 
 ## Next action
 1. (Done) Runtime verified: llama.cpp CUDA b12900, LFM3 AD-Q4_K_M, `-ngl 99`, ctx 16384, ~50 t/s (RESEARCH §9, ADR-012).
@@ -15,7 +15,7 @@ Phase 1: engine wired; provider-neutral `market_price` (Twelve Data), `macro` (k
 5. (Done) `macro` tool: DXY (`DX-Y.NYB`) + US10Y/US30Y/US5Y/US13W via keyless Yahoo chart feed.
 6. (Done) Deterministic TA engine + `technical_analysis` tool + `ta` CLI; live `XAU/USD` verified.
 7. (Done) TA code-review fixes: deterministic staleness/duplicates, midrank percentiles, trend-first regime, configurable ROC/volume periods; 72 tests pass.
-8. Add FRED CSV yields adapter (reachable again 2026-12-02) with Yahoo fallback.
+8. (Done) FRED CSV yields adapter (FRED primary for 2Y/5Y/10Y/30Y/13W, Yahoo fallback, daily only, negative values allowed); 84 tests pass.
 9. Build the Gold Snapshot pipeline and CLI briefing.
 
 ## Suggested skills for next session
@@ -29,21 +29,21 @@ Phase 1: engine wired; provider-neutral `market_price` (Twelve Data), `macro` (k
 - Rules: `AGENTS.md`
 - Vision/constraints: `PROJECT_MASTER.md`
 - Plan: `ROADMAP.md`, `TASKS.md`
-- Decisions: `DECISIONS.md` (ADRs 001–016)
+- Decisions: `DECISIONS.md` (ADRs 001–017)
 - Runtime scripts: `scripts/start-llama-server.ps1`, `scripts/stop-llama-server.ps1`, `scripts/jarvis.ps1`
-- Extension: `jarvis_ext/`, `jarvis_ext/ta/`, `config/jarvis.toml`, `tests/`
+- Extension: `jarvis_ext/`, `jarvis_ext/ta/`, `jarvis_ext/data/fred.py`, `config/jarvis.toml`, `tests/`
 - Findings: `RESEARCH.md`
 - State: `PROGRESS.md`, `TODO.md`
 - Foundation (vendored): `openjarvis/`
 
 ## Decisions already locked
-LFM3-1.7B-Uncensored · llama.cpp · DXY proxy (DX-Y.NYB + DTWEXBGS) · WorldMonitor on-demand API · Twelve Data free tier · Telegram deferred · pure-Python deterministic TA · docs set of 12.
+LFM3-1.7B-Uncensored · llama.cpp · FRED primary yields + Yahoo fallback · DXY proxy (DX-Y.NYB primary, DTWEXBGS planned fallback) · WorldMonitor on-demand API · Twelve Data free tier · Telegram deferred · pure-Python deterministic TA · docs set of 12.
 
 ## Watch-outs
 - 2 GB VRAM ceiling → full offload `-ngl 99` is fastest; 32K ctx is tight (1861/2048 MiB), default to 16K.
 - LFM3 thinks by default; the start script uses `-rea off` because PowerShell 5.1 strips quotes from `--chat-template-kwargs`.
 - Twelve Data key resolves from process env → `~/.openjarvis/credentials.toml` → Windows User env (`winreg`); never log it.
-- The Yahoo chart endpoint is unofficial/delayed; FRED CSV is reachable again (2026-12-02) but the Treasury CSV still 404s. Never present derived FedWatch or the DXY feed as official.
+- FRED CSV is the primary yields source and is daily-only; yields/spreads can be negative. Yahoo remains the DXY primary and the yields fallback; the Treasury CSV still 404s. Never present derived FedWatch or the DXY feed as official.
 - TA thresholds are v0 heuristics; `data_quality.usable=False` (insufficient/stale) must veto bias in the pipeline. Staleness is measured from `series.fetched_at`, not wall clock.
 - TA regime prefers a strong trend over breakout/high-volatility labels; read `breakout`/`volatility` separately.
 - No trade execution, ever.

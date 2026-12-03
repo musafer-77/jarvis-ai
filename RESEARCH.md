@@ -36,8 +36,8 @@ Labels: VERIFIED FACT · RESEARCH FINDING · ASSUMPTION · PROPOSAL · UNRESOLVE
 
 ## 5. Free data sources (VERIFIED FACT / RESEARCH FINDING)
 - **Prices:** Twelve Data free (800 req/day, XAU + 1,300 pairs, 20y); Stooq (free, now API-key gated); yfinance (free, unofficial, no key, no stated limit — research/educational); AlgoSpecial XAUUSD (60/min, 1k/day); goldapi.dev (100/hr); Dukascopy/HistData/TrueFX for deep history.
-- **Yields:** FRED (free key, DGS series) or US Treasury daily CSV (no key).
-- **DXY:** yfinance `DX-Y.NYB`; FRED `DTWEXBGS` (broad dollar). No official free DXY.
+- **Yields:** FRED CSV (no key, DGS series) or US Treasury daily CSV (no key).
+- **DXY:** Yahoo `DX-Y.NYB` primary; FRED `DTWEXBGS` (broad dollar) fallback is planned. No official free DXY.
 - **Econ calendar:** Forex Factory weekly JSON/XML/CSV (free; Cloudflare; no actuals in file); showmytrades / biquote keyless APIs; FRED release dates.
 - **News:** RSS + GDELT (free); NewsAPI dev tier.
 - **FedWatch:** official CME API **$25/mo (paid)**; zero-cost path = `cme-fedwatch` pip (derives from free CME settlement + FRED EFFR, ~5-day history).
@@ -92,7 +92,7 @@ Cloned to `openjarvis/` (shallow). Evidence:
 
 ## 10. Macro data sources (VERIFIED 2026-12-02)
 - **Yahoo Finance chart endpoint (VERIFIED live):** `https://query1.finance.yahoo.com/v8/finance/chart/<symbol>?range=5d&interval=1d` returned 200 for `DX-Y.NYB` (DXY ~104.72), `^TNX` (10Y ~5.05%), `^TYX` (30Y ~5.41%), `^FVX` (5Y ~4.88%), and `^IRX` (13W ~4.21%). No API key; requires a browser-like `User-Agent`.
-- **FRED CSV (REACHABLE AGAIN — VERIFIED 2026-12-02):** `https://fred.stlouisfed.org/graph/fredgraph.csv?id=<SERIES>&cosd=<date>` returned **HTTP 200** via `curl.exe` for `DGS10`, `DGS2`, `DGS30`, `DFII10`, `T10Y2Y`, and `DTWEXBGS`. Format is `observation_date,<SERIES>` with blank cells for missing days. Earlier timeouts were transient; the FRED adapter is the next planned slice, with Yahoo as fallback. See `OPEN_QUESTIONS.md` #11.
+- **FRED CSV (VERIFIED live 2026-12-02):** `https://fred.stlouisfed.org/graph/fredgraph.csv?id=<SERIES>&cosd=<date>` returned **HTTP 200** via `curl.exe` for `DGS2`, `DGS5`, `DGS10`, `DGS30`, `DGS3MO`, `DTB3`, `DFII10`, `T10Y2Y`, and `DTWEXBGS`. Format is `observation_date,<SERIES>` with blank cells for missing days. `FredMacroProvider` is **IMPLEMENTED** as the primary yields source (`US2Y→DGS2`, `US5Y→DGS5`, `US10Y→DGS10`, `US30Y→DGS30`, `US13W→DTB3`) with Yahoo fallback; daily only; blank/malformed rows are skipped and negative values are allowed. See `OPEN_QUESTIONS.md` #11.
 - **US Treasury CSV (UNRESOLVED):** the 2026 daily-yield-curve CSV URL still returned 404 on 2026-12-02; revisit the current endpoint before relying on it.
 - **Caveat:** the Yahoo endpoint is undocumented and may rate-limit or change; label its DXY/yield output as third-party, unofficial/delayed data.
 - **ToS/automated access (UNRESOLVED):** not yet verified; see `OPEN_QUESTIONS.md` #12. The adapter uses an honest `JARVIS/0.1 (local research)` User-Agent.

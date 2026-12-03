@@ -4,6 +4,13 @@ Append-only. Newest under "Unreleased".
 
 ## Unreleased
 
+### 2026-12-02 — Phase 1: FRED yields adapter
+- Added `jarvis_ext/data/fred.py` (`FredMacroProvider`) using the public FRED `fredgraph.csv` endpoint; no key or new dependency.
+- FRED is now the primary yields source: `US2Y→DGS2`, `US5Y→DGS5`, `US10Y→DGS10`, `US30Y→DGS30`, `US13W→DTB3` (3-month T-bill, discount basis, labeled); Yahoo is the fallback and remains the DXY primary.
+- Added `FallbackMacroProvider`; FRED is daily-only, skips blank/malformed rows, and accepts finite negative yields/spreads via `validate_macro_quote`/`validate_macro_series`.
+- Verified live `US10Y` 4.93%, `US2Y` 4.74%, `US13W` 4.21%, `DXY` 104.835; 84 pytest tests pass.
+- Added ADR-017; updated architecture, research, open questions, task state, and handoff.
+
 ### 2026-12-02 — Documentation refresh
 - Updated `PROJECT_MASTER`, `ROADMAP`, `PROGRESS`, `TODO`, `TASKS`, `RESEARCH`, and `HANDOFF` to reflect Phase 1 status, full offload, 72 tests, and the current FRED/Gold Snapshot next steps.
 

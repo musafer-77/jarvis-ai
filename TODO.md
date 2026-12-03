@@ -21,7 +21,7 @@ Granular, current work. Phase-level view in `TASKS.md`. Updated every feature.
 - [x] Add `jarvis_ext/` launcher + `market_price` registry wiring
 - [x] Twelve Data price adapter (`market_price`) + validation + tests
 - [x] Build yields + DXY adapters (`macro`, Yahoo keyless) + validation
-- [ ] Add FRED yields adapter (CSV reachable again 2026-12-02) + Yahoo fallback
+- [x] Add FRED yields adapter (FRED primary for 2Y/5Y/10Y/30Y/13W; Yahoo fallback; daily only; negative values allowed)
 - [x] Build deterministic TA engine + `technical_analysis` tool (pure Python stdlib)
 - [x] Harden TA after review (deterministic staleness/duplicates, midrank volatility, trend-first regime, configurable periods)
 - [ ] Build Gold Snapshot pipeline + CLI briefing

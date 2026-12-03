@@ -36,7 +36,8 @@ jarvis_ext/
   data/price.py          # PriceProvider protocol + quote/bar/series types + validation
   data/twelve_data.py    # TwelveDataProvider (free-tier, credential-safe)
   data/yahoo.py          # YahooChartProvider (keyless DXY/yield feed)
-  data/macro.py          # MacroProvider + DXY/US10Y/US30Y/US5Y/US13W mapping
+  data/fred.py           # FredMacroProvider (FRED CSV yields, daily)
+  data/macro.py          # MacroProvider + MacroSpec + fallback + DXY/US2Y/US5Y/US10Y/US30Y/US13W mapping
   data/__init__.py       # get_price_provider() / get_macro_provider() composition roots
   ta/types.py            # TAParameters + deterministic analysis result types
   ta/indicators.py       # pure SMA/EMA/RSI/ATR/ADX/Bollinger/swing/ROC functions
@@ -52,7 +53,7 @@ Planned:
 ```
 jarvis_ext/
   modes/       ModeManager, personas, tool-permission gating, memory namespaces
-  data/        FRED yields, calendar, news, fedwatch(derived), geopolitics adapters
+  data/        calendar, news, fedwatch(derived), geopolitics adapters
   tools/       advanced TA (cross-market divergence, economic surprise), alerts
   agents/      Gold, Forex, USD/DXY, News, Economic, Fed, Risk, Regime, Global, Master
   pipeline/    Observe→Validate→Detect→Classify→Investigate→Analyze→Synthesize→Decide→Explain→Alert→Record→Review
@@ -69,7 +70,7 @@ Provider-independent, one interface each. Primary / fallback:
 | Need | Primary | Fallback | Notes |
 |---|---|---|---|
 | Gold/FX price | Twelve Data (free 800/day) | yfinance, Stooq | **IMPLEMENTED** (`market_price`); fallbacks PLANNED |
-| Yields | FRED CSV (DGS series) — adapter PLANNED | Yahoo `^TNX`/`^TYX`/`^FVX`/`^IRX` | **IMPLEMENTED** (`macro`, Yahoo fallback); FRED CSV reachable again 2026-12-02 |
+| Yields | FRED CSV (`DGS2`/`DGS5`/`DGS10`/`DGS30`, `DTB3`) | Yahoo `^TNX`/`^TYX`/`^FVX`/`^IRX` | **IMPLEMENTED** (`macro`, FRED primary + Yahoo fallback); daily only; negative values allowed |
 | DXY proxy | Yahoo `DX-Y.NYB` | FRED `DTWEXBGS` — PLANNED | **IMPLEMENTED** (`macro`); unofficial/delayed feed — label as proxy, never official ICE DXY |
 | Econ calendar | Forex Factory weekly export | showmytrades/biquote | ToS + rate limits |
 | News | RSS + GDELT | WorldMonitor feeds | dedup + verify |

@@ -23,7 +23,7 @@ Phase-level view. Day-to-day actions live in `TODO.md`. Status: TODO / IN PROGRE
 - [x] Wire OpenJarvis Engine to llama.cpp server
 - [x] Price adapter (Twelve Data) with validation + `market_price` tool
 - [x] Yields + DXY proxy adapter (`macro`, Yahoo keyless) + validation
-- [ ] FRED yields adapter (CSV reachable again 2026-12-02) + Yahoo fallback
+- [x] FRED yields adapter (FRED primary for 2Y/5Y/10Y/30Y/13W; Yahoo fallback; daily only; negative values allowed)
 - [x] Deterministic TA engine + `technical_analysis` tool (EMA/RSI/ATR/ADX/BB + regime)
 - [x] TA review hardening (deterministic staleness/duplicates, midrank volatility, trend-first regime, configurable periods)
 - [ ] Multi-timeframe TA context (HTF/LTF; deferred)
