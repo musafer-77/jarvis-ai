@@ -5,7 +5,7 @@ Kept in repo root. Updated every session/feature. (The `handoff` skill's temp co
 ---
 
 ## Current focus
-Phase 1: engine wired; provider-neutral `market_price` (Twelve Data), `macro` (FRED primary yields, Yahoo fallback/DXY), and `technical_analysis` (pure-Python deterministic TA) tools work and validate values. Next is the Gold Snapshot pipeline.
+Phase 1: Gold Snapshot v0 is implemented end-to-end. `gold_snapshot` fetches 250 daily Gold bars + DXY/US2Y/US10Y, runs deterministic TA, applies conservative macro-alignment rules, and returns JSON; `snapshot` renders a text briefing (or JSON). 108 tests pass and a live briefing was verified. Commit/review remain.
 
 ## Next action
 1. (Done) Runtime verified: llama.cpp CUDA b12900, LFM3 AD-Q4_K_M, `-ngl 99`, ctx 16384, ~50 t/s (RESEARCH §9, ADR-012).
@@ -16,7 +16,8 @@ Phase 1: engine wired; provider-neutral `market_price` (Twelve Data), `macro` (F
 6. (Done) Deterministic TA engine + `technical_analysis` tool + `ta` CLI; live `XAU/USD` verified.
 7. (Done) TA code-review fixes: deterministic staleness/duplicates, midrank percentiles, trend-first regime, configurable ROC/volume periods; 72 tests pass.
 8. (Done) FRED CSV yields adapter (FRED primary for 2Y/5Y/10Y/30Y/13W, Yahoo fallback, daily only, negative values allowed); `US2Y` Yahoo fallback is `2YY=F` futures, labeled; 86 tests pass.
-9. Build the Gold Snapshot pipeline and CLI briefing.
+9. (Done) Gold Snapshot v0: `jarvis_ext/snapshot/`, `gold_snapshot` tool, `snapshot` CLI, conservative rule engine, text/JSON output, 22 new tests, live verified; 108 tests pass.
+10. Update docs, commit the verified v0 feature, then run `code-review` and commit fixes. Next feature slice: news/economic-calendar adapters or multi-timeframe context.
 
 ## Suggested skills for next session
 - `implement` — for the next Phase 1 feature slice.
@@ -29,9 +30,9 @@ Phase 1: engine wired; provider-neutral `market_price` (Twelve Data), `macro` (F
 - Rules: `AGENTS.md`
 - Vision/constraints: `PROJECT_MASTER.md`
 - Plan: `ROADMAP.md`, `TASKS.md`
-- Decisions: `DECISIONS.md` (ADRs 001–017)
+- Decisions: `DECISIONS.md` (ADRs 001–018)
 - Runtime scripts: `scripts/start-llama-server.ps1`, `scripts/stop-llama-server.ps1`, `scripts/jarvis.ps1`
-- Extension: `jarvis_ext/`, `jarvis_ext/ta/`, `jarvis_ext/data/fred.py`, `config/jarvis.toml`, `tests/`
+- Extension: `jarvis_ext/`, `jarvis_ext/ta/`, `jarvis_ext/snapshot/`, `jarvis_ext/data/fred.py`, `config/jarvis.toml`, `tests/`
 - Findings: `RESEARCH.md`
 - State: `PROGRESS.md`, `TODO.md`
 - Foundation (vendored): `openjarvis/`
@@ -46,4 +47,5 @@ LFM3-1.7B-Uncensored · llama.cpp · FRED primary yields + Yahoo fallback · DXY
 - FRED CSV is the primary yields source and is daily-only; yields/spreads can be negative. FRED terms allow personal, non-commercial use with attribution and forbid bulk extraction; fetch one series on demand. Yahoo remains the DXY primary and the yields fallback; `US2Y` fallback is `2YY=F` futures, labeled. The Treasury CSV still 404s. Never present derived FedWatch or the DXY feed as official.
 - TA thresholds are v0 heuristics; `data_quality.usable=False` (insufficient/stale) must veto bias in the pipeline. Staleness is measured from `series.fetched_at`, not wall clock.
 - TA regime prefers a strong trend over breakout/high-volatility labels; read `breakout`/`volatility` separately.
+- Gold Snapshot v0 is daily-only and news/catalyst-blind; it must not imply knowledge of news, calendars, FedWatch, or geopolitics. BUY/SELL requires a strong trend + two technical factors + a macro confirmation, with no contradiction; same-direction Gold/DXY or Gold/yields is a contradiction. US2Y is context-only.
 - No trade execution, ever.

@@ -1,0 +1,206 @@
+"""Gold Snapshot tool backed by price and macro adapters."""
+
+from __future__ import annotations
+
+import json
+from dataclasses import asdict, replace
+from typing import Any
+
+from openjarvis.core.registry import ToolRegistry
+from openjarvis.core.types import ToolResult
+from openjarvis.tools import BaseTool, ToolSpec
+
+from jarvis_ext.data import get_macro_provider, get_price_provider
+from jarvis_ext.data.macro import MacroProvider
+from jarvis_ext.data.price import (
+    DEFAULT_INTERVAL,
+    PriceError,
+    PriceProvider,
+    PriceQuote,
+    normalize_symbol,
+    validate_interval,
+    validate_macro_quote,
+    validate_outputsize,
+    validate_series,
+)
+from jarvis_ext.snapshot import (
+    GoldSnapshot,
+    SnapshotError,
+    SnapshotParameters,
+    build_gold_snapshot,
+)
+from jarvis_ext.ta import TAParameters, TAError
+
+_TOOL_NAME = "gold_snapshot"
+_ACTIONS = ("snapshot",)
+_DEFAULT_OUTPUTSIZE = 250
+_MACRO_KEYS = ("DXY", "US2Y", "US10Y")
+
+
+@ToolRegistry.register(_TOOL_NAME)
+class GoldSnapshotTool(BaseTool):
+    """Build a deterministic Gold Snapshot briefing."""
+
+    tool_id = _TOOL_NAME
+    is_local = False
+
+    def __init__(
+        self,
+        *,
+        price_provider: PriceProvider | None = None,
+        macro_provider: MacroProvider | None = None,
+        ta_params: TAParameters | None = None,
+        snapshot_params: SnapshotParameters | None = None,
+    ) -> None:
+        self._price_provider = price_provider
+        self._macro_provider = macro_provider
+        self._ta_params = ta_params
+        self._snapshot_params = snapshot_params
+
+    def build(
+        self,
+        *,
+        symbol: str = "XAU/USD",
+        interval: str = DEFAULT_INTERVAL,
+        outputsize: int = _DEFAULT_OUTPUTSIZE,
+    ) -> GoldSnapshot:
+        resolved_symbol = normalize_symbol(symbol)
+        resolved_interval = validate_interval(interval)
+        if resolved_interval != "1day":
+            raise ValueError("Gold Snapshot v0 supports daily bars only.")
+        resolved_size = validate_outputsize(outputsize)
+
+        price_provider = self._price_provider or get_price_provider()
+        macro_provider = self._macro_provider or get_macro_provider()
+        owns_price = self._price_provider is None
+        owns_macro = self._macro_provider is None
+        try:
+            series = validate_series(
+                price_provider.time_series(
+                    resolved_symbol,
+                    interval=resolved_interval,
+                    outputsize=resolved_size,
+                )
+            )
+            macro: dict[str, PriceQuote] = {}
+            warnings: list[str] = []
+            for key in _MACRO_KEYS:
+                try:
+                    macro[key] = validate_macro_quote(macro_provider.quote(key))
+                except (PriceError, ValueError) as exc:
+                    warnings.append(f"{key} unavailable: {exc}")
+            snapshot = build_gold_snapshot(
+                series,
+                macro,
+                ta_params=self._ta_params,
+                params=self._snapshot_params,
+            )
+            if warnings:
+                quality = replace(
+                    snapshot.quality,
+                    warnings=snapshot.quality.warnings + tuple(warnings),
+                )
+                snapshot = replace(snapshot, quality=quality)
+            return snapshot
+        finally:
+            if owns_price:
+                _close(price_provider)
+            if owns_macro:
+                _close(macro_provider)
+
+    @property
+    def spec(self) -> ToolSpec:
+        return ToolSpec(
+            name=_TOOL_NAME,
+            description=(
+                "Build a deterministic Gold Snapshot from daily XAU/USD bars, "
+                "the DXY proxy and US 2Y/10Y yields. Returns BUY BIAS, SELL "
+                "BIAS, WAIT or NO CLEAR DIRECTION with evidence, contradictions "
+                "and confidence. Analysis only; news/events are not assessed."
+            ),
+            parameters={
+                "type": "object",
+                "properties": {
+                    "action": {
+                        "type": "string",
+                        "enum": list(_ACTIONS),
+                        "description": "Build the Gold Snapshot.",
+                    },
+                    "symbol": {
+                        "type": "string",
+                        "default": "XAU/USD",
+                        "description": "Gold symbol (default XAU/USD).",
+                    },
+                    "interval": {
+                        "type": "string",
+                        "default": "1day",
+                        "description": "Bar interval; v0 supports 1day only.",
+                    },
+                    "outputsize": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 5000,
+                        "default": _DEFAULT_OUTPUTSIZE,
+                        "description": "Number of daily bars (default 250).",
+                    },
+                },
+                "required": ["action"],
+                "additionalProperties": False,
+            },
+            category="finance",
+            latency_estimate=3.0,
+            timeout_seconds=45.0,
+            required_capabilities=["network:fetch"],
+            metadata={
+                "provider": "price_adapter+macro_adapter",
+                "engine": "deterministic_gold_snapshot",
+            },
+        )
+
+    def execute(self, **params: Any) -> ToolResult:
+        action = params.get("action", "snapshot")
+        if action not in _ACTIONS:
+            return self._failure(f"action must be one of: {', '.join(_ACTIONS)}.")
+        try:
+            snapshot = self.build(
+                symbol=params.get("symbol") or "XAU/USD",
+                interval=params.get("interval") or DEFAULT_INTERVAL,
+                outputsize=(
+                    params.get("outputsize")
+                    if params.get("outputsize") is not None
+                    else _DEFAULT_OUTPUTSIZE
+                ),
+            )
+            result = asdict(snapshot)
+            result["action"] = action
+        except (PriceError, SnapshotError, TAError, ValueError) as exc:
+            return self._failure(str(exc))
+        except Exception:
+            return self._failure("Gold Snapshot failed unexpectedly.")
+        return ToolResult(
+            tool_name=_TOOL_NAME,
+            content=json.dumps(result, ensure_ascii=False, separators=(",", ":")),
+            success=True,
+            metadata={
+                "provider": snapshot.technical.source,
+                "sources": snapshot.sources,
+                "action": action,
+                "bias": snapshot.bias,
+                "confidence": snapshot.confidence,
+                "missing": snapshot.missing,
+                "warnings": snapshot.quality.warnings,
+            },
+        )
+
+    @staticmethod
+    def _failure(message: str) -> ToolResult:
+        return ToolResult(tool_name=_TOOL_NAME, content=message, success=False)
+
+
+def _close(provider: object) -> None:
+    close = getattr(provider, "close", None)
+    if callable(close):
+        close()
+
+
+__all__ = ["GoldSnapshotTool"]

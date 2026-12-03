@@ -1,0 +1,819 @@
+"""Deterministic Gold Snapshot synthesis."""
+
+from __future__ import annotations
+
+import math
+from dataclasses import dataclass
+from typing import Iterable, Mapping
+
+from jarvis_ext.data.macro import normalize_macro
+from jarvis_ext.data.price import (
+    PriceError,
+    PriceQuote,
+    PriceSeries,
+    utc_now,
+    validate_macro_quote,
+    validate_series,
+)
+from jarvis_ext.snapshot.types import (
+    BIAS_LABELS,
+    LIMITATIONS,
+    Bias,
+    Confidence,
+    Evidence,
+    Explanation,
+    GoldSnapshot,
+    MacroReading,
+    SnapshotError,
+    SnapshotParameters,
+    SnapshotQuality,
+)
+from jarvis_ext.ta import TAParameters, TAError, TechnicalAnalysis, analyze
+
+REQUIRED_MACRO: tuple[str, ...] = ("DXY", "US10Y")
+CONTEXT_MACRO: tuple[str, ...] = ("US2Y",)
+MACRO_KEYS: tuple[str, ...] = ("DXY", "US2Y", "US10Y")
+
+_TECHNICAL_CONFIRMATION_FACTORS = ("momentum", "structure", "breakout")
+
+
+@dataclass(frozen=True, slots=True)
+class _Decision:
+    bias: Bias
+    confidence: Confidence
+    confidence_reasons: tuple[str, ...]
+    decision_reason: str
+
+
+def build_gold_snapshot(
+    gold: PriceSeries,
+    macro: Mapping[str, PriceQuote] | None = None,
+    *,
+    ta_params: TAParameters | None = None,
+    params: SnapshotParameters | None = None,
+    generated_at: str | None = None,
+) -> GoldSnapshot:
+    """Build a deterministic Gold Snapshot from validated-or-validatable inputs."""
+
+    resolved_params = params or SnapshotParameters()
+    try:
+        series = validate_series(gold)
+        technical = analyze(series, ta_params)
+    except (PriceError, TAError, ValueError) as exc:
+        raise SnapshotError(str(exc)) from exc
+
+    readings, warnings = _canonical_macro(macro or {})
+    macro_readings = tuple(
+        _macro_reading(key, readings[key]) for key in MACRO_KEYS if key in readings
+    )
+    missing = tuple(key for key in REQUIRED_MACRO if key not in readings)
+    quality = SnapshotQuality(
+        gold=technical.data_quality,
+        macro_complete=not missing,
+        warnings=warnings,
+    )
+
+    evidence, contradictions = _evidence(
+        technical, readings, resolved_params
+    )
+    decision = _decide(
+        technical,
+        evidence,
+        missing,
+        resolved_params,
+    )
+    sources = _sources(technical, macro_readings)
+    explanation = _explanation(
+        technical,
+        evidence,
+        contradictions,
+        decision,
+        missing,
+    )
+
+    return GoldSnapshot(
+        symbol=technical.symbol,
+        interval=technical.interval,
+        generated_at=generated_at or utc_now(),
+        bias=decision.bias,
+        confidence=decision.confidence,
+        confidence_reasons=decision.confidence_reasons,
+        decision_reason=decision.decision_reason,
+        technical=technical,
+        macro=macro_readings,
+        evidence=evidence,
+        contradictions=contradictions,
+        missing=missing,
+        quality=quality,
+        sources=sources,
+        explanation=explanation,
+        rules_version=resolved_params.rules_version,
+    )
+
+
+def _canonical_macro(
+    macro: Mapping[str, PriceQuote],
+) -> tuple[dict[str, PriceQuote], tuple[str, ...]]:
+    resolved: dict[str, PriceQuote] = {}
+    warnings: list[str] = []
+    for raw_key, quote in macro.items():
+        try:
+            key = normalize_macro(raw_key)
+        except (TypeError, ValueError):
+            warnings.append(f"Ignored unknown macro key {raw_key!r}.")
+            continue
+        if key not in MACRO_KEYS:
+            warnings.append(f"Ignored unsupported macro key {key}.")
+            continue
+        try:
+            resolved[key] = validate_macro_quote(quote)
+        except PriceError as exc:
+            warnings.append(f"Ignored invalid macro reading for {key}: {exc}")
+    return resolved, tuple(warnings)
+
+
+def _macro_reading(key: str, quote: PriceQuote) -> MacroReading:
+    extra = quote.extra or {}
+    previous_close = _number(extra.get("previous_close"))
+    percent_change = _quote_percent_change(quote, previous_close)
+    change_bps = quote.change * 100.0 if quote.change is not None else None
+    return MacroReading(
+        key=key,
+        price=quote.price,
+        change=quote.change,
+        percent_change=percent_change,
+        change_bps=change_bps,
+        previous_close=previous_close,
+        source=quote.source,
+        fetched_at=quote.fetched_at,
+        as_of=_text(extra.get("as_of")),
+        instrument=_text(extra.get("instrument")) or quote.name,
+        unit=_text(extra.get("unit")),
+        tenor=_text(extra.get("tenor")),
+    )
+
+
+def _quote_percent_change(
+    quote: PriceQuote, previous_close: float | None
+) -> float | None:
+    if quote.percent_change is not None:
+        return quote.percent_change
+    if (
+        quote.change is not None
+        and previous_close is not None
+        and previous_close > 0
+    ):
+        return quote.change / previous_close * 100.0
+    return None
+
+
+def _evidence(
+    technical: TechnicalAnalysis,
+    readings: Mapping[str, PriceQuote],
+    params: SnapshotParameters,
+) -> tuple[tuple[Evidence, ...], tuple[str, ...]]:
+    gold_direction = _direction(technical.change_pct, params.gold_move_pct)
+    evidence = [
+        _trend_evidence(technical),
+        _momentum_evidence(technical),
+        _structure_evidence(technical),
+        _breakout_evidence(technical),
+        _volatility_evidence(technical),
+    ]
+    contradictions = list(technical.contradictions)
+
+    dxy = readings.get("DXY")
+    dxy_evidence, dxy_contradiction = _dxy_evidence(
+        dxy, gold_direction, params
+    )
+    evidence.append(dxy_evidence)
+    if dxy_contradiction:
+        contradictions.append(dxy_contradiction)
+
+    us10y = readings.get("US10Y")
+    us10y_evidence, us10y_contradiction = _yield_evidence(
+        "US10Y", us10y, gold_direction, params
+    )
+    evidence.append(us10y_evidence)
+    if us10y_contradiction:
+        contradictions.append(us10y_contradiction)
+
+    us2y = readings.get("US2Y")
+    evidence.append(_context_yield_evidence("US2Y", us2y))
+    if us2y is not None and us10y is not None:
+        us2y_direction = _direction(
+            _quote_change_bps(us2y), params.yield_move_bps
+        )
+        us10y_direction = _direction(
+            _quote_change_bps(us10y), params.yield_move_bps
+        )
+        if (
+            us2y_direction != 0
+            and us10y_direction != 0
+            and us2y_direction != us10y_direction
+        ):
+            contradictions.append(
+                "US2Y and US10Y moved in opposite directions; the yield "
+                "signal is mixed."
+            )
+
+    return tuple(evidence), _unique(contradictions)
+
+
+def _trend_evidence(technical: TechnicalAnalysis) -> Evidence:
+    if technical.trend == "bullish":
+        stance = "bullish"
+    elif technical.trend == "bearish":
+        stance = "bearish"
+    else:
+        stance = "neutral"
+    return Evidence(
+        "trend",
+        stance,
+        f"Daily trend is {technical.trend} ({technical.trend_strength}).",
+    )
+
+
+def _momentum_evidence(technical: TechnicalAnalysis) -> Evidence:
+    if technical.momentum == "bullish":
+        stance = "bullish"
+    elif technical.momentum == "bearish":
+        stance = "bearish"
+    else:
+        stance = "neutral"
+    indicators = technical.indicators
+    parts = [f"momentum is {technical.momentum}"]
+    if indicators.rsi is not None:
+        parts.append(f"RSI {indicators.rsi:.2f}")
+    if indicators.roc_fast is not None:
+        parts.append(f"ROC fast {indicators.roc_fast:+.2f}%")
+    if indicators.roc_slow is not None:
+        parts.append(f"ROC slow {indicators.roc_slow:+.2f}%")
+    return Evidence("momentum", stance, "; ".join(parts) + ".")
+
+
+def _structure_evidence(technical: TechnicalAnalysis) -> Evidence:
+    if technical.structure == "higher_highs_higher_lows":
+        stance = "bullish"
+    elif technical.structure == "lower_highs_lower_lows":
+        stance = "bearish"
+    else:
+        stance = "neutral"
+    return Evidence(
+        "structure",
+        stance,
+        f"Market structure is {technical.structure.replace('_', ' ')}.",
+    )
+
+
+def _breakout_evidence(technical: TechnicalAnalysis) -> Evidence:
+    if technical.breakout == "breakout":
+        stance = "bullish"
+    elif technical.breakout == "breakdown":
+        stance = "bearish"
+    else:
+        stance = "neutral"
+    return Evidence(
+        "breakout",
+        stance,
+        f"Breakout state is {technical.breakout}.",
+    )
+
+
+def _volatility_evidence(technical: TechnicalAnalysis) -> Evidence:
+    indicators = technical.indicators
+    detail = f"Volatility is {technical.volatility}"
+    if indicators.atr_pct is not None:
+        detail += f" (ATR {indicators.atr_pct:.2f}% of price"
+        if indicators.atr_pct_percentile is not None:
+            detail += f", percentile {indicators.atr_pct_percentile:.1f}"
+        detail += ")"
+    return Evidence("volatility", "neutral", detail + ".")
+
+
+def _dxy_evidence(
+    quote: PriceQuote | None,
+    gold_direction: int,
+    params: SnapshotParameters,
+) -> tuple[Evidence, str | None]:
+    if quote is None:
+        return Evidence("dxy", "unavailable", "DXY proxy is unavailable."), None
+    previous = _number((quote.extra or {}).get("previous_close"))
+    percent_change = _quote_percent_change(quote, previous)
+    if percent_change is None:
+        return (
+            Evidence("dxy", "neutral", "DXY change is unavailable."),
+            None,
+        )
+    dxy_direction = _direction(percent_change, params.dxy_move_pct)
+    detail = (
+        f"DXY proxy {quote.price:.2f} ({percent_change:+.2f}% 1d); "
+        f"threshold +/-{params.dxy_move_pct:.2f}%."
+    )
+    if dxy_direction == 0 or gold_direction == 0:
+        return Evidence("dxy", "neutral", detail), None
+    if gold_direction > 0 and dxy_direction < 0:
+        return (
+            Evidence(
+                "dxy",
+                "bullish",
+                detail + " The dollar fell while gold rose.",
+            ),
+            None,
+        )
+    if gold_direction < 0 and dxy_direction > 0:
+        return (
+            Evidence(
+                "dxy",
+                "bearish",
+                detail + " The dollar rose while gold fell.",
+            ),
+            None,
+        )
+    stance = "bearish" if gold_direction > 0 else "bullish"
+    return (
+        Evidence(
+            "dxy",
+            stance,
+            detail + " Gold and the dollar moved in the same direction.",
+        ),
+        "Gold and DXY moved in the same direction; the usual inverse "
+        "relationship was not confirmed.",
+    )
+
+
+def _yield_evidence(
+    key: str,
+    quote: PriceQuote | None,
+    gold_direction: int,
+    params: SnapshotParameters,
+) -> tuple[Evidence, str | None]:
+    if quote is None:
+        return Evidence(key.lower(), "unavailable", f"{key} is unavailable."), None
+    change_bps = _quote_change_bps(quote)
+    if change_bps is None:
+        return (
+            Evidence(key.lower(), "neutral", f"{key} change is unavailable."),
+            None,
+        )
+    yield_direction = _direction(change_bps, params.yield_move_bps)
+    detail = (
+        f"{key} {quote.price:.2f}% ({change_bps:+.1f} bps 1d); "
+        f"threshold +/-{params.yield_move_bps:.1f} bps."
+    )
+    if yield_direction == 0 or gold_direction == 0:
+        return Evidence(key.lower(), "neutral", detail), None
+    if gold_direction > 0 and yield_direction < 0:
+        return (
+            Evidence(
+                key.lower(),
+                "bullish",
+                detail + " Yields fell while gold rose.",
+            ),
+            None,
+        )
+    if gold_direction < 0 and yield_direction > 0:
+        return (
+            Evidence(
+                key.lower(),
+                "bearish",
+                detail + " Yields rose while gold fell.",
+            ),
+            None,
+        )
+    stance = "bearish" if gold_direction > 0 else "bullish"
+    return (
+        Evidence(
+            key.lower(),
+            stance,
+            detail + " Gold and yields moved in the same direction.",
+        ),
+        f"Gold and {key} moved in the same direction; the usual inverse "
+        "relationship was not confirmed.",
+    )
+
+
+def _context_yield_evidence(key: str, quote: PriceQuote | None) -> Evidence:
+    if quote is None:
+        return Evidence(
+            key.lower(), "unavailable", f"{key} context is unavailable."
+        )
+    change_bps = _quote_change_bps(quote)
+    if change_bps is None:
+        return Evidence(
+            key.lower(), "neutral", f"{key} context change is unavailable."
+        )
+    return Evidence(
+        key.lower(),
+        "neutral",
+        f"{key} {quote.price:.2f}% ({change_bps:+.1f} bps 1d); context only, "
+        "not used in the v0 decision.",
+    )
+
+
+def _quote_change_bps(quote: PriceQuote) -> float | None:
+    return quote.change * 100.0 if quote.change is not None else None
+
+
+def _direction(value: float | None, threshold: float) -> int:
+    if value is None:
+        return 0
+    if value >= threshold:
+        return 1
+    if value <= -threshold:
+        return -1
+    return 0
+
+
+def _technical_direction(
+    technical: TechnicalAnalysis, params: SnapshotParameters
+) -> tuple[str, str]:
+    momentum = technical.momentum
+    structure = technical.structure
+    breakout = technical.breakout
+    bullish_confirmations = sum(
+        (
+            momentum == "bullish",
+            structure == "higher_highs_higher_lows",
+            breakout == "breakout",
+        )
+    )
+    bearish_confirmations = sum(
+        (
+            momentum == "bearish",
+            structure == "lower_highs_lower_lows",
+            breakout == "breakdown",
+        )
+    )
+    strong = technical.trend_strength == "strong"
+
+    if (
+        technical.trend == "bullish"
+        and strong
+        and bullish_confirmations >= params.min_technical_confirmations
+        and bearish_confirmations == 0
+    ):
+        return (
+            "bullish",
+            f"Strong bullish trend with {bullish_confirmations} independent "
+            "technical confirmations.",
+        )
+    if (
+        technical.trend == "bearish"
+        and strong
+        and bearish_confirmations >= params.min_technical_confirmations
+        and bullish_confirmations == 0
+    ):
+        return (
+            "bearish",
+            f"Strong bearish trend with {bearish_confirmations} independent "
+            "technical confirmations.",
+        )
+    if bullish_confirmations > 0 and bearish_confirmations > 0:
+        return (
+            "conflict",
+            "Technical evidence is mixed: bullish and bearish confirmations "
+            "are both present.",
+        )
+    if technical.trend == "bullish" and strong:
+        return (
+            "weak_bullish",
+            "The trend is strongly bullish, but independent technical "
+            "confirmation is insufficient.",
+        )
+    if technical.trend == "bearish" and strong:
+        return (
+            "weak_bearish",
+            "The trend is strongly bearish, but independent technical "
+            "confirmation is insufficient.",
+        )
+    return (
+        "neutral",
+        "Technical evidence is weak or neutral; no directional setup is "
+        "confirmed.",
+    )
+
+
+def _decide(
+    technical: TechnicalAnalysis,
+    evidence: tuple[Evidence, ...],
+    missing: tuple[str, ...],
+    params: SnapshotParameters,
+) -> _Decision:
+    if not technical.data_quality.usable:
+        return _wait(
+            "Gold data is not usable: "
+            + ", ".join(technical.data_quality.flags or ("insufficient quality",))
+            + "."
+        )
+    if missing:
+        return _wait(
+            "Required macro data is missing: " + ", ".join(missing) + "."
+        )
+    if technical.volatility == "extreme":
+        return _wait("Volatility is extreme; directional conviction is unsafe.")
+    if (
+        technical.regime == "high_volatility"
+        and technical.trend_strength != "strong"
+    ):
+        return _wait(
+            "Volatility is elevated without a strong trend; the market regime "
+            "is chaotic."
+        )
+
+    technical_direction, technical_reason = _technical_direction(
+        technical, params
+    )
+    if technical_direction == "conflict":
+        return _wait(technical_reason)
+    if technical_direction in ("weak_bullish", "weak_bearish"):
+        return _wait(technical_reason)
+    if technical_direction == "neutral":
+        return _no_clear(technical_reason)
+
+    macro = {
+        item.factor: item
+        for item in evidence
+        if item.factor in ("dxy", "us10y")
+    }
+    bullish_macro = [
+        item for item in macro.values() if item.stance == "bullish"
+    ]
+    bearish_macro = [
+        item for item in macro.values() if item.stance == "bearish"
+    ]
+
+    if technical_direction == "bullish":
+        if bearish_macro:
+            return _wait(
+                "DXY or US10Y contradicts the bullish technical setup."
+            )
+        if not bullish_macro:
+            return _wait(
+                "The bullish technical setup lacks DXY or US10Y confirmation."
+            )
+        return _directional(
+            "buy_bias",
+            technical,
+            bullish_macro,
+            technical_reason,
+        )
+    if bearish_macro and not bullish_macro:
+        return _directional(
+            "sell_bias",
+            technical,
+            bearish_macro,
+            technical_reason,
+        )
+    if bullish_macro:
+        return _wait("DXY or US10Y contradicts the bearish technical setup.")
+    return _wait(
+        "The bearish technical setup lacks DXY or US10Y confirmation."
+    )
+
+
+def _directional(
+    bias: Bias,
+    technical: TechnicalAnalysis,
+    macro_confirmations: list[Evidence],
+    technical_reason: str,
+) -> _Decision:
+    desired = "bullish" if bias == "buy_bias" else "bearish"
+    reasons: list[str] = []
+    if len(macro_confirmations) < 2:
+        reasons.append("Only one macro factor confirms the setup.")
+    if not technical.data_quality.full:
+        reasons.append("Less than the full 250-bar history is available.")
+    if technical.anomalies:
+        reasons.append("Market anomalies are present.")
+    if technical.contradictions:
+        reasons.append("Technical risk flags are present.")
+    if technical.volatility == "high":
+        reasons.append("Volatility is high.")
+
+    if not reasons:
+        confidence: Confidence = "high"
+        confidence_reasons = (
+            "Both DXY and US10Y confirm; full history; no technical risk flags.",
+        )
+    elif len(reasons) <= 2:
+        confidence = "medium"
+        confidence_reasons = tuple(reasons)
+    else:
+        confidence = "low"
+        confidence_reasons = tuple(reasons)
+
+    confirmation_text = ", ".join(item.factor.upper() for item in macro_confirmations)
+    return _Decision(
+        bias=bias,
+        confidence=confidence,
+        confidence_reasons=confidence_reasons,
+        decision_reason=(
+            f"{technical_reason} {confirmation_text} confirms the {desired} "
+            "gold direction; no macro contradiction is present."
+        ),
+    )
+
+
+def _wait(reason: str) -> _Decision:
+    return _Decision(
+        bias="wait",
+        confidence="low",
+        confidence_reasons=(reason,),
+        decision_reason=reason,
+    )
+
+
+def _no_clear(reason: str) -> _Decision:
+    return _Decision(
+        bias="no_clear_direction",
+        confidence="low",
+        confidence_reasons=(reason,),
+        decision_reason=reason,
+    )
+
+
+def _explanation(
+    technical: TechnicalAnalysis,
+    evidence: tuple[Evidence, ...],
+    contradictions: tuple[str, ...],
+    decision: _Decision,
+    missing: tuple[str, ...],
+) -> Explanation:
+    change = (
+        f"{technical.change_pct:+.2f}%"
+        if technical.change_pct is not None
+        else "unavailable"
+    )
+    happened = (
+        f"Gold closed at {technical.close:.2f} ({change} on the day) with a "
+        f"{technical.trend} trend ({technical.trend_strength}) and "
+        f"{technical.regime} regime."
+    )
+    why = (
+        "Catalyst not assessed: news, economic-calendar releases, FedWatch "
+        "and geopolitics are not part of the v0 snapshot."
+    )
+    matters = (
+        f"{BIAS_LABELS[decision.bias]} with {decision.confidence} confidence. "
+        f"{decision.decision_reason}"
+    )
+
+    if decision.bias == "buy_bias":
+        supports = [
+            item.detail for item in evidence if item.stance == "bullish"
+        ]
+    elif decision.bias == "sell_bias":
+        supports = [
+            item.detail for item in evidence if item.stance == "bearish"
+        ]
+    else:
+        supports = [decision.decision_reason]
+        supports.extend(
+            item.detail for item in evidence if item.stance == "neutral"
+        )
+    if missing:
+        supports.append("Missing required macro data: " + ", ".join(missing) + ".")
+
+    opposing_stance = (
+        "bearish"
+        if decision.bias == "buy_bias"
+        else "bullish"
+        if decision.bias == "sell_bias"
+        else None
+    )
+    contradicts = list(contradictions)
+    if opposing_stance is not None:
+        contradicts.extend(
+            item.detail
+            for item in evidence
+            if item.stance == opposing_stance
+        )
+    else:
+        contradicts.extend(
+            item.detail
+            for item in evidence
+            if item.stance in ("bullish", "bearish")
+        )
+
+    levels = _level_guidance(technical, decision.bias)
+    could_change = list(levels)
+    could_change.append(
+        "A reversal in DXY or US2Y/US10Y against the current gold move."
+    )
+    could_change.append(
+        "A data refresh that changes trend, volatility or macro alignment."
+    )
+
+    watch_next = []
+    if (
+        technical.indicators.support is not None
+        or technical.indicators.resistance is not None
+    ):
+        watch_next.append(
+            "Gold support "
+            f"{_level(technical.indicators.support)} / resistance "
+            f"{_level(technical.indicators.resistance)}."
+        )
+    watch_next.append("DXY direction and US2Y/US10Y yield changes.")
+    watch_next.append(
+        "News and economic-calendar catalysts (not yet implemented in v0)."
+    )
+
+    return Explanation(
+        happened=happened,
+        why=why,
+        matters=matters,
+        supports=_unique(supports),
+        contradicts=_unique(contradicts),
+        could_change=_unique(could_change),
+        watch_next=tuple(watch_next),
+        limitations=LIMITATIONS,
+    )
+
+
+def _level_guidance(technical: TechnicalAnalysis, bias: Bias) -> tuple[str, ...]:
+    support = technical.indicators.support
+    resistance = technical.indicators.resistance
+    items: list[str] = []
+    if bias == "buy_bias":
+        if support is not None:
+            items.append(
+                f"A close below support {support:.2f} would weaken the "
+                "bullish case."
+            )
+        if resistance is not None:
+            items.append(
+                f"A confirmed break above resistance {resistance:.2f} would "
+                "strengthen the bullish case."
+            )
+    elif bias == "sell_bias":
+        if resistance is not None:
+            items.append(
+                f"A close above resistance {resistance:.2f} would weaken the "
+                "bearish case."
+            )
+        if support is not None:
+            items.append(
+                f"A confirmed break below support {support:.2f} would "
+                "strengthen the bearish case."
+            )
+    else:
+        if support is not None and resistance is not None:
+            items.append(
+                f"A confirmed break above resistance {resistance:.2f} or "
+                f"below support {support:.2f}, with macro alignment, would "
+                "change the assessment."
+            )
+        elif support is not None:
+            items.append(
+                f"A confirmed break below support {support:.2f} would change "
+                "the assessment."
+            )
+        elif resistance is not None:
+            items.append(
+                f"A confirmed break above resistance {resistance:.2f} would "
+                "change the assessment."
+            )
+    return tuple(items)
+
+
+def _level(value: float | None) -> str:
+    return "unavailable" if value is None else f"{value:.2f}"
+
+
+def _sources(
+    technical: TechnicalAnalysis, macro: tuple[MacroReading, ...]
+) -> tuple[str, ...]:
+    values = [technical.source]
+    values.extend(item.source for item in macro if item.source)
+    return _unique(values)
+
+
+def _number(value: object) -> float | None:
+    if value is None or isinstance(value, bool):
+        return None
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return None
+    return number if math.isfinite(number) else None
+
+
+def _text(value: object) -> str | None:
+    return value if isinstance(value, str) and value.strip() else None
+
+
+def _unique(values: Iterable[str]) -> tuple[str, ...]:
+    seen: set[str] = set()
+    result: list[str] = []
+    for value in values:
+        text = str(value)
+        if text in seen:
+            continue
+        seen.add(text)
+        result.append(text)
+    return tuple(result)
+
+
+__all__ = ["build_gold_snapshot"]

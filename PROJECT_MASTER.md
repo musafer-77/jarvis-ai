@@ -2,7 +2,7 @@
 
 Personal Intelligence System — dual-mode local-first assistant.
 
-Status: **Phase 1 — Gold Snapshot** (engine, price/macro/FRED adapters, and deterministic TA implemented; pipeline pending).
+Status: **Phase 1 — Gold Snapshot v0** (engine, price/macro/FRED adapters, deterministic TA, and the daily Gold Snapshot pipeline implemented; news/calendar, multi-timeframe, alerts, and review pending).
 
 ---
 

@@ -2,6 +2,6 @@
 
 from __future__ import annotations
 
-from jarvis_ext.tools import macro, market_price, technical
+from jarvis_ext.tools import gold_snapshot, macro, market_price, technical
 
-__all__ = ["macro", "market_price", "technical"]
+__all__ = ["gold_snapshot", "macro", "market_price", "technical"]

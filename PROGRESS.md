@@ -4,11 +4,11 @@ Updated every feature.
 
 ---
 
-## Snapshot (2026-12-02)
-- **Phase:** 1 — Engine wired + price/macro/FRED adapters + deterministic TA
-- **Status:** OpenJarvis `LlamaCppEngine` wired to local llama.cpp (`lfm3`, `:8080`); provider-neutral `market_price` + `macro` (FRED primary yields, Yahoo fallback/DXY) + `technical_analysis` tools; 86 pytest tests pass; `doctor`/`price`/`macro`/`ta`/`ask` verified.
-- **Last feature commit:** `dbc3cf6 fix(data): harden FRED macro adapter after review`
-- **Next step:** Gold Snapshot pipeline.
+## Snapshot (2026-12-03)
+- **Phase:** 1 — Gold Snapshot v0 implemented end-to-end
+- **Status:** OpenJarvis `LlamaCppEngine` wired to local llama.cpp (`lfm3`, `:8080`); provider-neutral `market_price` + `macro` (FRED primary yields, Yahoo fallback/DXY) + `technical_analysis` + `gold_snapshot` tools; 108 pytest tests pass; live `snapshot` briefing verified as `NO CLEAR DIRECTION`; `doctor`/`price`/`macro`/`ta`/`snapshot`/`ask` available.
+- **Last feature commit:** pending Gold Snapshot commit
+- **Next step:** commit v0 after docs/review; then news/economic-calendar and multi-timeframe remain planned.
 
 ## Done
 - Hardware/environment detected and recorded.
@@ -45,12 +45,16 @@ Updated every feature.
 - FRED terms verified for personal, non-commercial use with attribution and no bulk extraction; the adapter fetches one series on demand.
 - FRED review fixes: `US2Y` Yahoo `2YY=F` fallback label, series `as_of`, non-positive percent-change guard, CLI/composition tests.
 - Verified live: `US10Y` 5.06%, `US2Y` 4.84%, `US30Y` 5.41%, `US13W` 4.22%, `DXY` 105.039; 86 tests pass.
+- Added `jarvis_ext/snapshot/` (types, deterministic engine, text briefing) and `tools/gold_snapshot.py`; `snapshot` CLI supports text (default) and JSON; config enables `gold_snapshot`.
+- Gold Snapshot v0: 250 daily Gold bars + DXY/US2Y/US10Y; conservative vetoes; strong-trend + 2 technical + >=1 macro confirmation required for BUY/SELL; same-direction Gold/DXY or Gold/yields is a contradiction; missing/stale/extreme-vol data -> WAIT; weak/neutral -> NO CLEAR DIRECTION.
+- Added 22 Gold Snapshot engine/tool/CLI/config tests; 108 tests pass. Live `snapshot` returned `NO CLEAR DIRECTION` with DXY 105.01 and US2Y/US10Y from FRED; no news/calendar claims.
+- Added ADR-018; updated architecture, progress, todo/tasks, and handoff.
 
 ## In progress
-- Phase 1: Gold Snapshot pipeline.
+- Phase 1: Gold Snapshot v0 is implemented and live-verified; commit and review remain.
 
 ## Blockers
 - None for now.
 
 ## Not implemented
-- Most of `ARCHITECTURE.md` is still PLANNED; engine wiring, the price/macro/FRED adapters, and the deterministic TA core are IMPLEMENTED.
+- Most of `ARCHITECTURE.md` is still PLANNED; engine wiring, the price/macro/FRED adapters, deterministic TA, and Gold Snapshot v0 are IMPLEMENTED.

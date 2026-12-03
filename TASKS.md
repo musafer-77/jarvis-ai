@@ -28,10 +28,11 @@ Phase-level view. Day-to-day actions live in `TODO.md`. Status: TODO / IN PROGRE
 - [x] TA review hardening (deterministic staleness/duplicates, midrank volatility, trend-first regime, configurable periods)
 - [ ] Multi-timeframe TA context (HTF/LTF; deferred)
 - [ ] Per-asset/timeframe TA threshold calibration (deferred)
-- [ ] Gold Snapshot pipeline (Observe→…→BUY/SELL/WAIT + explanation)
-- [ ] CLI/SDK query + console daily briefing
+- [x] Gold Snapshot v0 pipeline (observe → validate → TA → macro alignment → BUY/SELL/WAIT/NO CLEAR DIRECTION + explanation)
+- [x] CLI/SDK query + console daily briefing (`snapshot`; text default, JSON option)
 - [x] Tests: stale/insufficient/gap/duplicate/provider outage
-- [ ] Tests: conflicting signals/timeouts
+- [x] Tests: conflicting signals and partial macro failure
+- [ ] Tests: end-to-end network timeouts (adapter-level HTTP error tests exist)
 
 ## Phases 2–16
 See `ROADMAP.md`. Each phase expands into `TODO.md` items when reached.

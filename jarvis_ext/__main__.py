@@ -27,7 +27,7 @@ def _cmd_doctor(args: argparse.Namespace) -> int:
     print(f"intelligence.default_model: {config.intelligence.default_model}")
     key_state = "set" if resolve_api_key() else "missing"
     print(f"twelve_data_key: {key_state}")
-    for name in ("market_price", "macro", "technical_analysis"):
+    for name in ("market_price", "macro", "technical_analysis", "gold_snapshot"):
         state = "registered" if ToolRegistry.contains(name) else "missing"
         print(f"tool.{name}: {state}")
     resolved = get_engine(config, "llamacpp")
@@ -139,6 +139,45 @@ def _cmd_ta(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_snapshot(args: argparse.Namespace) -> int:
+    from jarvis_ext.data import get_macro_provider, get_price_provider
+    from jarvis_ext.data.price import PriceError
+    from jarvis_ext.snapshot import SnapshotError, render_text
+    from jarvis_ext.ta import TAError
+    from jarvis_ext.tools.gold_snapshot import GoldSnapshotTool
+
+    price_provider = get_price_provider()
+    macro_provider = get_macro_provider()
+    try:
+        tool = GoldSnapshotTool(
+            price_provider=price_provider,
+            macro_provider=macro_provider,
+        )
+        snapshot = tool.build(
+            symbol=args.symbol,
+            interval=args.interval,
+            outputsize=args.outputsize,
+        )
+    except (PriceError, SnapshotError, TAError, ValueError) as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
+    except Exception:
+        print("error: Gold Snapshot failed unexpectedly.", file=sys.stderr)
+        return 1
+    finally:
+        for provider in (price_provider, macro_provider):
+            close = getattr(provider, "close", None)
+            if callable(close):
+                close()
+
+    if args.format == "text":
+        print(render_text(snapshot), end="")
+    else:
+        payload = asdict(snapshot)
+        print(json.dumps(payload, ensure_ascii=False, indent=2, default=str))
+    return 0
+
+
 def _cmd_ask(args: argparse.Namespace) -> int:
     from openjarvis import Jarvis
 
@@ -187,6 +226,13 @@ def main(argv: list[str] | None = None) -> int:
     ta.add_argument("--interval", default="1day")
     ta.add_argument("--outputsize", type=int, default=250)
     ta.set_defaults(func=_cmd_ta)
+
+    snapshot = sub.add_parser("snapshot", help="Build the Gold Snapshot briefing")
+    snapshot.add_argument("symbol", nargs="?", default="XAU/USD")
+    snapshot.add_argument("--interval", default="1day")
+    snapshot.add_argument("--outputsize", type=int, default=250)
+    snapshot.add_argument("--format", choices=["text", "json"], default="text")
+    snapshot.set_defaults(func=_cmd_snapshot)
 
     ask = sub.add_parser("ask", help="Ask the local model")
     ask.add_argument("query")

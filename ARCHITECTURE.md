@@ -1,7 +1,7 @@
 # ARCHITECTURE — JARVIS AI
 
 > **Status legend:** `PLANNED` = designed, not built. `IMPLEMENTED` = built and verified.
-> As of Phase 1, engine wiring, the price adapter, the macro adapters, and the deterministic TA core are **IMPLEMENTED**; the rest of the extension is **PLANNED**.
+> As of Phase 1, engine wiring, the price adapter, the macro adapters, the deterministic TA core, and **Gold Snapshot v0** are **IMPLEMENTED**; the rest of the extension is **PLANNED**.
 
 ---
 
@@ -42,10 +42,14 @@ jarvis_ext/
   ta/types.py            # TAParameters + deterministic analysis result types
   ta/indicators.py       # pure SMA/EMA/RSI/ATR/ADX/Bollinger/swing/ROC functions
   ta/engine.py           # analyze(series) -> trend/momentum/volatility/structure/regime
+  snapshot/types.py      # Bias/Confidence/evidence/snapshot quality + limits
+  snapshot/engine.py     # deterministic Gold Snapshot synthesis and decision rules
+  snapshot/format.py     # console daily-briefing renderer
   tools/market_price.py  # BaseTool -> ToolRegistry "market_price" (injected PriceProvider)
   tools/macro.py         # BaseTool -> ToolRegistry "macro" (injected MacroProvider)
   tools/technical.py     # BaseTool -> ToolRegistry "technical_analysis" (injected PriceProvider)
-  __main__.py            # doctor / price / macro / ta / ask launcher
+  tools/gold_snapshot.py # BaseTool -> ToolRegistry "gold_snapshot" (fetch + build + JSON)
+  __main__.py            # doctor / price / macro / ta / snapshot / ask launcher
 ```
 
 Planned:
@@ -83,9 +87,21 @@ Provider-independent, one interface each. Primary / fallback:
 
 **PLANNED:** cross-market divergence, economic surprise, advanced anomaly/correlation analysis, and validated per-asset/timeframe calibration.
 
-## 5. Pipeline (PLANNED)
+## 5. Pipeline (PARTIALLY IMPLEMENTED — Gold Snapshot v0)
 
-Observe → Validate → Detect → Classify → Specialist Investigation → Analyze → Master Synthesis → Decision (BUY/SELL/WAIT/NO CLEAR DIRECTION) → Explanation → Alert → Record → Review.
+**IMPLEMENTED (v0):** Observe 250 daily Gold bars + DXY/US2Y/US10Y context → validate
+(usable data, required macro, staleness, extreme volatility) → deterministic TA → macro
+alignment/contradiction checks → Decision (`BUY BIAS` / `SELL BIAS` / `WAIT` /
+`NO CLEAR DIRECTION`) → deterministic explanation → text briefing / JSON tool result.
+
+Buy/sell bias requires a strong Gold trend, at least two of momentum/structure/breakout,
+at least one confirming DXY or US10Y move, and no contradiction. Missing required data,
+stale data, extreme volatility, and high volatility without a strong trend veto to WAIT.
+US2Y is context-only. `gold_snapshot_v1` thresholds are heuristics, not validated science.
+
+**PLANNED:** news and economic-calendar investigation, FedWatch/geopolitics, multi-timeframe
+context, specialist agents, master synthesis, alerts, history/outcome memory, and review.
+Gold Snapshot v0 is daily-only and does not fetch news/catalysts; it never executes trades.
 
 ## 6. Model runtime (IMPLEMENTED — local runtime verified 2026-12-02)
 
@@ -93,7 +109,7 @@ llama.cpp CUDA 12.4 build **b12900** at `C:\Users\rmjaw\tools\llama.cpp-cuda`, s
 
 ## 7. Interfaces (PARTIALLY IMPLEMENTED)
 
-CLI (`python -m jarvis_ext doctor|price|macro|ta|ask`) + Python SDK implemented; FastAPI server (OpenAI-compatible) and thin dashboard planned. WorldMonitor runs as a separate optional Docker service.
+CLI (`python -m jarvis_ext doctor|price|macro|ta|snapshot|ask`) + Python SDK implemented; `snapshot` renders a text briefing by default and `--format json` for machine output, while the `gold_snapshot` tool always returns JSON. FastAPI server (OpenAI-compatible) and thin dashboard planned. WorldMonitor runs as a separate optional Docker service.
 
 ## 8. Boundaries
 

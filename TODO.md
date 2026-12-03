@@ -24,9 +24,10 @@ Granular, current work. Phase-level view in `TASKS.md`. Updated every feature.
 - [x] Add FRED yields adapter (FRED primary for 2Y/5Y/10Y/30Y/13W; Yahoo fallback; daily only; negative values allowed)
 - [x] Build deterministic TA engine + `technical_analysis` tool (pure Python stdlib)
 - [x] Harden TA after review (deterministic staleness/duplicates, midrank volatility, trend-first regime, configurable periods)
-- [ ] Build Gold Snapshot pipeline + CLI briefing
+- [x] Build Gold Snapshot v0 pipeline + `snapshot` CLI briefing (text + JSON)
 - [x] Tests for stale/insufficient/gap/duplicate/provider outage
-- [ ] Tests for conflicting signals/timeouts
+- [x] Tests for conflicting signals and partial macro failure
+- [ ] Live/network timeout tests for Gold Snapshot (mocked timeouts exist in adapter tests)
 
 ## Backlog (captured, not now)
 - [ ] Per-asset/timeframe TA threshold calibration (global `TAParameters` in v0)

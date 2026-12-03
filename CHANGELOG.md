@@ -4,6 +4,13 @@ Append-only. Newest under "Unreleased".
 
 ## Unreleased
 
+### 2026-12-03 — Phase 1: Gold Snapshot v0
+- Added `jarvis_ext/snapshot/` (`types`, deterministic `engine`, text `format`) and the `gold_snapshot` tool; added `snapshot` CLI (text default, `--format json`) and enabled `gold_snapshot` in config.
+- Gold Snapshot v0 consumes 250 daily `XAU/USD` bars plus DXY (Yahoo proxy) and US2Y/US10Y (FRED primary, Yahoo fallback); it returns `BUY BIAS` / `SELL BIAS` / `WAIT` / `NO CLEAR DIRECTION` with confidence, evidence, contradictions, missing inputs, limitations, and sources.
+- Conservative `gold_snapshot_v1` rules: BUY/SELL requires a strong trend + at least two of momentum/structure/breakout + at least one confirming DXY move (>=0.20%) or US10Y move (>=4.0 bps), with no contradiction. Missing required macro, stale/insufficient Gold data, extreme volatility, or high volatility without a strong trend veto to WAIT; US2Y is context-only; same-direction Gold/DXY or Gold/yields is a contradiction.
+- Added 22 engine/tool/CLI/config tests; 108 pytest tests pass. Live `snapshot` verified as `NO CLEAR DIRECTION`, with DXY 105.01 and FRED US2Y/US10Y; no news/calendar claims.
+- Added ADR-018; updated architecture, progress, todo/tasks, and handoff.
+
 ### 2026-12-02 — Phase 1: FRED yields adapter
 - Added `jarvis_ext/data/fred.py` (`FredMacroProvider`) using the public FRED `fredgraph.csv` endpoint; no key or new dependency.
 - FRED is now the primary yields source: `US2Y→DGS2`, `US5Y→DGS5`, `US10Y→DGS10`, `US30Y→DGS30`, `US13W→DTB3` (3-month T-bill, discount basis, labeled); Yahoo is the fallback and remains the DXY primary.
