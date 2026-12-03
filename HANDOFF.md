@@ -5,7 +5,7 @@ Kept in repo root. Updated every session/feature. (The `handoff` skill's temp co
 ---
 
 ## Current focus
-The Phase 8 calendar/event-risk slice is implemented end-to-end within the Gold Snapshot effort. `gold_snapshot` fetches 250 daily Gold bars + DXY/US2Y/US10Y + high-impact USD calendar events, runs deterministic TA and event-risk rules, and always returns JSON; `snapshot` renders a text briefing (or JSON), and `calendar` lists upcoming events. 146 tests pass; live calendar and snapshot runs were verified. The slice is uncommitted; docs/ADR are updated.
+The Phase 8 calendar/event-risk slice is implemented end-to-end within the Gold Snapshot effort. `gold_snapshot` fetches 250 daily Gold bars + DXY/US2Y/US10Y + high-impact USD calendar events, runs deterministic TA and event-risk rules, and always returns JSON; `snapshot` renders a text briefing (or JSON), and `calendar` lists upcoming events. 146 tests pass; live calendar and snapshot runs were verified. Committed as `9e30f66`; docs/ADR are updated.
 
 ## Next action
 1. (Done) Runtime verified: llama.cpp CUDA b12900, LFM3 AD-Q4_K_M, `-ngl 99`, ctx 16384, ~50 t/s (RESEARCH §9, ADR-012).
@@ -19,7 +19,7 @@ The Phase 8 calendar/event-risk slice is implemented end-to-end within the Gold 
 9. (Done) Gold Snapshot v0: `jarvis_ext/snapshot/`, `gold_snapshot` tool, `snapshot` CLI, conservative rule engine, text/JSON output, 24 tests, live verified; committed `da5e9d4`.
 10. (Done) Code-review fixes applied: same-direction macro is a hard veto, tool errors are JSON, XAU/USD + daily + >=250 bars enforced, 2-3 technical confirmations, US2Y context-only, alerts/history labeled unavailable; 111 tests pass; committed `4c0a4ff`.
 11. (Done) Economic calendar adapters: ShowMyTrades primary + FXMacroData USD fallback, fallback only on provider failure, UTC/date-only handling, sanitized text; `economic_calendar` tool + `calendar` CLI.
-12. (Done) Deterministic event risk in the Gold Snapshot: high-impact USD ±30 min blackout/WAIT, 24h elevated + confidence cap, missing calendar WAIT, released events context-only; 146 tests pass; live verified.
+12. (Done) Deterministic event risk in the Gold Snapshot: high-impact USD ±30 min blackout/WAIT, 24h elevated + confidence cap, missing calendar WAIT, released events context-only; 146 tests pass; live verified; committed `9e30f66`.
 13. Next feature slice: multi-timeframe context (daily decision + weekly + 4h; weekly strong opposition veto, 4h conflict warnings only).
 
 ## Suggested skills for next session

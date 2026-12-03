@@ -13,6 +13,7 @@ Append-only. Newest under "Unreleased".
 - Added calendar/event-risk tests and updated snapshot/tool/config tests; 146 pytest tests pass.
 - Live verified: `calendar --hours 24 --impact high,medium --lookback-hours 6` returned 18 events; `snapshot --format json` completed with event risk integrated.
 - Added ADR-019 and updated architecture, research, open questions, progress, todo/tasks, handoff, project status, and roadmap. FXMacroData ToS and ShowMyTrades attribution remain open.
+- Committed as `9e30f66`.
 
 ### 2026-12-03 — Gold Snapshot v0 review fixes
 - Same-direction Gold/DXY or Gold/US10Y now produces neutral evidence plus a hard macro-conflict veto; it can never confirm a BUY/SELL bias. Added a regression test for a strong bullish trend with a down bar and same-direction macro.

@@ -7,8 +7,8 @@ Updated every feature.
 ## Snapshot (2026-12-03)
 - **Phase:** Phase 8 calendar/event-risk slice implemented within the Phase 1 Gold Snapshot effort; multi-timeframe and news are next.
 - **Status:** OpenJarvis `LlamaCppEngine` wired to local llama.cpp (`lfm3`, `:8080`); provider-neutral `market_price` + `macro` (FRED primary yields, Yahoo fallback/DXY) + `economic_calendar` + `technical_analysis` + `gold_snapshot` tools; 146 pytest tests pass; live calendar (18 events) and live snapshot with event risk verified; `doctor`/`price`/`macro`/`calendar`/`ta`/`snapshot`/`ask` available.
-- **Last feature commit:** `d555cc1 docs: record gold snapshot review commit`; the verified calendar/event-risk slice is in the working tree, not yet committed.
-- **Next step:** finalize review/commit the calendar/event-risk slice, then implement multi-timeframe context (daily decision + weekly/4h context).
+- **Last feature commit:** `9e30f66 feat(calendar): add economic calendar and event risk`.
+- **Next step:** implement multi-timeframe context (daily decision + weekly/4h context).
 
 ## Done
 - Hardware/environment detected and recorded.
@@ -60,7 +60,7 @@ Updated every feature.
 - Updated `ROADMAP.md` to mark the calendar/event-risk slice done and the next MTF slice as the following step.
 
 ## In progress
-- Phase 8 calendar/event-risk slice is implemented, documented, code-reviewed, and tested; commit remains.
+- Phase 8 calendar/event-risk slice is implemented, documented, code-reviewed, tested, and committed (`9e30f66`).
 - Next feature: multi-timeframe context (daily decision + weekly + 4h, weekly opposition veto, 4h conflict warnings).
 
 ## Blockers
