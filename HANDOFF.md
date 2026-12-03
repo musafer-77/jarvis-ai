@@ -22,6 +22,13 @@ The Phase 8 calendar/event-risk slice is implemented end-to-end within the Gold 
 12. (Done) Deterministic event risk in the Gold Snapshot: high-impact USD ±30 min blackout/WAIT, 24h elevated + confidence cap, missing calendar WAIT, released events context-only; 146 tests pass; live verified; committed `9e30f66`.
 13. Next feature slice: multi-timeframe context (daily decision + weekly + 4h; weekly strong opposition veto, 4h conflict warnings only).
 
+## Next slice brief (approved direction; not implemented)
+- Keep daily as the decision timeframe; add weekly and 4h as context. Target 250 bars per timeframe.
+- Weekly strongly opposing the daily setup → WAIT. Missing weekly data → cap confidence, do not force WAIT.
+- 4h conflict → warning/contradiction only; it must not force WAIT.
+- Verify Twelve Data 1week/4h 250-bar depth before relying on it; currently unverified.
+- Extend snapshot types/engine/format/tool metadata and add tests for weekly veto, missing weekly, 4h conflict, and timeframe validation.
+
 ## Suggested skills for next session
 - `implement` — for the next Phase 1 feature slice.
 - `codebase-design` — when shaping adapters/tools.

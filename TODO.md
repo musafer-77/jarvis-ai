@@ -33,7 +33,7 @@ Granular, current work. Phase-level view in `TASKS.md`. Updated every feature.
 - [x] Calendar/event-risk tests; 146 tests pass
 - [ ] Live/network timeout tests for Gold Snapshot (mocked timeouts exist in adapter tests)
 - [ ] Add a lint/typecheck command (none configured yet)
-- [ ] Multi-timeframe context (daily decision + weekly/4h) — next feature slice
+- [ ] Multi-timeframe context (daily decision + weekly/4h, 250 bars each; weekly veto, missing-weekly cap, 4h warnings) — next feature slice
 - [ ] Resolve ShowMyTrades attribution and FXMacroData ToS questions (`OPEN_QUESTIONS` #13/#14)
 
 ## Backlog (captured, not now)

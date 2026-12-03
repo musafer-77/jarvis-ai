@@ -33,7 +33,7 @@ hardware/model loop → OpenJarvis config → data adapters → deterministic to
 ## Current execution queue
 
 1. (Done) Economic calendar adapter + deterministic event risk in the Gold Snapshot.
-2. Multi-timeframe context: daily decision plus weekly/4h context and conflict flags.
+2. Multi-timeframe context: daily decision plus weekly/4h context, 250 bars each; weekly veto, missing-weekly confidence cap, 4h conflict warnings only.
 3. News context: RSS-first, optional GDELT, never a hard veto.
 
 ## First milestone (v0) — why

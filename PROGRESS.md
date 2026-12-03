@@ -8,7 +8,7 @@ Updated every feature.
 - **Phase:** Phase 8 calendar/event-risk slice implemented within the Phase 1 Gold Snapshot effort; multi-timeframe and news are next.
 - **Status:** OpenJarvis `LlamaCppEngine` wired to local llama.cpp (`lfm3`, `:8080`); provider-neutral `market_price` + `macro` (FRED primary yields, Yahoo fallback/DXY) + `economic_calendar` + `technical_analysis` + `gold_snapshot` tools; 146 pytest tests pass; live calendar (18 events) and live snapshot with event risk verified; `doctor`/`price`/`macro`/`calendar`/`ta`/`snapshot`/`ask` available.
 - **Last feature commit:** `9e30f66 feat(calendar): add economic calendar and event risk`.
-- **Next step:** implement multi-timeframe context (daily decision + weekly/4h context).
+- **Next step:** implement multi-timeframe context: daily decision + weekly/4h context, 250 bars each; weekly strong opposition → WAIT, missing weekly → confidence cap, 4h conflict → warning only. Verify Twelve Data 1week/4h depth first.
 
 ## Done
 - Hardware/environment detected and recorded.
@@ -61,7 +61,7 @@ Updated every feature.
 
 ## In progress
 - Phase 8 calendar/event-risk slice is implemented, documented, code-reviewed, tested, and committed (`9e30f66`).
-- Next feature: multi-timeframe context (daily decision + weekly + 4h, weekly opposition veto, 4h conflict warnings).
+- Next feature: multi-timeframe context (daily decision + weekly + 4h, 250 bars each; weekly opposition veto, missing weekly confidence cap, 4h conflict warnings only).
 
 ## Blockers
 - FXMacroData terms page returned HTTP 403; ToS/free-tier verification remains open (`OPEN_QUESTIONS` #14).
