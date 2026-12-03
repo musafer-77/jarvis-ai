@@ -70,7 +70,7 @@ Provider-independent, one interface each. Primary / fallback:
 | Need | Primary | Fallback | Notes |
 |---|---|---|---|
 | Gold/FX price | Twelve Data (free 800/day) | yfinance, Stooq | **IMPLEMENTED** (`market_price`); fallbacks PLANNED |
-| Yields | FRED CSV (`DGS2`/`DGS5`/`DGS10`/`DGS30`, `DTB3`) | Yahoo `^TNX`/`^TYX`/`^FVX`/`^IRX` | **IMPLEMENTED** (`macro`, FRED primary + Yahoo fallback); daily only; negative values allowed |
+| Yields | FRED CSV (`DGS2`/`DGS5`/`DGS10`/`DGS30`, `DTB3`) | Yahoo `^TNX`/`^TYX`/`^FVX`/`^IRX`; `2YY=F` for 2Y | **IMPLEMENTED** (`macro`, FRED primary + Yahoo fallback); daily only; negative values allowed; 2Y fallback is futures-labeled |
 | DXY proxy | Yahoo `DX-Y.NYB` | FRED `DTWEXBGS` — PLANNED | **IMPLEMENTED** (`macro`); unofficial/delayed feed — label as proxy, never official ICE DXY |
 | Econ calendar | Forex Factory weekly export | showmytrades/biquote | ToS + rate limits |
 | News | RSS + GDELT | WorldMonitor feeds | dedup + verify |

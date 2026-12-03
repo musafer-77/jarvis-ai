@@ -6,7 +6,7 @@ import math
 import re
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
-from typing import Any, Protocol
+from typing import Any, Callable, Protocol
 
 INTERVALS = frozenset(
     {
@@ -146,22 +146,36 @@ def validate_price(value: float, *, label: str = "price") -> float:
     return value
 
 
-def validate_quote(quote: PriceQuote) -> PriceQuote:
-    validate_price(quote.price, label=f"price for {quote.symbol}")
+def _validate_quote(
+    quote: PriceQuote, validator: Callable[..., float], *, label: str
+) -> PriceQuote:
+    validator(quote.price, label=label)
     return quote
 
 
-def validate_series(series: PriceSeries) -> PriceSeries:
+def validate_quote(quote: PriceQuote) -> PriceQuote:
+    return _validate_quote(
+        quote, validate_price, label=f"price for {quote.symbol}"
+    )
+
+
+def _validate_series(
+    series: PriceSeries, validator: Callable[..., float]
+) -> PriceSeries:
     if not series.bars:
         raise PriceError(f"no bars were returned for {series.symbol}.")
     for bar in series.bars:
-        validate_price(bar.open, label=f"open for {series.symbol}")
-        validate_price(bar.high, label=f"high for {series.symbol}")
-        validate_price(bar.low, label=f"low for {series.symbol}")
-        validate_price(bar.close, label=f"close for {series.symbol}")
+        validator(bar.open, label=f"open for {series.symbol}")
+        validator(bar.high, label=f"high for {series.symbol}")
+        validator(bar.low, label=f"low for {series.symbol}")
+        validator(bar.close, label=f"close for {series.symbol}")
         if bar.high < bar.low:
             raise PriceError(f"high is below low for {series.symbol}.")
     return series
+
+
+def validate_series(series: PriceSeries) -> PriceSeries:
+    return _validate_series(series, validate_price)
 
 
 def validate_macro_value(value: float, *, label: str = "macro value") -> float:
@@ -171,21 +185,13 @@ def validate_macro_value(value: float, *, label: str = "macro value") -> float:
 
 
 def validate_macro_quote(quote: PriceQuote) -> PriceQuote:
-    validate_macro_value(quote.price, label=f"value for {quote.symbol}")
-    return quote
+    return _validate_quote(
+        quote, validate_macro_value, label=f"value for {quote.symbol}"
+    )
 
 
 def validate_macro_series(series: PriceSeries) -> PriceSeries:
-    if not series.bars:
-        raise PriceError(f"no bars were returned for {series.symbol}.")
-    for bar in series.bars:
-        validate_macro_value(bar.open, label=f"open for {series.symbol}")
-        validate_macro_value(bar.high, label=f"high for {series.symbol}")
-        validate_macro_value(bar.low, label=f"low for {series.symbol}")
-        validate_macro_value(bar.close, label=f"close for {series.symbol}")
-        if bar.high < bar.low:
-            raise PriceError(f"high is below low for {series.symbol}.")
-    return series
+    return _validate_series(series, validate_macro_value)
 
 
 __all__ = [

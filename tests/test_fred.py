@@ -5,6 +5,8 @@ import json
 import httpx
 import pytest
 
+from jarvis_ext.__main__ import main
+from jarvis_ext.data import get_macro_provider
 from jarvis_ext.data.fred import FredMacroProvider
 from jarvis_ext.data.macro import (
     FallbackMacroProvider,
@@ -93,6 +95,7 @@ def test_fred_series_skips_blank_and_malformed_rows() -> None:
     assert all(bar.open == bar.close for bar in series.bars)
     assert series.meta["provider_series"] == "DGS10"
     assert series.meta["range"] == "1mo"
+    assert series.meta["as_of"] == "2026-12-01"
 
 
 def test_fred_negative_yield_is_valid() -> None:
@@ -111,6 +114,7 @@ def test_fred_negative_yield_is_valid() -> None:
 
     assert quote.price == -0.10
     assert quote.change == pytest.approx(0.15)
+    assert quote.percent_change is None
     assert series.bars[-1].close == -0.10
 
 
@@ -164,20 +168,12 @@ def test_fred_rejects_all_missing_observations() -> None:
 
 def test_fred_series_mapping() -> None:
     assert MACRO_SYMBOLS["US2Y"].fred_series == "DGS2"
+    assert MACRO_SYMBOLS["US2Y"].yahoo_symbol == "2YY=F"
     assert MACRO_SYMBOLS["US5Y"].fred_series == "DGS5"
     assert MACRO_SYMBOLS["US10Y"].fred_series == "DGS10"
     assert MACRO_SYMBOLS["US30Y"].fred_series == "DGS30"
     assert MACRO_SYMBOLS["US13W"].fred_series == "DTB3"
     assert MACRO_SYMBOLS["DXY"].fred_series is None
-
-
-def test_yahoo_rejects_symbol_without_proxy() -> None:
-    provider = YahooMacroProvider()
-    try:
-        with pytest.raises(PriceError, match="no proxy"):
-            provider.quote("US2Y")
-    finally:
-        provider.close()
 
 
 class _FailingProvider:
@@ -241,6 +237,32 @@ class _FakeProvider:
         self.closed = True
 
 
+def test_yahoo_macro_uses_2y_futures_label() -> None:
+    provider = YahooMacroProvider(provider=_FakeProvider())
+    quote = provider.quote("US2Y")
+
+    assert quote.symbol == "US2Y"
+    assert quote.extra["instrument"] == "2-year T-note yield futures"
+
+
+def test_get_macro_provider_routes_dxy_to_yahoo(monkeypatch) -> None:
+    primary = _FailingProvider()
+    fallback = _FakeProvider()
+    monkeypatch.setattr(
+        "jarvis_ext.data.fred.FredMacroProvider", lambda: primary
+    )
+    monkeypatch.setattr(
+        "jarvis_ext.data.macro.YahooMacroProvider", lambda: fallback
+    )
+
+    provider = get_macro_provider()
+    assert isinstance(provider, FallbackMacroProvider)
+    assert provider.quote("DXY").source == "fake"
+    provider.close()
+    assert primary.closed is True
+    assert fallback.closed is True
+
+
 def test_fallback_uses_secondary_on_price_error() -> None:
     primary = _FailingProvider()
     fallback = _FakeProvider()
@@ -272,3 +294,23 @@ def test_macro_tool_accepts_negative_values() -> None:
     payload = json.loads(result.content)
     assert payload["price"] == -0.1
     assert result.metadata["provider"] == "fake"
+
+
+def test_macro_cli_accepts_negative_values(monkeypatch, capsys) -> None:
+    class _NegativeProvider(_FakeProvider):
+        def quote(self, key: str) -> PriceQuote:
+            return PriceQuote(
+                symbol=key,
+                price=-0.1,
+                source=self.name,
+                fetched_at="2026-12-02T00:00:00Z",
+            )
+
+    monkeypatch.setattr(
+        "jarvis_ext.data.get_macro_provider", lambda: _NegativeProvider()
+    )
+    code = main(["macro", "US10Y", "--action", "quote"])
+
+    assert code == 0
+    payload = json.loads(capsys.readouterr().out)
+    assert payload["price"] == -0.1

@@ -15,7 +15,7 @@ Phase 1: engine wired; provider-neutral `market_price` (Twelve Data), `macro` (F
 5. (Done) `macro` tool: DXY (`DX-Y.NYB`) + US10Y/US30Y/US5Y/US13W via keyless Yahoo chart feed.
 6. (Done) Deterministic TA engine + `technical_analysis` tool + `ta` CLI; live `XAU/USD` verified.
 7. (Done) TA code-review fixes: deterministic staleness/duplicates, midrank percentiles, trend-first regime, configurable ROC/volume periods; 72 tests pass.
-8. (Done) FRED CSV yields adapter (FRED primary for 2Y/5Y/10Y/30Y/13W, Yahoo fallback, daily only, negative values allowed); 84 tests pass.
+8. (Done) FRED CSV yields adapter (FRED primary for 2Y/5Y/10Y/30Y/13W, Yahoo fallback, daily only, negative values allowed); `US2Y` Yahoo fallback is `2YY=F` futures, labeled; 86 tests pass.
 9. Build the Gold Snapshot pipeline and CLI briefing.
 
 ## Suggested skills for next session
@@ -43,7 +43,7 @@ LFM3-1.7B-Uncensored · llama.cpp · FRED primary yields + Yahoo fallback · DXY
 - 2 GB VRAM ceiling → full offload `-ngl 99` is fastest; 32K ctx is tight (1861/2048 MiB), default to 16K.
 - LFM3 thinks by default; the start script uses `-rea off` because PowerShell 5.1 strips quotes from `--chat-template-kwargs`.
 - Twelve Data key resolves from process env → `~/.openjarvis/credentials.toml` → Windows User env (`winreg`); never log it.
-- FRED CSV is the primary yields source and is daily-only; yields/spreads can be negative. Yahoo remains the DXY primary and the yields fallback; the Treasury CSV still 404s. Never present derived FedWatch or the DXY feed as official.
+- FRED CSV is the primary yields source and is daily-only; yields/spreads can be negative. FRED terms allow personal, non-commercial use with attribution and forbid bulk extraction; fetch one series on demand. Yahoo remains the DXY primary and the yields fallback; `US2Y` fallback is `2YY=F` futures, labeled. The Treasury CSV still 404s. Never present derived FedWatch or the DXY feed as official.
 - TA thresholds are v0 heuristics; `data_quality.usable=False` (insufficient/stale) must veto bias in the pipeline. Staleness is measured from `series.fetched_at`, not wall clock.
 - TA regime prefers a strong trend over breakout/high-volatility labels; read `breakout`/`volatility` separately.
 - No trade execution, ever.

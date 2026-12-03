@@ -9,7 +9,12 @@ from typing import Any
 
 import httpx
 
-from jarvis_ext.data.macro import MACRO_SYMBOLS, MacroSpec, normalize_macro
+from jarvis_ext.data.macro import (
+    MACRO_SYMBOLS,
+    MacroSpec,
+    macro_meta,
+    normalize_macro,
+)
 from jarvis_ext.data.price import (
     PriceBar,
     PriceError,
@@ -168,7 +173,7 @@ class FredMacroProvider:
         change = latest.close - previous.close if previous is not None else None
         percent_change = (
             change / previous.close * 100.0
-            if change is not None and previous is not None and previous.close != 0
+            if change is not None and previous is not None and previous.close > 0
             else None
         )
         quote = PriceQuote(
@@ -181,11 +186,7 @@ class FredMacroProvider:
             percent_change=percent_change,
             extra={
                 "as_of": latest.datetime,
-                "macro": resolved,
-                "kind": spec.kind,
-                "unit": spec.unit,
-                "tenor": spec.tenor,
-                "instrument": spec.instrument,
+                **macro_meta(spec, resolved),
                 "provider_series": series_id,
                 "previous_close": previous.close if previous is not None else None,
             },
@@ -210,11 +211,8 @@ class FredMacroProvider:
             bars=bars,
             meta={
                 "range": range_,
-                "macro": resolved,
-                "kind": spec.kind,
-                "unit": spec.unit,
-                "tenor": spec.tenor,
-                "instrument": spec.instrument,
+                "as_of": bars[-1].datetime,
+                **macro_meta(spec, resolved),
                 "provider_series": series_id,
             },
         )

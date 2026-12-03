@@ -8,7 +8,8 @@ Append-only. Newest under "Unreleased".
 - Added `jarvis_ext/data/fred.py` (`FredMacroProvider`) using the public FRED `fredgraph.csv` endpoint; no key or new dependency.
 - FRED is now the primary yields source: `US2Y→DGS2`, `US5Y→DGS5`, `US10Y→DGS10`, `US30Y→DGS30`, `US13W→DTB3` (3-month T-bill, discount basis, labeled); Yahoo is the fallback and remains the DXY primary.
 - Added `FallbackMacroProvider`; FRED is daily-only, skips blank/malformed rows, and accepts finite negative yields/spreads via `validate_macro_quote`/`validate_macro_series`.
-- Verified live `US10Y` 4.93%, `US2Y` 4.74%, `US13W` 4.21%, `DXY` 104.835; 84 pytest tests pass.
+- `US2Y` falls back to Yahoo `2YY=F` (2-year T-note yield futures), labeled distinctly from FRED `DGS2`; FRED terms verified for personal, non-commercial use with attribution and no bulk extraction.
+- Verified live `US10Y` 5.06%, `US2Y` 4.84%, `US30Y` 5.41%, `US13W` 4.22%, `DXY` 105.039; 86 pytest tests pass.
 - Added ADR-017; updated architecture, research, open questions, task state, and handoff.
 
 ### 2026-12-02 — Documentation refresh

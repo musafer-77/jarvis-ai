@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, replace
-from typing import Protocol
+from typing import Any, Protocol
 
 from jarvis_ext.data.price import PriceError, PriceQuote, PriceSeries
 from jarvis_ext.data.yahoo import YahooChartProvider
@@ -17,6 +17,7 @@ class MacroSpec:
     tenor: str | None = None
     fred_series: str | None = None
     instrument: str | None = None
+    yahoo_instrument: str | None = None
 
 
 MACRO_SYMBOLS: dict[str, MacroSpec] = {
@@ -27,12 +28,13 @@ MACRO_SYMBOLS: dict[str, MacroSpec] = {
         instrument="US Dollar Index proxy",
     ),
     "US2Y": MacroSpec(
-        None,
+        "2YY=F",
         "yield",
         "percent",
         "2y",
         fred_series="DGS2",
         instrument="2-year Treasury constant maturity",
+        yahoo_instrument="2-year T-note yield futures",
     ),
     "US5Y": MacroSpec(
         "^FVX",
@@ -65,6 +67,7 @@ MACRO_SYMBOLS: dict[str, MacroSpec] = {
         "13w",
         fred_series="DTB3",
         instrument="3-month Treasury bill, discount basis",
+        yahoo_instrument="13-week Treasury bill",
     ),
 }
 
@@ -115,6 +118,19 @@ def _yahoo_target(resolved: str) -> tuple[MacroSpec, str]:
     return spec, spec.yahoo_symbol
 
 
+def macro_meta(
+    spec: MacroSpec, resolved: str, *, yahoo: bool = False
+) -> dict[str, Any]:
+    instrument = spec.yahoo_instrument if yahoo else spec.instrument
+    return {
+        "macro": resolved,
+        "kind": spec.kind,
+        "unit": spec.unit,
+        "tenor": spec.tenor,
+        "instrument": instrument or spec.instrument,
+    }
+
+
 class MacroProvider(Protocol):
     name: str
 
@@ -150,14 +166,7 @@ class YahooMacroProvider:
             quote,
             symbol=resolved,
             source=self.name,
-            extra={
-                **quote.extra,
-                "macro": resolved,
-                "kind": spec.kind,
-                "unit": spec.unit,
-                "tenor": spec.tenor,
-                "instrument": spec.instrument,
-            },
+            extra={**quote.extra, **macro_meta(spec, resolved, yahoo=True)},
         )
 
     def time_series(
@@ -176,14 +185,7 @@ class YahooMacroProvider:
             series,
             symbol=resolved,
             source=self.name,
-            meta={
-                **series.meta,
-                "macro": resolved,
-                "kind": spec.kind,
-                "unit": spec.unit,
-                "tenor": spec.tenor,
-                "instrument": spec.instrument,
-            },
+            meta={**series.meta, **macro_meta(spec, resolved, yahoo=True)},
         )
 
     def health(self) -> bool:
@@ -193,7 +195,7 @@ class YahooMacroProvider:
 class FallbackMacroProvider:
     """Try the primary macro provider, then a fallback on data errors."""
 
-    name = "fred_macro"
+    name = "macro_fallback"
 
     def __init__(
         self, primary: MacroProvider, fallback: MacroProvider
@@ -239,5 +241,6 @@ __all__ = [
     "MacroProvider",
     "MacroSpec",
     "YahooMacroProvider",
+    "macro_meta",
     "normalize_macro",
 ]
