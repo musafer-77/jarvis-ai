@@ -24,6 +24,7 @@ from jarvis_ext.data.price import (
     validate_series,
 )
 from jarvis_ext.snapshot import (
+    MACRO_KEYS,
     GoldSnapshot,
     SnapshotError,
     SnapshotParameters,
@@ -34,7 +35,7 @@ from jarvis_ext.ta import TAParameters, TAError
 _TOOL_NAME = "gold_snapshot"
 _ACTIONS = ("snapshot",)
 _DEFAULT_OUTPUTSIZE = 250
-_MACRO_KEYS = ("DXY", "US2Y", "US10Y")
+_MIN_OUTPUTSIZE = 250
 
 
 @ToolRegistry.register(_TOOL_NAME)
@@ -65,14 +66,25 @@ class GoldSnapshotTool(BaseTool):
         outputsize: int = _DEFAULT_OUTPUTSIZE,
     ) -> GoldSnapshot:
         resolved_symbol = normalize_symbol(symbol)
+        if resolved_symbol != "XAU/USD":
+            raise ValueError("Gold Snapshot v0 supports XAU/USD only.")
         resolved_interval = validate_interval(interval)
         if resolved_interval != "1day":
             raise ValueError("Gold Snapshot v0 supports daily bars only.")
         resolved_size = validate_outputsize(outputsize)
+        if resolved_size < _MIN_OUTPUTSIZE:
+            raise ValueError(
+                "Gold Snapshot v0 requires at least 250 daily bars."
+            )
 
         price_provider = self._price_provider or get_price_provider()
-        macro_provider = self._macro_provider or get_macro_provider()
         owns_price = self._price_provider is None
+        try:
+            macro_provider = self._macro_provider or get_macro_provider()
+        except Exception:
+            if owns_price:
+                _close(price_provider)
+            raise
         owns_macro = self._macro_provider is None
         try:
             series = validate_series(
@@ -84,7 +96,7 @@ class GoldSnapshotTool(BaseTool):
             )
             macro: dict[str, PriceQuote] = {}
             warnings: list[str] = []
-            for key in _MACRO_KEYS:
+            for key in MACRO_KEYS:
                 try:
                     macro[key] = validate_macro_quote(macro_provider.quote(key))
                 except (PriceError, ValueError) as exc:
@@ -129,7 +141,7 @@ class GoldSnapshotTool(BaseTool):
                     "symbol": {
                         "type": "string",
                         "default": "XAU/USD",
-                        "description": "Gold symbol (default XAU/USD).",
+                        "description": "Gold symbol; v0 supports XAU/USD only.",
                     },
                     "interval": {
                         "type": "string",
@@ -138,10 +150,10 @@ class GoldSnapshotTool(BaseTool):
                     },
                     "outputsize": {
                         "type": "integer",
-                        "minimum": 1,
+                        "minimum": _MIN_OUTPUTSIZE,
                         "maximum": 5000,
                         "default": _DEFAULT_OUTPUTSIZE,
-                        "description": "Number of daily bars (default 250).",
+                        "description": "Number of daily bars (minimum/default 250).",
                     },
                 },
                 "required": ["action"],
@@ -175,8 +187,10 @@ class GoldSnapshotTool(BaseTool):
             result["action"] = action
         except (PriceError, SnapshotError, TAError, ValueError) as exc:
             return self._failure(str(exc))
-        except Exception:
-            return self._failure("Gold Snapshot failed unexpectedly.")
+        except Exception as exc:
+            return self._failure(
+                f"Gold Snapshot failed unexpectedly ({type(exc).__name__})."
+            )
         return ToolResult(
             tool_name=_TOOL_NAME,
             content=json.dumps(result, ensure_ascii=False, separators=(",", ":")),
@@ -194,7 +208,15 @@ class GoldSnapshotTool(BaseTool):
 
     @staticmethod
     def _failure(message: str) -> ToolResult:
-        return ToolResult(tool_name=_TOOL_NAME, content=message, success=False)
+        return ToolResult(
+            tool_name=_TOOL_NAME,
+            content=json.dumps(
+                {"error": message},
+                ensure_ascii=False,
+                separators=(",", ":"),
+            ),
+            success=False,
+        )
 
 
 def _close(provider: object) -> None:

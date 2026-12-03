@@ -6,9 +6,9 @@ Updated every feature.
 
 ## Snapshot (2026-12-03)
 - **Phase:** 1 — Gold Snapshot v0 implemented end-to-end
-- **Status:** OpenJarvis `LlamaCppEngine` wired to local llama.cpp (`lfm3`, `:8080`); provider-neutral `market_price` + `macro` (FRED primary yields, Yahoo fallback/DXY) + `technical_analysis` + `gold_snapshot` tools; 108 pytest tests pass; live `snapshot` briefing verified as `NO CLEAR DIRECTION`; `doctor`/`price`/`macro`/`ta`/`snapshot`/`ask` available.
-- **Last feature commit:** pending Gold Snapshot commit
-- **Next step:** commit v0 after docs/review; then news/economic-calendar and multi-timeframe remain planned.
+- **Status:** OpenJarvis `LlamaCppEngine` wired to local llama.cpp (`lfm3`, `:8080`); provider-neutral `market_price` + `macro` (FRED primary yields, Yahoo fallback/DXY) + `technical_analysis` + `gold_snapshot` tools; 111 pytest tests pass; live `snapshot` briefing verified as `WAIT` after the same-direction macro veto fix; `doctor`/`price`/`macro`/`ta`/`snapshot`/`ask` available.
+- **Last feature commit:** `da5e9d4 feat(snapshot): add deterministic gold snapshot v0` (review fixes pending commit)
+- **Next step:** commit review fixes; then news/economic-calendar and multi-timeframe remain planned.
 
 ## Done
 - Hardware/environment detected and recorded.
@@ -47,11 +47,13 @@ Updated every feature.
 - Verified live: `US10Y` 5.06%, `US2Y` 4.84%, `US30Y` 5.41%, `US13W` 4.22%, `DXY` 105.039; 86 tests pass.
 - Added `jarvis_ext/snapshot/` (types, deterministic engine, text briefing) and `tools/gold_snapshot.py`; `snapshot` CLI supports text (default) and JSON; config enables `gold_snapshot`.
 - Gold Snapshot v0: 250 daily Gold bars + DXY/US2Y/US10Y; conservative vetoes; strong-trend + 2 technical + >=1 macro confirmation required for BUY/SELL; same-direction Gold/DXY or Gold/yields is a contradiction; missing/stale/extreme-vol data -> WAIT; weak/neutral -> NO CLEAR DIRECTION.
-- Added 22 Gold Snapshot engine/tool/CLI/config tests; 108 tests pass. Live `snapshot` returned `NO CLEAR DIRECTION` with DXY 105.01 and US2Y/US10Y from FRED; no news/calendar claims.
+- Added 24 Gold Snapshot engine/tool/CLI/config tests; 111 tests pass. Live `snapshot` returned `WAIT` with DXY 105.06 and US2Y/US10Y from FRED after the same-direction macro veto fix; no news/calendar claims.
 - Added ADR-018; updated architecture, progress, todo/tasks, and handoff.
+- Committed Gold Snapshot v0 as `da5e9d4`.
+- Code-review fixes: same-direction Gold/DXY or Gold/US10Y is now neutral evidence plus a hard macro-conflict veto (never a confirmation); US2Y context flags same-direction moves without affecting the decision; tool errors are JSON; tool enforces XAU/USD, daily bars and >=250 bars; confidence requires 2-3 technical confirmations; DXY no longer emits meaningless bps; shared macro keys; unexpected errors include the exception type; alerts/history labeled unavailable.
 
 ## In progress
-- Phase 1: Gold Snapshot v0 is implemented and live-verified; commit and review remain.
+- Phase 1: Gold Snapshot v0 is implemented, live-verified, reviewed, and committed; review fixes await commit.
 
 ## Blockers
 - None for now.

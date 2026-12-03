@@ -158,6 +158,21 @@ def test_opposing_macro_forces_wait() -> None:
     assert any("same direction" in item for item in snapshot.contradictions)
 
 
+def test_same_direction_macro_never_confirms_buy_bias() -> None:
+    closes = BULL_CLOSES[:-1] + [BULL_CLOSES[-2] - 1.0]
+    snapshot = build_gold_snapshot(
+        _series(closes),
+        _macro(dxy_change=-0.5, yield_change=-0.05),
+        generated_at="2026-12-03T00:00:00+00:00",
+    )
+
+    assert snapshot.technical.trend == "bullish"
+    assert snapshot.technical.trend_strength == "strong"
+    assert snapshot.bias == "wait"
+    assert "contradicts" in snapshot.decision_reason
+    assert any("same direction" in item for item in snapshot.contradictions)
+
+
 def test_one_divergent_macro_factor_blocks_confirmation() -> None:
     snapshot = build_gold_snapshot(
         _series(BULL_CLOSES),
@@ -259,6 +274,8 @@ def test_snapshot_parameters_reject_invalid_thresholds() -> None:
         SnapshotParameters(dxy_move_pct=0)
     with pytest.raises(ValueError):
         SnapshotParameters(yield_move_bps=float("nan"))
+    with pytest.raises(ValueError):
+        SnapshotParameters(min_technical_confirmations=1)
     with pytest.raises(ValueError):
         SnapshotParameters(min_technical_confirmations=4)
     with pytest.raises(ValueError):

@@ -5,7 +5,7 @@ Kept in repo root. Updated every session/feature. (The `handoff` skill's temp co
 ---
 
 ## Current focus
-Phase 1: Gold Snapshot v0 is implemented end-to-end. `gold_snapshot` fetches 250 daily Gold bars + DXY/US2Y/US10Y, runs deterministic TA, applies conservative macro-alignment rules, and returns JSON; `snapshot` renders a text briefing (or JSON). 108 tests pass and a live briefing was verified. Commit/review remain.
+Phase 1: Gold Snapshot v0 is implemented end-to-end and reviewed. `gold_snapshot` fetches 250 daily Gold bars + DXY/US2Y/US10Y, runs deterministic TA, applies conservative macro-alignment rules, and always returns JSON; `snapshot` renders a text briefing (or JSON). 111 tests pass and a live briefing was verified. Review fixes await commit.
 
 ## Next action
 1. (Done) Runtime verified: llama.cpp CUDA b12900, LFM3 AD-Q4_K_M, `-ngl 99`, ctx 16384, ~50 t/s (RESEARCH §9, ADR-012).
@@ -16,8 +16,9 @@ Phase 1: Gold Snapshot v0 is implemented end-to-end. `gold_snapshot` fetches 250
 6. (Done) Deterministic TA engine + `technical_analysis` tool + `ta` CLI; live `XAU/USD` verified.
 7. (Done) TA code-review fixes: deterministic staleness/duplicates, midrank percentiles, trend-first regime, configurable ROC/volume periods; 72 tests pass.
 8. (Done) FRED CSV yields adapter (FRED primary for 2Y/5Y/10Y/30Y/13W, Yahoo fallback, daily only, negative values allowed); `US2Y` Yahoo fallback is `2YY=F` futures, labeled; 86 tests pass.
-9. (Done) Gold Snapshot v0: `jarvis_ext/snapshot/`, `gold_snapshot` tool, `snapshot` CLI, conservative rule engine, text/JSON output, 22 new tests, live verified; 108 tests pass.
-10. Update docs, commit the verified v0 feature, then run `code-review` and commit fixes. Next feature slice: news/economic-calendar adapters or multi-timeframe context.
+9. (Done) Gold Snapshot v0: `jarvis_ext/snapshot/`, `gold_snapshot` tool, `snapshot` CLI, conservative rule engine, text/JSON output, 24 tests, live verified; committed `da5e9d4`.
+10. (In progress) Code-review fixes applied: same-direction macro is a hard veto, tool errors are JSON, XAU/USD + daily + >=250 bars enforced, 2-3 technical confirmations, US2Y context-only, alerts/history labeled unavailable; 111 tests pass. Commit fixes next.
+11. Next feature slice: news/economic-calendar adapters or multi-timeframe context.
 
 ## Suggested skills for next session
 - `implement` — for the next Phase 1 feature slice.

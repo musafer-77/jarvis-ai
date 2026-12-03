@@ -2,7 +2,11 @@
 
 from __future__ import annotations
 
-from jarvis_ext.snapshot.engine import build_gold_snapshot
+from jarvis_ext.snapshot.engine import (
+    MACRO_KEYS,
+    REQUIRED_MACRO,
+    build_gold_snapshot,
+)
 from jarvis_ext.snapshot.format import render_text
 from jarvis_ext.snapshot.types import (
     BIAS_LABELS,
@@ -30,7 +34,9 @@ __all__ = [
     "EvidenceStance",
     "Explanation",
     "GoldSnapshot",
+    "MACRO_KEYS",
     "MacroReading",
+    "REQUIRED_MACRO",
     "SnapshotError",
     "SnapshotParameters",
     "SnapshotQuality",

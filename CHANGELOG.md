@@ -4,6 +4,14 @@ Append-only. Newest under "Unreleased".
 
 ## Unreleased
 
+### 2026-12-03 — Gold Snapshot v0 review fixes
+- Same-direction Gold/DXY or Gold/US10Y now produces neutral evidence plus a hard macro-conflict veto; it can never confirm a BUY/SELL bias. Added a regression test for a strong bullish trend with a down bar and same-direction macro.
+- `gold_snapshot` always returns JSON, including failures; unexpected errors include only the exception type.
+- Tool enforces XAU/USD, `1day`, and at least 250 requested bars; `min_technical_confirmations` is constrained to 2-3.
+- US2Y is context-only: same-direction moves are surfaced in evidence/contradictions without changing the decision.
+- DXY no longer reports meaningless change_bps; macro keys are shared between the engine/tool; alerts/history are labeled unavailable; architecture status headings distinguish IMPLEMENTED subsets from PLANNED work.
+- Added regression tests for non-gold symbols, sub-250 requests, and JSON tool errors; 111 tests pass.
+
 ### 2026-12-03 — Phase 1: Gold Snapshot v0
 - Added `jarvis_ext/snapshot/` (`types`, deterministic `engine`, text `format`) and the `gold_snapshot` tool; added `snapshot` CLI (text default, `--format json`) and enabled `gold_snapshot` in config.
 - Gold Snapshot v0 consumes 250 daily `XAU/USD` bars plus DXY (Yahoo proxy) and US2Y/US10Y (FRED primary, Yahoo fallback); it returns `BUY BIAS` / `SELL BIAS` / `WAIT` / `NO CLEAR DIRECTION` with confidence, evidence, contradictions, missing inputs, limitations, and sources.

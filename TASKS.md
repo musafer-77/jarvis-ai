@@ -33,6 +33,7 @@ Phase-level view. Day-to-day actions live in `TODO.md`. Status: TODO / IN PROGRE
 - [x] Tests: stale/insufficient/gap/duplicate/provider outage
 - [x] Tests: conflicting signals and partial macro failure
 - [ ] Tests: end-to-end network timeouts (adapter-level HTTP error tests exist)
+- [ ] Add a lint/typecheck command (none configured yet)
 
 ## Phases 2–16
 See `ROADMAP.md`. Each phase expands into `TODO.md` items when reached.

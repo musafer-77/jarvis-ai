@@ -1,7 +1,7 @@
 # ARCHITECTURE — JARVIS AI
 
 > **Status legend:** `PLANNED` = designed, not built. `IMPLEMENTED` = built and verified.
-> As of Phase 1, engine wiring, the price adapter, the macro adapters, the deterministic TA core, and **Gold Snapshot v0** are **IMPLEMENTED**; the rest of the extension is **PLANNED**.
+> As of Phase 1, engine wiring, the price adapter, the macro adapters, the deterministic TA core, and **Gold Snapshot v0** are **IMPLEMENTED**; every item marked **PLANNED** is not built.
 
 ---
 
@@ -27,7 +27,7 @@ Verified source evidence (see `RESEARCH.md` §7): `llamacpp` engine (`engine/ope
 
 **Implemented wiring:** `LlamaCppEngine` → `http://127.0.0.1:8080/v1` (model `lfm3`) via `config/jarvis.toml`; verified 2026-12-02.
 
-## 2. Our extension package (PARTIALLY IMPLEMENTED)
+## 2. Our extension package (IMPLEMENTED v0 subset; remaining PLANNED)
 
 Implemented now:
 
@@ -67,7 +67,7 @@ jarvis_ext/
   ui/          thin dashboard on FastAPI (later)
 ```
 
-## 3. Data adapters (PARTIALLY IMPLEMENTED)
+## 3. Data adapters (IMPLEMENTED v0 subset; remaining PLANNED)
 
 Provider-independent, one interface each. Primary / fallback:
 
@@ -87,7 +87,7 @@ Provider-independent, one interface each. Primary / fallback:
 
 **PLANNED:** cross-market divergence, economic surprise, advanced anomaly/correlation analysis, and validated per-asset/timeframe calibration.
 
-## 5. Pipeline (PARTIALLY IMPLEMENTED — Gold Snapshot v0)
+## 5. Pipeline (IMPLEMENTED v0 subset; remaining PLANNED)
 
 **IMPLEMENTED (v0):** Observe 250 daily Gold bars + DXY/US2Y/US10Y context → validate
 (usable data, required macro, staleness, extreme volatility) → deterministic TA → macro
@@ -95,8 +95,9 @@ alignment/contradiction checks → Decision (`BUY BIAS` / `SELL BIAS` / `WAIT` /
 `NO CLEAR DIRECTION`) → deterministic explanation → text briefing / JSON tool result.
 
 Buy/sell bias requires a strong Gold trend, at least two of momentum/structure/breakout,
-at least one confirming DXY or US10Y move, and no contradiction. Missing required data,
-stale data, extreme volatility, and high volatility without a strong trend veto to WAIT.
+at least one confirming DXY or US10Y move, and no contradiction. Same-direction Gold/DXY
+or Gold/US10Y is a contradiction and vetoes the bias, never a confirmation. Missing required
+data, stale data, extreme volatility, and high volatility without a strong trend veto to WAIT.
 US2Y is context-only. `gold_snapshot_v1` thresholds are heuristics, not validated science.
 
 **PLANNED:** news and economic-calendar investigation, FedWatch/geopolitics, multi-timeframe
@@ -107,7 +108,7 @@ Gold Snapshot v0 is daily-only and does not fetch news/catalysts; it never execu
 
 llama.cpp CUDA 12.4 build **b12900** at `C:\Users\rmjaw\tools\llama.cpp-cuda`, serving LFM3-1.7B-Uncensored AD-Q4_K_M (1.05 GiB) on the MX450 via **full offload `-ngl 99`** (partial offload is slower), `-c 16384` default (32K fits at 1861/2048 MiB), `--jinja`, OpenAI endpoint `http://127.0.0.1:8080/v1` for OpenJarvis `LlamaCppEngine`. Measured ~50 t/s generation. Thinking is disabled at startup with `-rea off` (PowerShell 5.1 strips JSON quotes for `--chat-template-kwargs`); the model alias is `lfm3`. Start/stop via `scripts/start-llama-server.ps1` / `scripts/stop-llama-server.ps1`. See `RESEARCH.md` §9.
 
-## 7. Interfaces (PARTIALLY IMPLEMENTED)
+## 7. Interfaces (IMPLEMENTED v0 subset; remaining PLANNED)
 
 CLI (`python -m jarvis_ext doctor|price|macro|ta|snapshot|ask`) + Python SDK implemented; `snapshot` renders a text briefing by default and `--format json` for machine output, while the `gold_snapshot` tool always returns JSON. FastAPI server (OpenAI-compatible) and thin dashboard planned. WorldMonitor runs as a separate optional Docker service.
 

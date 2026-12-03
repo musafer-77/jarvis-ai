@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass
-from typing import Iterable, Mapping
+from typing import Iterable, Literal, Mapping
 
 from jarvis_ext.data.macro import normalize_macro
 from jarvis_ext.data.price import (
@@ -21,6 +21,7 @@ from jarvis_ext.snapshot.types import (
     Bias,
     Confidence,
     Evidence,
+    EvidenceStance,
     Explanation,
     GoldSnapshot,
     MacroReading,
@@ -31,10 +32,16 @@ from jarvis_ext.snapshot.types import (
 from jarvis_ext.ta import TAParameters, TAError, TechnicalAnalysis, analyze
 
 REQUIRED_MACRO: tuple[str, ...] = ("DXY", "US10Y")
-CONTEXT_MACRO: tuple[str, ...] = ("US2Y",)
 MACRO_KEYS: tuple[str, ...] = ("DXY", "US2Y", "US10Y")
 
-_TECHNICAL_CONFIRMATION_FACTORS = ("momentum", "structure", "breakout")
+TechnicalDirection = Literal[
+    "bullish",
+    "bearish",
+    "conflict",
+    "weak_bullish",
+    "weak_bearish",
+    "neutral",
+]
 
 
 @dataclass(frozen=True, slots=True)
@@ -73,13 +80,14 @@ def build_gold_snapshot(
         warnings=warnings,
     )
 
-    evidence, contradictions = _evidence(
+    evidence, contradictions, macro_conflict = _evidence(
         technical, readings, resolved_params
     )
     decision = _decide(
         technical,
         evidence,
         missing,
+        macro_conflict,
         resolved_params,
     )
     sources = _sources(technical, macro_readings)
@@ -136,7 +144,9 @@ def _macro_reading(key: str, quote: PriceQuote) -> MacroReading:
     extra = quote.extra or {}
     previous_close = _number(extra.get("previous_close"))
     percent_change = _quote_percent_change(quote, previous_close)
-    change_bps = quote.change * 100.0 if quote.change is not None else None
+    change_bps = (
+        _quote_change_bps(quote) if key in ("US2Y", "US10Y") else None
+    )
     return MacroReading(
         key=key,
         price=quote.price,
@@ -171,7 +181,7 @@ def _evidence(
     technical: TechnicalAnalysis,
     readings: Mapping[str, PriceQuote],
     params: SnapshotParameters,
-) -> tuple[tuple[Evidence, ...], tuple[str, ...]]:
+) -> tuple[tuple[Evidence, ...], tuple[str, ...], bool]:
     gold_direction = _direction(technical.change_pct, params.gold_move_pct)
     evidence = [
         _trend_evidence(technical),
@@ -181,6 +191,7 @@ def _evidence(
         _volatility_evidence(technical),
     ]
     contradictions = list(technical.contradictions)
+    macro_conflict = False
 
     dxy = readings.get("DXY")
     dxy_evidence, dxy_contradiction = _dxy_evidence(
@@ -189,6 +200,7 @@ def _evidence(
     evidence.append(dxy_evidence)
     if dxy_contradiction:
         contradictions.append(dxy_contradiction)
+        macro_conflict = True
 
     us10y = readings.get("US10Y")
     us10y_evidence, us10y_contradiction = _yield_evidence(
@@ -197,50 +209,37 @@ def _evidence(
     evidence.append(us10y_evidence)
     if us10y_contradiction:
         contradictions.append(us10y_contradiction)
+        macro_conflict = True
 
     us2y = readings.get("US2Y")
-    evidence.append(_context_yield_evidence("US2Y", us2y))
-    if us2y is not None and us10y is not None:
-        us2y_direction = _direction(
-            _quote_change_bps(us2y), params.yield_move_bps
-        )
-        us10y_direction = _direction(
-            _quote_change_bps(us10y), params.yield_move_bps
-        )
-        if (
-            us2y_direction != 0
-            and us10y_direction != 0
-            and us2y_direction != us10y_direction
-        ):
-            contradictions.append(
-                "US2Y and US10Y moved in opposite directions; the yield "
-                "signal is mixed."
-            )
+    us2y_evidence, us2y_contradiction = _context_yield_evidence(
+        "US2Y", us2y, gold_direction, params
+    )
+    evidence.append(us2y_evidence)
+    if us2y_contradiction:
+        contradictions.append(us2y_contradiction)
 
-    return tuple(evidence), _unique(contradictions)
+    return tuple(evidence), _unique(contradictions), macro_conflict
+
+
+def _stance(value: str, bullish: str, bearish: str) -> EvidenceStance:
+    if value == bullish:
+        return "bullish"
+    if value == bearish:
+        return "bearish"
+    return "neutral"
 
 
 def _trend_evidence(technical: TechnicalAnalysis) -> Evidence:
-    if technical.trend == "bullish":
-        stance = "bullish"
-    elif technical.trend == "bearish":
-        stance = "bearish"
-    else:
-        stance = "neutral"
     return Evidence(
         "trend",
-        stance,
+        _stance(technical.trend, "bullish", "bearish"),
         f"Daily trend is {technical.trend} ({technical.trend_strength}).",
     )
 
 
 def _momentum_evidence(technical: TechnicalAnalysis) -> Evidence:
-    if technical.momentum == "bullish":
-        stance = "bullish"
-    elif technical.momentum == "bearish":
-        stance = "bearish"
-    else:
-        stance = "neutral"
+    stance = _stance(technical.momentum, "bullish", "bearish")
     indicators = technical.indicators
     parts = [f"momentum is {technical.momentum}"]
     if indicators.rsi is not None:
@@ -253,29 +252,21 @@ def _momentum_evidence(technical: TechnicalAnalysis) -> Evidence:
 
 
 def _structure_evidence(technical: TechnicalAnalysis) -> Evidence:
-    if technical.structure == "higher_highs_higher_lows":
-        stance = "bullish"
-    elif technical.structure == "lower_highs_lower_lows":
-        stance = "bearish"
-    else:
-        stance = "neutral"
     return Evidence(
         "structure",
-        stance,
+        _stance(
+            technical.structure,
+            "higher_highs_higher_lows",
+            "lower_highs_lower_lows",
+        ),
         f"Market structure is {technical.structure.replace('_', ' ')}.",
     )
 
 
 def _breakout_evidence(technical: TechnicalAnalysis) -> Evidence:
-    if technical.breakout == "breakout":
-        stance = "bullish"
-    elif technical.breakout == "breakdown":
-        stance = "bearish"
-    else:
-        stance = "neutral"
     return Evidence(
         "breakout",
-        stance,
+        _stance(technical.breakout, "breakout", "breakdown"),
         f"Breakout state is {technical.breakout}.",
     )
 
@@ -330,11 +321,10 @@ def _dxy_evidence(
             ),
             None,
         )
-    stance = "bearish" if gold_direction > 0 else "bullish"
     return (
         Evidence(
             "dxy",
-            stance,
+            "neutral",
             detail + " Gold and the dollar moved in the same direction.",
         ),
         "Gold and DXY moved in the same direction; the usual inverse "
@@ -381,11 +371,10 @@ def _yield_evidence(
             ),
             None,
         )
-    stance = "bearish" if gold_direction > 0 else "bullish"
     return (
         Evidence(
             key.lower(),
-            stance,
+            "neutral",
             detail + " Gold and yields moved in the same direction.",
         ),
         f"Gold and {key} moved in the same direction; the usual inverse "
@@ -393,22 +382,50 @@ def _yield_evidence(
     )
 
 
-def _context_yield_evidence(key: str, quote: PriceQuote | None) -> Evidence:
+def _context_yield_evidence(
+    key: str,
+    quote: PriceQuote | None,
+    gold_direction: int,
+    params: SnapshotParameters,
+) -> tuple[Evidence, str | None]:
     if quote is None:
-        return Evidence(
-            key.lower(), "unavailable", f"{key} context is unavailable."
+        return (
+            Evidence(key.lower(), "unavailable", f"{key} context is unavailable."),
+            None,
         )
     change_bps = _quote_change_bps(quote)
     if change_bps is None:
-        return Evidence(
-            key.lower(), "neutral", f"{key} context change is unavailable."
+        return (
+            Evidence(
+                key.lower(), "neutral", f"{key} context change is unavailable."
+            ),
+            None,
         )
-    return Evidence(
-        key.lower(),
-        "neutral",
+    detail = (
         f"{key} {quote.price:.2f}% ({change_bps:+.1f} bps 1d); context only, "
-        "not used in the v0 decision.",
+        "not used in the v0 decision."
     )
+    yield_direction = _direction(change_bps, params.yield_move_bps)
+    if gold_direction != 0 and yield_direction != 0:
+        if (gold_direction > 0) == (yield_direction > 0):
+            return (
+                Evidence(
+                    key.lower(),
+                    "neutral",
+                    detail + " Gold and yields moved in the same direction.",
+                ),
+                f"Gold and {key} moved in the same direction; context only, "
+                "not used in the v0 decision.",
+            )
+        return (
+            Evidence(
+                key.lower(),
+                "neutral",
+                detail + " The usual inverse relationship held.",
+            ),
+            None,
+        )
+    return Evidence(key.lower(), "neutral", detail), None
 
 
 def _quote_change_bps(quote: PriceQuote) -> float | None:
@@ -427,7 +444,7 @@ def _direction(value: float | None, threshold: float) -> int:
 
 def _technical_direction(
     technical: TechnicalAnalysis, params: SnapshotParameters
-) -> tuple[str, str]:
+) -> tuple[TechnicalDirection, str]:
     momentum = technical.momentum
     structure = technical.structure
     breakout = technical.breakout
@@ -498,6 +515,7 @@ def _decide(
     technical: TechnicalAnalysis,
     evidence: tuple[Evidence, ...],
     missing: tuple[str, ...],
+    macro_conflict: bool,
     params: SnapshotParameters,
 ) -> _Decision:
     if not technical.data_quality.usable:
@@ -509,6 +527,11 @@ def _decide(
     if missing:
         return _wait(
             "Required macro data is missing: " + ", ".join(missing) + "."
+        )
+    if macro_conflict:
+        return _wait(
+            "A required macro input moved with Gold, which contradicts the "
+            "usual inverse relationship."
         )
     if technical.volatility == "extreme":
         return _wait("Volatility is extreme; directional conviction is unsafe.")

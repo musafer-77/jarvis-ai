@@ -134,7 +134,7 @@ def test_tool_reports_gold_provider_failure() -> None:
     result = tool.execute(action="snapshot", symbol="GOLD")
 
     assert result.success is False
-    assert "price provider unavailable" in result.content
+    assert "price provider unavailable" in json.loads(result.content)["error"]
 
 
 def test_tool_rejects_non_daily_interval() -> None:
@@ -142,7 +142,7 @@ def test_tool_rejects_non_daily_interval() -> None:
     result = tool.execute(action="snapshot", symbol="GOLD", interval="1h")
 
     assert result.success is False
-    assert "daily" in result.content
+    assert "daily" in json.loads(result.content)["error"]
 
 
 def test_tool_rejects_unknown_action() -> None:
@@ -150,7 +150,23 @@ def test_tool_rejects_unknown_action() -> None:
     result = tool.execute(action="unknown", symbol="GOLD")
 
     assert result.success is False
-    assert "action must be one of" in result.content
+    assert "action must be one of" in json.loads(result.content)["error"]
+
+
+def test_tool_rejects_non_gold_symbol() -> None:
+    tool = _tool()
+    result = tool.execute(action="snapshot", symbol="XAG/USD")
+
+    assert result.success is False
+    assert "XAU/USD only" in json.loads(result.content)["error"]
+
+
+def test_tool_requires_250_bars() -> None:
+    tool = _tool()
+    result = tool.execute(action="snapshot", symbol="GOLD", outputsize=100)
+
+    assert result.success is False
+    assert "250 daily bars" in json.loads(result.content)["error"]
 
 
 def test_tool_spec_is_finance_and_registered() -> None:

@@ -27,6 +27,7 @@ DISCLAIMER = (
 LIMITATIONS: tuple[str, ...] = (
     "Daily timeframe only; multi-timeframe context is deferred.",
     "News, economic calendar, FedWatch and geopolitics are not assessed in v0.",
+    "Alerts, history/outcome tracking and execution are not implemented in v0.",
     "Bias rules are deterministic v0 heuristics, not validated science.",
     "Confidence reflects evidence and data quality, not a probability of profit.",
 )
@@ -54,10 +55,10 @@ class SnapshotParameters:
         if (
             isinstance(self.min_technical_confirmations, bool)
             or not isinstance(self.min_technical_confirmations, int)
-            or not 1 <= self.min_technical_confirmations <= 3
+            or not 2 <= self.min_technical_confirmations <= 3
         ):
             raise ValueError(
-                "min_technical_confirmations must be an integer from 1 to 3."
+                "min_technical_confirmations must be an integer from 2 to 3."
             )
         if not isinstance(self.rules_version, str) or not self.rules_version.strip():
             raise ValueError("rules_version must be a non-empty string.")

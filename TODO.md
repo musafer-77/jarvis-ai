@@ -28,6 +28,7 @@ Granular, current work. Phase-level view in `TASKS.md`. Updated every feature.
 - [x] Tests for stale/insufficient/gap/duplicate/provider outage
 - [x] Tests for conflicting signals and partial macro failure
 - [ ] Live/network timeout tests for Gold Snapshot (mocked timeouts exist in adapter tests)
+- [ ] Add a lint/typecheck command (none configured yet)
 
 ## Backlog (captured, not now)
 - [ ] Per-asset/timeframe TA threshold calibration (global `TAParameters` in v0)

@@ -161,8 +161,11 @@ def _cmd_snapshot(args: argparse.Namespace) -> int:
     except (PriceError, SnapshotError, TAError, ValueError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 1
-    except Exception:
-        print("error: Gold Snapshot failed unexpectedly.", file=sys.stderr)
+    except Exception as exc:
+        print(
+            f"error: Gold Snapshot failed unexpectedly ({type(exc).__name__}).",
+            file=sys.stderr,
+        )
         return 1
     finally:
         for provider in (price_provider, macro_provider):
