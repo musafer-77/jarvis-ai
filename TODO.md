@@ -25,14 +25,20 @@ Granular, current work. Phase-level view in `TASKS.md`. Updated every feature.
 - [x] Build deterministic TA engine + `technical_analysis` tool (pure Python stdlib)
 - [x] Harden TA after review (deterministic staleness/duplicates, midrank volatility, trend-first regime, configurable periods)
 - [x] Build Gold Snapshot v0 pipeline + `snapshot` CLI briefing (text + JSON)
+- [x] Add economic-calendar adapters (ShowMyTrades primary, FXMacroData USD fallback) + validation/tests
+- [x] Add deterministic event risk to Gold Snapshot (±30m blackout, 24h elevated/confidence cap, missing calendar WAIT)
+- [x] Add `economic_calendar` tool + `calendar` CLI + config/doctor wiring
 - [x] Tests for stale/insufficient/gap/duplicate/provider outage
 - [x] Tests for conflicting signals and partial macro failure
+- [x] Calendar/event-risk tests; 146 tests pass
 - [ ] Live/network timeout tests for Gold Snapshot (mocked timeouts exist in adapter tests)
 - [ ] Add a lint/typecheck command (none configured yet)
+- [ ] Multi-timeframe context (daily decision + weekly/4h) — next feature slice
+- [ ] Resolve ShowMyTrades attribution and FXMacroData ToS questions (`OPEN_QUESTIONS` #13/#14)
 
 ## Backlog (captured, not now)
 - [ ] Per-asset/timeframe TA threshold calibration (global `TAParameters` in v0)
-- [ ] Multi-timeframe context (HTF/LTF) for the Gold Snapshot pipeline
+- [ ] Economic surprise/revisions/reaction analysis
 - [ ] Specialist agents (Gold/Forex/USD/News/Econ/Fed/Risk/Regime/Global)
 - [ ] Scheduler-driven adaptive monitoring
 - [ ] Telegram alerting

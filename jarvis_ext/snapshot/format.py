@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from jarvis_ext.data.calendar import CalendarEvent
 from jarvis_ext.snapshot.types import BIAS_LABELS, GoldSnapshot, MacroReading
 
 
@@ -37,6 +38,16 @@ def render_text(snapshot: GoldSnapshot) -> str:
     else:
         lines.append("  No macro readings available.")
 
+    lines.extend(["", "Event risk"])
+    event_risk = snapshot.event_risk
+    if event_risk is None:
+        lines.append("  Economic calendar unavailable.")
+    else:
+        lines.append(f"  Level: {event_risk.level.upper()}")
+        lines.append(f"  {event_risk.summary}")
+        for event in event_risk.events:
+            lines.append(_event_line(event))
+
     lines.extend(
         [
             "",
@@ -67,7 +78,7 @@ def render_text(snapshot: GoldSnapshot) -> str:
     if snapshot.missing:
         lines.append("  " + ", ".join(snapshot.missing))
     else:
-        lines.append("  None of the required macro inputs.")
+        lines.append("  None of the required inputs.")
     if snapshot.quality.warnings:
         lines.append("  Warnings:")
         lines.extend(f"    - {item}" for item in snapshot.quality.warnings)
@@ -92,6 +103,15 @@ def _macro_line(reading: MacroReading) -> str:
         value = f"{reading.price:.2f}"
         change = _pct(reading.percent_change)
     return f"  {reading.key}: {value} ({change}) source={source} as_of={as_of}"
+
+
+def _event_line(event: CalendarEvent) -> str:
+    when = event.scheduled_at or "time unconfirmed"
+    actual = f", actual={event.actual}" if event.actual else ""
+    return (
+        f"  - {event.currency} {event.impact}: {event.title} at {when}"
+        f"{actual} source={event.source or 'unknown'}"
+    )
 
 
 def _pct(value: float | None) -> str:

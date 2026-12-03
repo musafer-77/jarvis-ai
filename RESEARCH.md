@@ -38,7 +38,7 @@ Labels: VERIFIED FACT · RESEARCH FINDING · ASSUMPTION · PROPOSAL · UNRESOLVE
 - **Prices:** Twelve Data free (800 req/day, XAU + 1,300 pairs, 20y); Stooq (free, now API-key gated); yfinance (free, unofficial, no key, no stated limit — research/educational); AlgoSpecial XAUUSD (60/min, 1k/day); goldapi.dev (100/hr); Dukascopy/HistData/TrueFX for deep history.
 - **Yields:** FRED CSV (no key, DGS series) or US Treasury daily CSV (no key).
 - **DXY:** Yahoo `DX-Y.NYB` primary; FRED `DTWEXBGS` (broad dollar) fallback is planned. No official free DXY.
-- **Econ calendar:** Forex Factory weekly JSON/XML/CSV (free; Cloudflare; no actuals in file); showmytrades / biquote keyless APIs; FRED release dates.
+- **Econ calendar:** ShowMyTrades keyless public API (UTC; forecast/previous/actual; 15-minute cache) and FXMacroData keyless USD calendar (about 100/day; ~15-minute delay) are implemented. Forex Factory was rejected (terms prohibit copying/redistribution; no actuals); biquote is not used; FRED release dates remain an option.
 - **News:** RSS + GDELT (free); NewsAPI dev tier.
 - **FedWatch:** official CME API **$25/mo (paid)**; zero-cost path = `cme-fedwatch` pip (derives from free CME settlement + FRED EFFR, ~5-day history).
 
@@ -66,8 +66,8 @@ Cloned to `openjarvis/` (shallow). Evidence:
 - `fx_macro` gives free USD macro/calendar data out of the box; a candidate economic-data source (ADR-010).
 
 ## 8. Zero-cost feasibility (RESEARCH FINDING)
-- **Fully free:** local model, OpenJarvis, deterministic TA, memory, scheduler, Telegram bot alerts, FRED, Treasury yields, yfinance/Twelve Data/Stooq, Forex Factory weekly, RSS/GDELT, derived FedWatch.
-- **Free with restrictions:** Twelve Data (800/day), Forex Factory (Cloudflare/ToS), yfinance (unofficial), WorldMonitor self-host (heavy AGPL), DXY (proxy), FedWatch (derived).
+- **Fully free:** local model, OpenJarvis, deterministic TA, memory, scheduler, Telegram bot alerts, FRED, Treasury yields, yfinance/Twelve Data/Stooq, ShowMyTrades calendar, RSS/GDELT, derived FedWatch.
+- **Free with restrictions:** Twelve Data (800/day), ShowMyTrades (attribution/redistribution unresolved), FXMacroData (about 100/day, ~15-minute delay, ToS unresolved), yfinance (unofficial), WorldMonitor self-host (heavy AGPL), DXY (proxy), FedWatch (derived).
 - **Difficult free:** low-latency real-time tick gold/FX; reliable historical econ actuals + revisions; institutional consensus forecasts.
 - **UNAVAILABLE UNDER ZERO-COST CONSTRAINT:** official CME FedWatch API, licensed redistributable real-time market data, official DXY, Bloomberg/Reuters-tier news, professional consensus feeds at scale.
 
@@ -97,3 +97,13 @@ Cloned to `openjarvis/` (shallow). Evidence:
 - **US Treasury CSV (UNRESOLVED):** the 2026 daily-yield-curve CSV URL still returned 404 on 2026-12-02; revisit the current endpoint before relying on it.
 - **Caveat:** the Yahoo endpoint is undocumented and may rate-limit or change; label its DXY/yield output as third-party, unofficial/delayed data.
 - **ToS/automated access (UNRESOLVED):** not yet verified; see `OPEN_QUESTIONS.md` #12. The adapter uses an honest `JARVIS/0.1 (local research)` User-Agent.
+
+## 11. Economic calendar + event risk (VERIFIED live 2026-12-03)
+- **ShowMyTrades (VERIFIED live):** `https://showmytrades.com/api/public/calendar/v1` returned HTTP 200 without a key; a live check returned 42 events. Responses use UTC timestamps and expose title, currency, impact, time, forecast, previous, actual, status, confidence, and stable IDs. The service documents a 15-minute cache. `currency`, `impact`, `days`, and `format=json` are query parameters. The adapter is **IMPLEMENTED** as `ShowMyTradesCalendarProvider`.
+- **ShowMyTrades access (RESEARCH FINDING):** its public calendar page documents automated calendar access; the attribution/redistribution requirement is still ambiguous. Tracked in `OPEN_QUESTIONS.md` #13. The adapter sends an honest `JARVIS/0.1 (local research)` User-Agent and caches nothing beyond the request.
+- **ShowMyTrades quirk (VERIFIED live):** a row can have a non-empty `actual` while `status` is still `scheduled`. The adapter treats non-empty actual as released and uses it only as recent context, not future risk.
+- **FXMacroData (VERIFIED live):** `https://api.fxmacrodata.com/v1/calendar/usd` returned HTTP 200 without a key. It exposes `event_importance`, official-source URLs, time-announced status, and optional actual/forecast fields, but its free calendar does not provide complete forecasts/actuals. Free access is limited to about 100 requests/day with a reported 15-minute delay. `FXMacroDataCalendarProvider` is **IMPLEMENTED** as the USD fallback.
+- **FXMacroData terms (UNRESOLVED):** the terms page returned HTTP 403 on 2026-12-03; ToS/automated-access verification is tracked in `OPEN_QUESTIONS.md` #14. Do not describe the fallback as unconditionally “free” until verified.
+- **Forex Factory (VERIFIED FINDING — rejected):** terms prohibit copying/redistribution, and its weekly export lacks actuals. It is not used.
+- **Implementation behavior (VERIFIED via tests):** fallback is used only when the primary provider fails or returns malformed data, not when it returns a valid empty calendar. Date-only and tentative events never get an invented time. The Gold Snapshot evaluates high-impact USD events only; missing calendar data forces WAIT, ±30 minutes is a blackout, and a 24-hour window caps confidence at medium.
+- **Live verification (VERIFIED 2026-12-03):** `python -m jarvis_ext calendar --hours 24 --impact high,medium --lookback-hours 6` returned 18 events; `python -m jarvis_ext snapshot --format json` completed with event risk integrated.

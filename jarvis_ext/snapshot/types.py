@@ -6,11 +6,13 @@ import math
 from dataclasses import dataclass
 from typing import Literal
 
+from jarvis_ext.data.calendar import CalendarEvent
 from jarvis_ext.ta.types import DataQuality, TechnicalAnalysis
 
 Bias = Literal["buy_bias", "sell_bias", "wait", "no_clear_direction"]
 Confidence = Literal["low", "medium", "high"]
 EvidenceStance = Literal["bullish", "bearish", "neutral", "unavailable"]
+EventRiskLevel = Literal["low", "elevated", "imminent", "unknown"]
 
 BIAS_LABELS: dict[Bias, str] = {
     "buy_bias": "BUY BIAS",
@@ -26,7 +28,10 @@ DISCLAIMER = (
 
 LIMITATIONS: tuple[str, ...] = (
     "Daily timeframe only; multi-timeframe context is deferred.",
-    "News, economic calendar, FedWatch and geopolitics are not assessed in v0.",
+    "Economic-calendar risk is assessed only from scheduled third-party events; "
+    "news, FedWatch and geopolitics are not assessed.",
+    "Calendar times, importance and releases can change; a valid empty calendar "
+    "does not mean there is no catalyst.",
     "Alerts, history/outcome tracking and execution are not implemented in v0.",
     "Bias rules are deterministic v0 heuristics, not validated science.",
     "Confidence reflects evidence and data quality, not a probability of profit.",
@@ -65,6 +70,54 @@ class SnapshotParameters:
 
 
 @dataclass(frozen=True, slots=True)
+class EventRiskParameters:
+    window_hours: int = 24
+    blackout_minutes: int = 30
+    lookback_hours: int = 6
+
+    def __post_init__(self) -> None:
+        for name, minimum, maximum in (
+            ("window_hours", 1, 24 * 30),
+            ("blackout_minutes", 0, 24 * 60),
+            ("lookback_hours", 0, 24 * 30),
+        ):
+            value = getattr(self, name)
+            if isinstance(value, bool) or not isinstance(value, int):
+                raise ValueError(f"{name} must be an integer.")
+            if not minimum <= value <= maximum:
+                raise ValueError(
+                    f"{name} must be between {minimum} and {maximum}."
+                )
+
+
+@dataclass(frozen=True, slots=True)
+class EventRisk:
+    available: bool
+    level: EventRiskLevel
+    blackout: bool
+    window_hours: int
+    summary: str
+    events: tuple[CalendarEvent, ...] = ()
+    warnings: tuple[str, ...] = ()
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.available, bool):
+            raise ValueError("event risk available must be a boolean.")
+        if self.level not in ("low", "elevated", "imminent", "unknown"):
+            raise ValueError("event risk level is invalid.")
+        if not isinstance(self.blackout, bool):
+            raise ValueError("event risk blackout must be a boolean.")
+        if (
+            isinstance(self.window_hours, bool)
+            or not isinstance(self.window_hours, int)
+            or self.window_hours <= 0
+        ):
+            raise ValueError("event risk window_hours must be a positive integer.")
+        if not isinstance(self.summary, str) or not self.summary.strip():
+            raise ValueError("event risk summary must be a non-empty string.")
+
+
+@dataclass(frozen=True, slots=True)
 class MacroReading:
     key: str
     price: float
@@ -92,6 +145,7 @@ class SnapshotQuality:
     gold: DataQuality
     macro_complete: bool
     warnings: tuple[str, ...] = ()
+    calendar_available: bool = True
 
 
 @dataclass(frozen=True, slots=True)
@@ -124,6 +178,7 @@ class GoldSnapshot:
     sources: tuple[str, ...]
     explanation: Explanation
     rules_version: str
+    event_risk: EventRisk | None = None
     disclaimer: str = DISCLAIMER
 
 
@@ -132,6 +187,9 @@ __all__ = [
     "Bias",
     "Confidence",
     "DISCLAIMER",
+    "EventRisk",
+    "EventRiskLevel",
+    "EventRiskParameters",
     "Evidence",
     "EvidenceStance",
     "Explanation",

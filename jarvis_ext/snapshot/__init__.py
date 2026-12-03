@@ -7,6 +7,7 @@ from jarvis_ext.snapshot.engine import (
     REQUIRED_MACRO,
     build_gold_snapshot,
 )
+from jarvis_ext.snapshot.events import evaluate_calendar_risk
 from jarvis_ext.snapshot.format import render_text
 from jarvis_ext.snapshot.types import (
     BIAS_LABELS,
@@ -14,6 +15,9 @@ from jarvis_ext.snapshot.types import (
     LIMITATIONS,
     Bias,
     Confidence,
+    EventRisk,
+    EventRiskLevel,
+    EventRiskParameters,
     Evidence,
     EvidenceStance,
     Explanation,
@@ -30,6 +34,9 @@ __all__ = [
     "LIMITATIONS",
     "Bias",
     "Confidence",
+    "EventRisk",
+    "EventRiskLevel",
+    "EventRiskParameters",
     "Evidence",
     "EvidenceStance",
     "Explanation",
@@ -41,5 +48,6 @@ __all__ = [
     "SnapshotParameters",
     "SnapshotQuality",
     "build_gold_snapshot",
+    "evaluate_calendar_risk",
     "render_text",
 ]

@@ -8,6 +8,7 @@ import jarvis_ext  # noqa: F401
 from openjarvis.core.registry import ToolRegistry
 
 from jarvis_ext.__main__ import main
+from jarvis_ext.data.calendar import CalendarError, CalendarEvent
 from jarvis_ext.data.price import PriceBar, PriceError, PriceQuote, PriceSeries
 from jarvis_ext.tools.gold_snapshot import GoldSnapshotTool
 
@@ -93,12 +94,41 @@ class _FakeMacroProvider:
         self.closed = True
 
 
+class _FakeCalendarProvider:
+    name = "fake_calendar"
+
+    def __init__(
+        self,
+        *,
+        events: tuple[CalendarEvent, ...] = (),
+        error: bool = False,
+    ) -> None:
+        self._events = events
+        self._error = error
+        self.closed = False
+
+    def events(self, **kwargs) -> tuple[CalendarEvent, ...]:
+        if self._error:
+            raise CalendarError("calendar unavailable")
+        return self._events
+
+    def health(self) -> bool:
+        return not self._error
+
+    def close(self) -> None:
+        self.closed = True
+
+
 def _tool(
-    *, price_error: bool = False, macro_fail: set[str] | None = None
+    *,
+    price_error: bool = False,
+    macro_fail: set[str] | None = None,
+    calendar: _FakeCalendarProvider | None = None,
 ) -> GoldSnapshotTool:
     return GoldSnapshotTool(
         price_provider=_FakePriceProvider(error=price_error),
         macro_provider=_FakeMacroProvider(fail=macro_fail),
+        calendar_provider=calendar or _FakeCalendarProvider(),
     )
 
 
@@ -178,14 +208,49 @@ def test_tool_spec_is_finance_and_registered() -> None:
     assert spec.parameters["properties"]["outputsize"]["default"] == 250
 
 
+def test_tool_waits_when_calendar_is_unavailable() -> None:
+    tool = _tool(calendar=_FakeCalendarProvider(error=True))
+    result = tool.execute(action="snapshot", symbol="GOLD")
+
+    assert result.success is True
+    payload = json.loads(result.content)
+    assert payload["bias"] == "wait"
+    assert "ECONOMIC_CALENDAR" in payload["missing"]
+    assert result.metadata["calendar_available"] is False
+
+
+def test_tool_waits_during_event_blackout() -> None:
+    now = datetime.now(timezone.utc)
+    event = CalendarEvent(
+        event_id="blackout",
+        title="US CPI",
+        currency="USD",
+        impact="high",
+        scheduled_at=(now + timedelta(minutes=10)).isoformat(timespec="seconds"),
+        source="fake_calendar",
+    )
+    tool = _tool(calendar=_FakeCalendarProvider(events=(event,)))
+    result = tool.execute(action="snapshot", symbol="GOLD")
+
+    assert result.success is True
+    payload = json.loads(result.content)
+    assert payload["bias"] == "wait"
+    assert payload["event_risk"]["blackout"] is True
+    assert result.metadata["event_risk"] == "imminent"
+
+
 def test_snapshot_cli_json(monkeypatch, capsys) -> None:
     price = _FakePriceProvider()
     macro = _FakeMacroProvider()
+    calendar = _FakeCalendarProvider()
     monkeypatch.setattr(
         "jarvis_ext.data.get_price_provider", lambda: price
     )
     monkeypatch.setattr(
         "jarvis_ext.data.get_macro_provider", lambda: macro
+    )
+    monkeypatch.setattr(
+        "jarvis_ext.data.get_calendar_provider", lambda: calendar
     )
 
     code = main(["snapshot", "GOLD", "--format", "json"])
@@ -196,6 +261,7 @@ def test_snapshot_cli_json(monkeypatch, capsys) -> None:
     assert payload["technical"]["symbol"] == "XAU/USD"
     assert price.closed is True
     assert macro.closed is True
+    assert calendar.closed is True
 
 
 def test_snapshot_cli_text(monkeypatch, capsys) -> None:
@@ -204,6 +270,9 @@ def test_snapshot_cli_text(monkeypatch, capsys) -> None:
     )
     monkeypatch.setattr(
         "jarvis_ext.data.get_macro_provider", lambda: _FakeMacroProvider()
+    )
+    monkeypatch.setattr(
+        "jarvis_ext.data.get_calendar_provider", lambda: _FakeCalendarProvider()
     )
 
     code = main(["snapshot", "GOLD"])

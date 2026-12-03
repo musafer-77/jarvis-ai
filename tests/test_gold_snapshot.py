@@ -4,8 +4,14 @@ import math
 from dataclasses import asdict
 from datetime import datetime, timedelta, timezone
 
+from jarvis_ext.data.calendar import CalendarEvent
 from jarvis_ext.data.price import PriceBar, PriceQuote, PriceSeries
-from jarvis_ext.snapshot import SnapshotParameters, build_gold_snapshot, render_text
+from jarvis_ext.snapshot import (
+    EventRiskParameters,
+    SnapshotParameters,
+    build_gold_snapshot,
+    render_text,
+)
 from jarvis_ext.ta import TAParameters
 
 BULL_CLOSES = [100.0 + index * 0.4 + 5.0 * math.sin(index / 10.0) for index in range(260)]
@@ -82,8 +88,17 @@ def _macro(
     return macro
 
 
+def _build(
+    gold: PriceSeries,
+    macro: dict[str, PriceQuote],
+    **kwargs: object,
+):
+    kwargs.setdefault("calendar_events", ())
+    return build_gold_snapshot(gold, macro, **kwargs)
+
+
 def test_strong_bullish_setup_produces_buy_bias() -> None:
-    snapshot = build_gold_snapshot(
+    snapshot = _build(
         _series(BULL_CLOSES),
         _macro(dxy_change=-0.5, yield_change=-0.05, two_year_change=-0.03),
         generated_at="2026-12-03T00:00:00+00:00",
@@ -102,7 +117,7 @@ def test_strong_bullish_setup_produces_buy_bias() -> None:
 
 
 def test_strong_bearish_setup_produces_sell_bias() -> None:
-    snapshot = build_gold_snapshot(
+    snapshot = _build(
         _series(BEAR_CLOSES, shrink_band=True),
         _macro(dxy_change=0.5, yield_change=0.05, two_year_change=0.03),
         generated_at="2026-12-03T00:00:00+00:00",
@@ -121,7 +136,7 @@ def test_strong_bearish_setup_produces_sell_bias() -> None:
 
 
 def test_clean_confirmation_can_reach_high_confidence() -> None:
-    snapshot = build_gold_snapshot(
+    snapshot = _build(
         _series(BULL_CLOSES),
         _macro(dxy_change=-0.5, yield_change=-0.05, two_year_change=-0.03),
         ta_params=TAParameters(rsi_overbought=100.0, rsi_oversold=0.0),
@@ -134,7 +149,7 @@ def test_clean_confirmation_can_reach_high_confidence() -> None:
 
 
 def test_missing_required_macro_forces_wait() -> None:
-    snapshot = build_gold_snapshot(
+    snapshot = _build(
         _series(BULL_CLOSES),
         {"DXY": _quote("DXY", 105.0, -0.5, percent_change=-0.5)},
         generated_at="2026-12-03T00:00:00+00:00",
@@ -147,7 +162,7 @@ def test_missing_required_macro_forces_wait() -> None:
 
 
 def test_opposing_macro_forces_wait() -> None:
-    snapshot = build_gold_snapshot(
+    snapshot = _build(
         _series(BULL_CLOSES),
         _macro(dxy_change=0.5, yield_change=0.05),
         generated_at="2026-12-03T00:00:00+00:00",
@@ -160,7 +175,7 @@ def test_opposing_macro_forces_wait() -> None:
 
 def test_same_direction_macro_never_confirms_buy_bias() -> None:
     closes = BULL_CLOSES[:-1] + [BULL_CLOSES[-2] - 1.0]
-    snapshot = build_gold_snapshot(
+    snapshot = _build(
         _series(closes),
         _macro(dxy_change=-0.5, yield_change=-0.05),
         generated_at="2026-12-03T00:00:00+00:00",
@@ -174,7 +189,7 @@ def test_same_direction_macro_never_confirms_buy_bias() -> None:
 
 
 def test_one_divergent_macro_factor_blocks_confirmation() -> None:
-    snapshot = build_gold_snapshot(
+    snapshot = _build(
         _series(BULL_CLOSES),
         _macro(dxy_change=0.5, yield_change=-0.05),
         generated_at="2026-12-03T00:00:00+00:00",
@@ -189,7 +204,7 @@ def test_one_divergent_macro_factor_blocks_confirmation() -> None:
 
 
 def test_bullish_setup_without_macro_confirmation_waits() -> None:
-    snapshot = build_gold_snapshot(
+    snapshot = _build(
         _series(BULL_CLOSES),
         _macro(dxy_change=-0.1, yield_change=-0.01),
         generated_at="2026-12-03T00:00:00+00:00",
@@ -200,7 +215,7 @@ def test_bullish_setup_without_macro_confirmation_waits() -> None:
 
 
 def test_flat_market_is_no_clear_direction() -> None:
-    snapshot = build_gold_snapshot(
+    snapshot = _build(
         _series([100.0 + (0.1 if index % 2 else -0.1) for index in range(260)]),
         _macro(dxy_change=0.0, yield_change=0.0),
         generated_at="2026-12-03T00:00:00+00:00",
@@ -214,7 +229,7 @@ def test_stale_gold_data_vetoes_bias() -> None:
     fetched_at = (
         datetime.now(timezone.utc) + timedelta(days=10)
     ).isoformat(timespec="seconds")
-    snapshot = build_gold_snapshot(
+    snapshot = _build(
         _series(BULL_CLOSES, fetched_at=fetched_at),
         _macro(dxy_change=-0.5, yield_change=-0.05),
         generated_at="2026-12-03T00:00:00+00:00",
@@ -226,7 +241,7 @@ def test_stale_gold_data_vetoes_bias() -> None:
 
 
 def test_extreme_volatility_vetoes_bias() -> None:
-    snapshot = build_gold_snapshot(
+    snapshot = _build(
         _series(BEAR_CLOSES),
         _macro(dxy_change=0.5, yield_change=0.05),
         generated_at="2026-12-03T00:00:00+00:00",
@@ -240,10 +255,10 @@ def test_extreme_volatility_vetoes_bias() -> None:
 def test_snapshot_is_deterministic_for_same_inputs() -> None:
     series = _series(BULL_CLOSES)
     macro = _macro(dxy_change=-0.5, yield_change=-0.05, two_year_change=-0.03)
-    first = build_gold_snapshot(
+    first = _build(
         series, macro, generated_at="2026-12-03T00:00:00+00:00"
     )
-    second = build_gold_snapshot(
+    second = _build(
         series, macro, generated_at="2026-12-03T00:00:00+00:00"
     )
 
@@ -251,7 +266,7 @@ def test_snapshot_is_deterministic_for_same_inputs() -> None:
 
 
 def test_render_text_contains_briefing_sections() -> None:
-    snapshot = build_gold_snapshot(
+    snapshot = _build(
         _series(BULL_CLOSES),
         _macro(dxy_change=-0.5, yield_change=-0.05),
         generated_at="2026-12-03T00:00:00+00:00",
@@ -265,6 +280,104 @@ def test_render_text_contains_briefing_sections() -> None:
     assert "Contradicting evidence" in text
     assert "Limitations" in text
     assert "Analysis only." in text
+
+
+def _event(
+    scheduled_at: str | None,
+    *,
+    impact: str = "high",
+    currency: str = "USD",
+    actual: str | None = None,
+) -> CalendarEvent:
+    return CalendarEvent(
+        event_id=f"event-{scheduled_at}-{impact}-{currency}",
+        title="Test event",
+        currency=currency,
+        impact=impact,
+        scheduled_at=scheduled_at,
+        time_confirmed=scheduled_at is not None,
+        actual=actual,
+        source="fake_calendar",
+    )
+
+
+def test_missing_calendar_forces_wait() -> None:
+    snapshot = _build(
+        _series(BULL_CLOSES),
+        _macro(dxy_change=-0.5, yield_change=-0.05),
+        calendar_events=None,
+        generated_at="2026-12-03T00:00:00+00:00",
+    )
+
+    assert snapshot.bias == "wait"
+    assert "ECONOMIC_CALENDAR" in snapshot.missing
+    assert snapshot.quality.calendar_available is False
+    assert "unavailable" in snapshot.decision_reason
+
+
+def test_high_impact_event_blackout_forces_wait() -> None:
+    snapshot = _build(
+        _series(BULL_CLOSES),
+        _macro(dxy_change=-0.5, yield_change=-0.05),
+        calendar_events=(_event("2026-12-03T00:10:00+00:00"),),
+        generated_at="2026-12-03T00:00:00+00:00",
+    )
+
+    assert snapshot.bias == "wait"
+    assert snapshot.event_risk is not None
+    assert snapshot.event_risk.blackout is True
+    assert "within 30 minutes" in snapshot.decision_reason
+
+
+def test_high_impact_event_caps_confidence() -> None:
+    snapshot = _build(
+        _series(BULL_CLOSES),
+        _macro(dxy_change=-0.5, yield_change=-0.05, two_year_change=-0.03),
+        ta_params=TAParameters(rsi_overbought=100.0, rsi_oversold=0.0),
+        calendar_events=(_event("2026-12-03T10:00:00+00:00"),),
+        generated_at="2026-12-03T00:00:00+00:00",
+    )
+
+    assert snapshot.bias == "buy_bias"
+    assert snapshot.confidence == "medium"
+    assert any("event" in reason for reason in snapshot.confidence_reasons)
+
+
+def test_event_outside_window_does_not_cap_confidence() -> None:
+    snapshot = _build(
+        _series(BULL_CLOSES),
+        _macro(dxy_change=-0.5, yield_change=-0.05, two_year_change=-0.03),
+        ta_params=TAParameters(rsi_overbought=100.0, rsi_oversold=0.0),
+        calendar_events=(_event("2026-12-05T12:00:00+00:00"),),
+        generated_at="2026-12-03T00:00:00+00:00",
+    )
+
+    assert snapshot.bias == "buy_bias"
+    assert snapshot.confidence == "high"
+
+
+def test_event_risk_parameters_reject_invalid_values() -> None:
+    import pytest
+
+    with pytest.raises(ValueError):
+        EventRiskParameters(window_hours=0)
+    with pytest.raises(ValueError):
+        EventRiskParameters(blackout_minutes=-1)
+    with pytest.raises(ValueError):
+        EventRiskParameters(lookback_hours=True)
+
+
+def test_render_text_contains_event_risk_section() -> None:
+    snapshot = _build(
+        _series(BULL_CLOSES),
+        _macro(dxy_change=-0.5, yield_change=-0.05),
+        generated_at="2026-12-03T00:00:00+00:00",
+    )
+
+    text = render_text(snapshot)
+
+    assert "Event risk" in text
+    assert "No high-impact USD events within 24h" in text
 
 
 def test_snapshot_parameters_reject_invalid_thresholds() -> None:

@@ -19,8 +19,8 @@ hardware/model loop → OpenJarvis config → data adapters → deterministic to
 | 4 | Market data adapters (schemas, health, fallbacks, rate limits, history) | **IN PROGRESS** |
 | 5 | Gold intelligence (drivers, USD, yields, fundamentals, regime, bias) | PLANNED |
 | 6 | Forex intelligence (approved pairs, relative strength, cross-market) | PLANNED |
-| 7 | News intelligence (discovery, verification, dedup, classification) | PLANNED |
-| 8 | Economic intelligence (calendar, releases, surprise, revisions, reaction) | PLANNED |
+| 7 | News intelligence (discovery, verification, dedup, classification) | PLANNED (after MTF) |
+| 8 | Economic intelligence (calendar, releases, surprise, revisions, reaction) | **IN PROGRESS** (calendar + event-risk slice) |
 | 9 | Fed intelligence (events, speeches, FedWatch snapshots, repricing) | PLANNED |
 | 10 | Global intelligence (WorldMonitor integration, timelines, corroboration) | PLANNED |
 | 11 | Master orchestrator (agent selection, synthesis, confidence, alerts) | PLANNED |
@@ -30,6 +30,12 @@ hardware/model loop → OpenJarvis config → data adapters → deterministic to
 | 15 | Memory & intelligence review (history, outcomes, pattern eval) | PLANNED |
 | 16 | Advanced (voice, wake word, computer use, ICT/SMC, backtesting, replay) | PLANNED |
 
+## Current execution queue
+
+1. (Done) Economic calendar adapter + deterministic event risk in the Gold Snapshot.
+2. Multi-timeframe context: daily decision plus weekly/4h context and conflict flags.
+3. News context: RSS-first, optional GDELT, never a hard veto.
+
 ## First milestone (v0) — why
 
 Prove the three riskiest unknowns before scaling: (1) does LFM3 run acceptably on this laptop, (2) do free data + validation hold up, (3) can one honest end-to-end pipeline produce a defensible bias. Everything else is deferred until v0 is verified.
@@ -38,6 +44,8 @@ Prove the three riskiest unknowns before scaling: (1) does LFM3 run acceptably o
 
 - WorldMonitor footprint on 16 GB.
 - FedWatch zero-cost derivation (fragile, short history).
-- Forex Factory scraping/ToS.
-- Free economic actuals/revisions reliability.
+- ShowMyTrades calendar coverage/attribution and FXMacroData ToS review (HTTP 403 on terms page).
+- GDELT rate limits (live 429) and RSS feed health/encoding.
+- Twelve Data 250-bar depth at 1week/4h and per-timeframe TA calibration.
+- Forex Factory excluded: terms prohibit copying/redistribution and it lacks actuals.
 - Small-model reasoning quality (mitigate with deterministic tools).

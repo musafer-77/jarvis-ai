@@ -4,8 +4,9 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass
-from typing import Iterable, Literal, Mapping
+from typing import Iterable, Literal, Mapping, Sequence
 
+from jarvis_ext.data.calendar import CalendarEvent
 from jarvis_ext.data.macro import normalize_macro
 from jarvis_ext.data.price import (
     PriceError,
@@ -15,11 +16,14 @@ from jarvis_ext.data.price import (
     validate_macro_quote,
     validate_series,
 )
+from jarvis_ext.snapshot.events import evaluate_calendar_risk
 from jarvis_ext.snapshot.types import (
     BIAS_LABELS,
     LIMITATIONS,
     Bias,
     Confidence,
+    EventRisk,
+    EventRiskParameters,
     Evidence,
     EvidenceStance,
     Explanation,
@@ -58,11 +62,15 @@ def build_gold_snapshot(
     *,
     ta_params: TAParameters | None = None,
     params: SnapshotParameters | None = None,
+    event_params: EventRiskParameters | None = None,
+    calendar_events: Sequence[CalendarEvent] | None = None,
     generated_at: str | None = None,
 ) -> GoldSnapshot:
     """Build a deterministic Gold Snapshot from validated-or-validatable inputs."""
 
     resolved_params = params or SnapshotParameters()
+    resolved_event_params = event_params or EventRiskParameters()
+    resolved_generated_at = generated_at or utc_now()
     try:
         series = validate_series(gold)
         technical = analyze(series, ta_params)
@@ -73,11 +81,23 @@ def build_gold_snapshot(
     macro_readings = tuple(
         _macro_reading(key, readings[key]) for key in MACRO_KEYS if key in readings
     )
-    missing = tuple(key for key in REQUIRED_MACRO if key not in readings)
+    missing_macro = tuple(key for key in REQUIRED_MACRO if key not in readings)
+    try:
+        event_risk = evaluate_calendar_risk(
+            calendar_events,
+            generated_at=resolved_generated_at,
+            params=resolved_event_params,
+        )
+    except ValueError as exc:
+        raise SnapshotError(str(exc)) from exc
+    missing = missing_macro + (
+        ("ECONOMIC_CALENDAR",) if not event_risk.available else ()
+    )
     quality = SnapshotQuality(
         gold=technical.data_quality,
-        macro_complete=not missing,
-        warnings=warnings,
+        macro_complete=not missing_macro,
+        warnings=warnings + event_risk.warnings,
+        calendar_available=event_risk.available,
     )
 
     evidence, contradictions, macro_conflict = _evidence(
@@ -86,23 +106,25 @@ def build_gold_snapshot(
     decision = _decide(
         technical,
         evidence,
-        missing,
+        missing_macro,
         macro_conflict,
         resolved_params,
+        event_risk,
     )
-    sources = _sources(technical, macro_readings)
+    sources = _sources(technical, macro_readings, event_risk)
     explanation = _explanation(
         technical,
         evidence,
         contradictions,
         decision,
-        missing,
+        missing_macro,
+        event_risk,
     )
 
     return GoldSnapshot(
         symbol=technical.symbol,
         interval=technical.interval,
-        generated_at=generated_at or utc_now(),
+        generated_at=resolved_generated_at,
         bias=decision.bias,
         confidence=decision.confidence,
         confidence_reasons=decision.confidence_reasons,
@@ -116,6 +138,7 @@ def build_gold_snapshot(
         sources=sources,
         explanation=explanation,
         rules_version=resolved_params.rules_version,
+        event_risk=event_risk,
     )
 
 
@@ -514,9 +537,10 @@ def _technical_direction(
 def _decide(
     technical: TechnicalAnalysis,
     evidence: tuple[Evidence, ...],
-    missing: tuple[str, ...],
+    missing_macro: tuple[str, ...],
     macro_conflict: bool,
     params: SnapshotParameters,
+    event_risk: EventRisk,
 ) -> _Decision:
     if not technical.data_quality.usable:
         return _wait(
@@ -524,9 +548,13 @@ def _decide(
             + ", ".join(technical.data_quality.flags or ("insufficient quality",))
             + "."
         )
-    if missing:
+    if not event_risk.available:
+        return _wait(event_risk.summary)
+    if event_risk.blackout:
+        return _wait(event_risk.summary)
+    if missing_macro:
         return _wait(
-            "Required macro data is missing: " + ", ".join(missing) + "."
+            "Required macro data is missing: " + ", ".join(missing_macro) + "."
         )
     if macro_conflict:
         return _wait(
@@ -580,6 +608,7 @@ def _decide(
             technical,
             bullish_macro,
             technical_reason,
+            event_risk,
         )
     if bearish_macro and not bullish_macro:
         return _directional(
@@ -587,6 +616,7 @@ def _decide(
             technical,
             bearish_macro,
             technical_reason,
+            event_risk,
         )
     if bullish_macro:
         return _wait("DXY or US10Y contradicts the bearish technical setup.")
@@ -600,6 +630,7 @@ def _directional(
     technical: TechnicalAnalysis,
     macro_confirmations: list[Evidence],
     technical_reason: str,
+    event_risk: EventRisk,
 ) -> _Decision:
     desired = "bullish" if bias == "buy_bias" else "bearish"
     reasons: list[str] = []
@@ -613,6 +644,8 @@ def _directional(
         reasons.append("Technical risk flags are present.")
     if technical.volatility == "high":
         reasons.append("Volatility is high.")
+    if event_risk.level == "elevated":
+        reasons.append("A high-impact USD event is scheduled within the risk window.")
 
     if not reasons:
         confidence: Confidence = "high"
@@ -661,7 +694,8 @@ def _explanation(
     evidence: tuple[Evidence, ...],
     contradictions: tuple[str, ...],
     decision: _Decision,
-    missing: tuple[str, ...],
+    missing_macro: tuple[str, ...],
+    event_risk: EventRisk,
 ) -> Explanation:
     change = (
         f"{technical.change_pct:+.2f}%"
@@ -674,8 +708,8 @@ def _explanation(
         f"{technical.regime} regime."
     )
     why = (
-        "Catalyst not assessed: news, economic-calendar releases, FedWatch "
-        "and geopolitics are not part of the v0 snapshot."
+        f"Calendar risk: {event_risk.summary} News, FedWatch and geopolitics "
+        "are not assessed."
     )
     matters = (
         f"{BIAS_LABELS[decision.bias]} with {decision.confidence} confidence. "
@@ -695,8 +729,14 @@ def _explanation(
         supports.extend(
             item.detail for item in evidence if item.stance == "neutral"
         )
-    if missing:
-        supports.append("Missing required macro data: " + ", ".join(missing) + ".")
+    if missing_macro:
+        supports.append(
+            "Missing required macro data: " + ", ".join(missing_macro) + "."
+        )
+    if not event_risk.available:
+        supports.append(
+            "Economic calendar is unavailable; directional bias is disabled."
+        )
 
     opposing_stance = (
         "bearish"
@@ -727,8 +767,11 @@ def _explanation(
     could_change.append(
         "A data refresh that changes trend, volatility or macro alignment."
     )
+    could_change.append(
+        "A scheduled high-impact event, a calendar revision, or a release surprise."
+    )
 
-    watch_next = []
+    watch_next = [event_risk.summary]
     if (
         technical.indicators.support is not None
         or technical.indicators.resistance is not None
@@ -740,7 +783,7 @@ def _explanation(
         )
     watch_next.append("DXY direction and US2Y/US10Y yield changes.")
     watch_next.append(
-        "News and economic-calendar catalysts (not yet implemented in v0)."
+        "Economic-calendar releases and revisions; news is not yet assessed."
     )
 
     return Explanation(
@@ -806,10 +849,15 @@ def _level(value: float | None) -> str:
 
 
 def _sources(
-    technical: TechnicalAnalysis, macro: tuple[MacroReading, ...]
+    technical: TechnicalAnalysis,
+    macro: tuple[MacroReading, ...],
+    event_risk: EventRisk,
 ) -> tuple[str, ...]:
     values = [technical.source]
     values.extend(item.source for item in macro if item.source)
+    values.extend(
+        event.source for event in event_risk.events if event.source
+    )
     return _unique(values)
 
 

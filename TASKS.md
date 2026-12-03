@@ -30,10 +30,23 @@ Phase-level view. Day-to-day actions live in `TODO.md`. Status: TODO / IN PROGRE
 - [ ] Per-asset/timeframe TA threshold calibration (deferred)
 - [x] Gold Snapshot v0 pipeline (observe → validate → TA → macro alignment → BUY/SELL/WAIT/NO CLEAR DIRECTION + explanation)
 - [x] CLI/SDK query + console daily briefing (`snapshot`; text default, JSON option)
+- [x] Economic calendar adapters + `economic_calendar` tool + `calendar` CLI
+- [x] Deterministic scheduled-event risk integrated into the Gold Snapshot
 - [x] Tests: stale/insufficient/gap/duplicate/provider outage
 - [x] Tests: conflicting signals and partial macro failure
+- [x] Tests: calendar fallback/validation and event-risk rules
 - [ ] Tests: end-to-end network timeouts (adapter-level HTTP error tests exist)
 - [ ] Add a lint/typecheck command (none configured yet)
 
-## Phases 2–16
+## Phase 8 — Economic intelligence (IN PROGRESS)
+- [x] ShowMyTrades calendar adapter (primary)
+- [x] FXMacroData USD calendar adapter (fallback)
+- [x] Fallback only on provider failure; valid empty calendar passes through
+- [x] Deterministic event risk: missing calendar WAIT, ±30m blackout, 24h confidence cap
+- [x] Date-only/tentative and released-event handling
+- [x] `economic_calendar` tool + `calendar` CLI
+- [ ] Economic surprise/revisions/reaction analysis (deferred)
+- [ ] Resolve ShowMyTrades attribution and FXMacroData ToS (`OPEN_QUESTIONS` #13/#14)
+
+## Phases 2–7 and 9–16
 See `ROADMAP.md`. Each phase expands into `TODO.md` items when reached.

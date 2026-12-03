@@ -5,10 +5,10 @@ Updated every feature.
 ---
 
 ## Snapshot (2026-12-03)
-- **Phase:** 1 — Gold Snapshot v0 implemented end-to-end
-- **Status:** OpenJarvis `LlamaCppEngine` wired to local llama.cpp (`lfm3`, `:8080`); provider-neutral `market_price` + `macro` (FRED primary yields, Yahoo fallback/DXY) + `technical_analysis` + `gold_snapshot` tools; 111 pytest tests pass; live `snapshot` briefing verified as `WAIT` after the same-direction macro veto fix; `doctor`/`price`/`macro`/`ta`/`snapshot`/`ask` available.
-- **Last feature commit:** `da5e9d4 feat(snapshot): add deterministic gold snapshot v0`; review fixes `4c0a4ff fix(snapshot): harden gold snapshot after review`
-- **Next step:** news/economic-calendar and multi-timeframe remain planned.
+- **Phase:** Phase 8 calendar/event-risk slice implemented within the Phase 1 Gold Snapshot effort; multi-timeframe and news are next.
+- **Status:** OpenJarvis `LlamaCppEngine` wired to local llama.cpp (`lfm3`, `:8080`); provider-neutral `market_price` + `macro` (FRED primary yields, Yahoo fallback/DXY) + `economic_calendar` + `technical_analysis` + `gold_snapshot` tools; 146 pytest tests pass; live calendar (18 events) and live snapshot with event risk verified; `doctor`/`price`/`macro`/`calendar`/`ta`/`snapshot`/`ask` available.
+- **Last feature commit:** `d555cc1 docs: record gold snapshot review commit`; the verified calendar/event-risk slice is in the working tree, not yet committed.
+- **Next step:** finalize review/commit the calendar/event-risk slice, then implement multi-timeframe context (daily decision + weekly/4h context).
 
 ## Done
 - Hardware/environment detected and recorded.
@@ -51,12 +51,25 @@ Updated every feature.
 - Added ADR-018; updated architecture, progress, todo/tasks, and handoff.
 - Committed Gold Snapshot v0 as `da5e9d4`.
 - Code-review fixes: same-direction Gold/DXY or Gold/US10Y is now neutral evidence plus a hard macro-conflict veto (never a confirmation); US2Y context flags same-direction moves without affecting the decision; tool errors are JSON; tool enforces XAU/USD, daily bars and >=250 bars; confidence requires 2-3 technical confirmations; DXY no longer emits meaningless bps; shared macro keys; unexpected errors include the exception type; alerts/history labeled unavailable.
+- Added `jarvis_ext/data/calendar.py`: provider-neutral `CalendarProvider` + `CalendarEvent`, ShowMyTrades primary, FXMacroData USD fallback, UTC normalization, text sanitization, date-only/tentative handling, and fallback only on provider failure/malformed data.
+- Added deterministic scheduled-event risk (`jarvis_ext/snapshot/events.py`) and integrated it into the Gold Snapshot: high-impact USD ±30 minutes → blackout/WAIT; within 24 hours → elevated and confidence capped at medium; missing calendar → WAIT; released events are context-only.
+- Added `economic_calendar` tool, `calendar` CLI, calendar provider injection into `gold_snapshot`, doctor/config wiring, and `generated_at` for deterministic event windows.
+- Added calendar/event-risk tests and updated snapshot/tool/config tests; 146 pytest tests pass.
+- Live verified: `calendar --hours 24 --impact high,medium --lookback-hours 6` returned 18 events; `snapshot --format json` completed with event risk integrated (bias remained WAIT from the macro contradiction, not from event risk).
+- Applied calendar code-review fixes: released events no longer trigger blackout, date-only events do not invent times, FX fallback parses optional forecast/previous/actual, snapshot fetches high-impact events only, and external text is sanitized.
+- Updated `ROADMAP.md` to mark the calendar/event-risk slice done and the next MTF slice as the following step.
 
 ## In progress
-- Phase 1: Gold Snapshot v0 is implemented, live-verified, reviewed, and committed (`4c0a4ff`).
+- Phase 8 calendar/event-risk slice is implemented, documented, code-reviewed, and tested; commit remains.
+- Next feature: multi-timeframe context (daily decision + weekly + 4h, weekly opposition veto, 4h conflict warnings).
 
 ## Blockers
-- None for now.
+- FXMacroData terms page returned HTTP 403; ToS/free-tier verification remains open (`OPEN_QUESTIONS` #14).
+- ShowMyTrades calendar attribution/redistribution terms remain ambiguous (`OPEN_QUESTIONS` #13).
+- GDELT returned HTTP 429 in a live check; news is not on the critical path yet.
+- Twelve Data weekly/4h 250-bar depth and per-timeframe TA calibration remain unverified.
+- No lint/typecheck command is configured; root `pytest` is unusable because the vendored `openjarvis` clone lacks installed dependencies. Use `python -m pytest tests -q`.
 
 ## Not implemented
-- Most of `ARCHITECTURE.md` is still PLANNED; engine wiring, the price/macro/FRED adapters, deterministic TA, and Gold Snapshot v0 are IMPLEMENTED.
+- Most of `ARCHITECTURE.md` is still PLANNED; engine wiring, the price/macro/FRED/calendar adapters, deterministic TA, Gold Snapshot v0, and scheduled-event risk are IMPLEMENTED.
+- News, multi-timeframe, economic surprise/revisions/reaction, FedWatch, geopolitics, specialist agents, alerts, memory/review, and the dashboard remain PLANNED.

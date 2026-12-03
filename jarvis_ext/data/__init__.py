@@ -1,7 +1,13 @@
-"""Price and macro data adapters."""
+"""Price, macro and economic-calendar data adapters."""
 
 from __future__ import annotations
 
+from jarvis_ext.data.calendar import (
+    CalendarProvider,
+    FallbackCalendarProvider,
+    FXMacroDataCalendarProvider,
+    ShowMyTradesCalendarProvider,
+)
 from jarvis_ext.data.macro import FallbackMacroProvider, MacroProvider
 from jarvis_ext.data.price import PriceProvider
 
@@ -23,4 +29,20 @@ def get_macro_provider() -> MacroProvider:
     return FallbackMacroProvider(FredMacroProvider(), YahooMacroProvider())
 
 
-__all__ = ["get_macro_provider", "get_price_provider"]
+def get_calendar_provider() -> CalendarProvider:
+    """Build the configured calendar provider at the composition root."""
+
+    return FallbackCalendarProvider(
+        ShowMyTradesCalendarProvider(), FXMacroDataCalendarProvider()
+    )
+
+
+__all__ = [
+    "CalendarProvider",
+    "FallbackCalendarProvider",
+    "FXMacroDataCalendarProvider",
+    "ShowMyTradesCalendarProvider",
+    "get_calendar_provider",
+    "get_macro_provider",
+    "get_price_provider",
+]

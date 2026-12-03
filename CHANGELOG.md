@@ -4,6 +4,16 @@ Append-only. Newest under "Unreleased".
 
 ## Unreleased
 
+### 2026-12-03 — Phase 8: economic calendar + event risk
+- Added `jarvis_ext/data/calendar.py`: provider-neutral `CalendarProvider`/`CalendarEvent`, ShowMyTrades primary, FXMacroData USD fallback, UTC normalization, text sanitization, date-only/tentative handling, and fallback only on provider failure/malformed data.
+- Added `jarvis_ext/snapshot/events.py` and integrated deterministic event risk into the Gold Snapshot: missing calendar → WAIT; high-impact USD within ±30 minutes → blackout/WAIT; within 24 hours → elevated and confidence capped at medium; released events are context-only.
+- Added the `economic_calendar` tool, `calendar` CLI, calendar provider injection into `gold_snapshot`, doctor/config wiring, and `generated_at` support for deterministic event windows.
+- Calendar rules avoid invented times for date-only/tentative events and treat a non-empty `actual` as released even when the provider still says scheduled.
+- Snapshot fetches high-impact events only; the `economic_calendar` tool defaults to high/medium. External calendar text is normalized and truncated.
+- Added calendar/event-risk tests and updated snapshot/tool/config tests; 146 pytest tests pass.
+- Live verified: `calendar --hours 24 --impact high,medium --lookback-hours 6` returned 18 events; `snapshot --format json` completed with event risk integrated.
+- Added ADR-019 and updated architecture, research, open questions, progress, todo/tasks, handoff, project status, and roadmap. FXMacroData ToS and ShowMyTrades attribution remain open.
+
 ### 2026-12-03 — Gold Snapshot v0 review fixes
 - Same-direction Gold/DXY or Gold/US10Y now produces neutral evidence plus a hard macro-conflict veto; it can never confirm a BUY/SELL bias. Added a regression test for a strong bullish trend with a down bar and same-direction macro.
 - `gold_snapshot` always returns JSON, including failures; unexpected errors include only the exception type.

@@ -1,7 +1,7 @@
 # ARCHITECTURE — JARVIS AI
 
 > **Status legend:** `PLANNED` = designed, not built. `IMPLEMENTED` = built and verified.
-> As of Phase 1, engine wiring, the price adapter, the macro adapters, the deterministic TA core, and **Gold Snapshot v0** are **IMPLEMENTED**; every item marked **PLANNED** is not built.
+> As of the Phase 8 calendar/event-risk slice, engine wiring, the price/macro/calendar adapters, the deterministic TA core, **Gold Snapshot v0**, and **scheduled-event risk** are **IMPLEMENTED**; every item marked **PLANNED** is not built.
 
 ---
 
@@ -38,18 +38,21 @@ jarvis_ext/
   data/yahoo.py          # YahooChartProvider (keyless DXY/yield feed)
   data/fred.py           # FredMacroProvider (FRED CSV yields, daily)
   data/macro.py          # MacroProvider + MacroSpec + fallback + DXY/US2Y/US5Y/US10Y/US30Y/US13W mapping
-  data/__init__.py       # get_price_provider() / get_macro_provider() composition roots
+  data/calendar.py       # CalendarProvider + ShowMyTrades/FXMacroData adapters + fallback
+  data/__init__.py       # get_price_provider() / get_macro_provider() / get_calendar_provider()
   ta/types.py            # TAParameters + deterministic analysis result types
   ta/indicators.py       # pure SMA/EMA/RSI/ATR/ADX/Bollinger/swing/ROC functions
   ta/engine.py           # analyze(series) -> trend/momentum/volatility/structure/regime
   snapshot/types.py      # Bias/Confidence/evidence/snapshot quality + limits
+  snapshot/events.py     # deterministic scheduled-event risk
   snapshot/engine.py     # deterministic Gold Snapshot synthesis and decision rules
   snapshot/format.py     # console daily-briefing renderer
   tools/market_price.py  # BaseTool -> ToolRegistry "market_price" (injected PriceProvider)
   tools/macro.py         # BaseTool -> ToolRegistry "macro" (injected MacroProvider)
+  tools/calendar.py      # BaseTool -> ToolRegistry "economic_calendar" (injected CalendarProvider)
   tools/technical.py     # BaseTool -> ToolRegistry "technical_analysis" (injected PriceProvider)
   tools/gold_snapshot.py # BaseTool -> ToolRegistry "gold_snapshot" (fetch + build + JSON)
-  __main__.py            # doctor / price / macro / ta / snapshot / ask launcher
+  __main__.py            # doctor / price / macro / calendar / ta / snapshot / ask launcher
 ```
 
 Planned:
@@ -57,7 +60,7 @@ Planned:
 ```
 jarvis_ext/
   modes/       ModeManager, personas, tool-permission gating, memory namespaces
-  data/        calendar, news, fedwatch(derived), geopolitics adapters
+  data/        news, fedwatch(derived), geopolitics adapters
   tools/       advanced TA (cross-market divergence, economic surprise), alerts
   agents/      Gold, Forex, USD/DXY, News, Economic, Fed, Risk, Regime, Global, Master
   pipeline/    Observe→Validate→Detect→Classify→Investigate→Analyze→Synthesize→Decide→Explain→Alert→Record→Review
@@ -76,10 +79,12 @@ Provider-independent, one interface each. Primary / fallback:
 | Gold/FX price | Twelve Data (free 800/day) | yfinance, Stooq | **IMPLEMENTED** (`market_price`); fallbacks PLANNED |
 | Yields | FRED CSV (`DGS2`/`DGS5`/`DGS10`/`DGS30`, `DTB3`) | Yahoo `^TNX`/`^TYX`/`^FVX`/`^IRX`; `2YY=F` for 2Y | **IMPLEMENTED** (`macro`, FRED primary + Yahoo fallback); daily only; negative values allowed; 2Y fallback is futures-labeled |
 | DXY proxy | Yahoo `DX-Y.NYB` | FRED `DTWEXBGS` — PLANNED | **IMPLEMENTED** (`macro`); unofficial/delayed feed — label as proxy, never official ICE DXY |
-| Econ calendar | Forex Factory weekly export | showmytrades/biquote | ToS + rate limits |
+| Econ calendar | ShowMyTrades public API | FXMacroData USD API | **IMPLEMENTED** (`economic_calendar` + Gold Snapshot event risk); fallback only on provider failure; attribution/ToS open; Forex Factory excluded |
 | News | RSS + GDELT | WorldMonitor feeds | dedup + verify |
 | FedWatch | `cme-fedwatch` (derived from free CME settlement + FRED EFFR) | — | derived, ~5-day history |
 | Geopolitics | WorldMonitor self-host API (on-demand) | — | optional, AGPL, separate service |
+
+Calendar scope: the Gold Snapshot evaluates **high-impact USD** events only; the `economic_calendar` tool can return high/medium events. A valid empty calendar is returned as-is; the fallback is used only when the primary provider fails or returns malformed data.
 
 ## 4. Deterministic engine (CORE IMPLEMENTED)
 
@@ -89,10 +94,11 @@ Provider-independent, one interface each. Primary / fallback:
 
 ## 5. Pipeline (IMPLEMENTED v0 subset; remaining PLANNED)
 
-**IMPLEMENTED (v0):** Observe 250 daily Gold bars + DXY/US2Y/US10Y context → validate
-(usable data, required macro, staleness, extreme volatility) → deterministic TA → macro
-alignment/contradiction checks → Decision (`BUY BIAS` / `SELL BIAS` / `WAIT` /
-`NO CLEAR DIRECTION`) → deterministic explanation → text briefing / JSON tool result.
+**IMPLEMENTED (v0):** Observe 250 daily Gold bars + DXY/US2Y/US10Y context + high-impact USD
+calendar events → validate (usable data, required macro, staleness, extreme volatility) →
+deterministic TA → macro alignment/contradiction checks → scheduled-event risk → Decision
+(`BUY BIAS` / `SELL BIAS` / `WAIT` / `NO CLEAR DIRECTION`) → deterministic explanation →
+text briefing / JSON tool result.
 
 Buy/sell bias requires a strong Gold trend, at least two of momentum/structure/breakout,
 at least one confirming DXY or US10Y move, and no contradiction. Same-direction Gold/DXY
@@ -100,9 +106,17 @@ or Gold/US10Y is a contradiction and vetoes the bias, never a confirmation. Miss
 data, stale data, extreme volatility, and high volatility without a strong trend veto to WAIT.
 US2Y is context-only. `gold_snapshot_v1` thresholds are heuristics, not validated science.
 
-**PLANNED:** news and economic-calendar investigation, FedWatch/geopolitics, multi-timeframe
-context, specialist agents, master synthesis, alerts, history/outcome memory, and review.
-Gold Snapshot v0 is daily-only and does not fetch news/catalysts; it never executes trades.
+Scheduled-event rules: missing calendar data vetoes to WAIT; a high-impact USD event within
+±30 minutes is an event blackout and vetoes to WAIT; an event within 24 hours raises event
+risk and caps confidence at medium. Date-only or tentative events never get an invented time
+and do not trigger the blackout. A non-empty actual value means the event is released; recent
+releases are context-only, not future risk. Medium-impact and non-USD events do not elevate
+Gold Snapshot risk.
+
+**PLANNED:** news investigation, economic surprise/revisions/reaction, FedWatch/geopolitics,
+multi-timeframe context, specialist agents, master synthesis, alerts, history/outcome memory,
+and review. Gold Snapshot v0 is daily-only, now includes scheduled high-impact USD event risk,
+and still does not assess news, release surprises, or geopolitics; it never executes trades.
 
 ## 6. Model runtime (IMPLEMENTED — local runtime verified 2026-12-02)
 
@@ -110,7 +124,7 @@ llama.cpp CUDA 12.4 build **b12900** at `C:\Users\rmjaw\tools\llama.cpp-cuda`, s
 
 ## 7. Interfaces (IMPLEMENTED v0 subset; remaining PLANNED)
 
-CLI (`python -m jarvis_ext doctor|price|macro|ta|snapshot|ask`) + Python SDK implemented; `snapshot` renders a text briefing by default and `--format json` for machine output, while the `gold_snapshot` tool always returns JSON. FastAPI server (OpenAI-compatible) and thin dashboard planned. WorldMonitor runs as a separate optional Docker service.
+CLI (`python -m jarvis_ext doctor|price|macro|calendar|ta|snapshot|ask`) + Python SDK implemented; `calendar` returns JSON events, `snapshot` renders a text briefing by default and `--format json` for machine output, while the `gold_snapshot` tool always returns JSON. FastAPI server (OpenAI-compatible) and thin dashboard planned. WorldMonitor runs as a separate optional Docker service.
 
 ## 8. Boundaries
 

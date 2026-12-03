@@ -27,7 +27,13 @@ def _cmd_doctor(args: argparse.Namespace) -> int:
     print(f"intelligence.default_model: {config.intelligence.default_model}")
     key_state = "set" if resolve_api_key() else "missing"
     print(f"twelve_data_key: {key_state}")
-    for name in ("market_price", "macro", "technical_analysis", "gold_snapshot"):
+    for name in (
+        "market_price",
+        "macro",
+        "economic_calendar",
+        "technical_analysis",
+        "gold_snapshot",
+    ):
         state = "registered" if ToolRegistry.contains(name) else "missing"
         print(f"tool.{name}: {state}")
     resolved = get_engine(config, "llamacpp")
@@ -114,6 +120,32 @@ def _cmd_macro(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_calendar(args: argparse.Namespace) -> int:
+    from jarvis_ext.data import get_calendar_provider
+    from jarvis_ext.tools.calendar import EconomicCalendarTool
+
+    provider = get_calendar_provider()
+    try:
+        tool = EconomicCalendarTool(provider=provider)
+        result = tool.execute(
+            action=args.action,
+            currency=args.currency,
+            impact=args.impact,
+            hours=args.hours,
+            lookback_hours=args.lookback_hours,
+        )
+    finally:
+        close = getattr(provider, "close", None)
+        if callable(close):
+            close()
+    if not result.success:
+        print(f"error: {result.content}", file=sys.stderr)
+        return 1
+    payload = json.loads(result.content)
+    print(json.dumps(payload, ensure_ascii=False, indent=2, default=str))
+    return 0
+
+
 def _cmd_ta(args: argparse.Namespace) -> int:
     from jarvis_ext.data import get_price_provider
     from jarvis_ext.tools.technical import TechnicalAnalysisTool
@@ -140,7 +172,11 @@ def _cmd_ta(args: argparse.Namespace) -> int:
 
 
 def _cmd_snapshot(args: argparse.Namespace) -> int:
-    from jarvis_ext.data import get_macro_provider, get_price_provider
+    from jarvis_ext.data import (
+        get_calendar_provider,
+        get_macro_provider,
+        get_price_provider,
+    )
     from jarvis_ext.data.price import PriceError
     from jarvis_ext.snapshot import SnapshotError, render_text
     from jarvis_ext.ta import TAError
@@ -148,10 +184,12 @@ def _cmd_snapshot(args: argparse.Namespace) -> int:
 
     price_provider = get_price_provider()
     macro_provider = get_macro_provider()
+    calendar_provider = get_calendar_provider()
     try:
         tool = GoldSnapshotTool(
             price_provider=price_provider,
             macro_provider=macro_provider,
+            calendar_provider=calendar_provider,
         )
         snapshot = tool.build(
             symbol=args.symbol,
@@ -168,7 +206,7 @@ def _cmd_snapshot(args: argparse.Namespace) -> int:
         )
         return 1
     finally:
-        for provider in (price_provider, macro_provider):
+        for provider in (price_provider, macro_provider, calendar_provider):
             close = getattr(provider, "close", None)
             if callable(close):
                 close()
@@ -223,6 +261,14 @@ def main(argv: list[str] | None = None) -> int:
     macro.add_argument("--range", default="5d")
     macro.add_argument("--interval", default="1d")
     macro.set_defaults(func=_cmd_macro)
+
+    calendar = sub.add_parser("calendar", help="Fetch upcoming economic events")
+    calendar.add_argument("--action", choices=["upcoming"], default="upcoming")
+    calendar.add_argument("--currency", default="USD")
+    calendar.add_argument("--impact", default="high,medium")
+    calendar.add_argument("--hours", type=int, default=24)
+    calendar.add_argument("--lookback-hours", type=int, default=6)
+    calendar.set_defaults(func=_cmd_calendar)
 
     ta = sub.add_parser("ta", help="Run deterministic technical analysis")
     ta.add_argument("symbol")

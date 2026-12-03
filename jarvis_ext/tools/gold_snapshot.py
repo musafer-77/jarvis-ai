@@ -10,7 +10,12 @@ from openjarvis.core.registry import ToolRegistry
 from openjarvis.core.types import ToolResult
 from openjarvis.tools import BaseTool, ToolSpec
 
-from jarvis_ext.data import get_macro_provider, get_price_provider
+from jarvis_ext.data import (
+    get_calendar_provider,
+    get_macro_provider,
+    get_price_provider,
+)
+from jarvis_ext.data.calendar import CalendarError, CalendarProvider
 from jarvis_ext.data.macro import MacroProvider
 from jarvis_ext.data.price import (
     DEFAULT_INTERVAL,
@@ -18,6 +23,7 @@ from jarvis_ext.data.price import (
     PriceProvider,
     PriceQuote,
     normalize_symbol,
+    utc_now,
     validate_interval,
     validate_macro_quote,
     validate_outputsize,
@@ -25,6 +31,7 @@ from jarvis_ext.data.price import (
 )
 from jarvis_ext.snapshot import (
     MACRO_KEYS,
+    EventRiskParameters,
     GoldSnapshot,
     SnapshotError,
     SnapshotParameters,
@@ -50,13 +57,17 @@ class GoldSnapshotTool(BaseTool):
         *,
         price_provider: PriceProvider | None = None,
         macro_provider: MacroProvider | None = None,
+        calendar_provider: CalendarProvider | None = None,
         ta_params: TAParameters | None = None,
         snapshot_params: SnapshotParameters | None = None,
+        event_params: EventRiskParameters | None = None,
     ) -> None:
         self._price_provider = price_provider
         self._macro_provider = macro_provider
+        self._calendar_provider = calendar_provider
         self._ta_params = ta_params
         self._snapshot_params = snapshot_params
+        self._event_params = event_params or EventRiskParameters()
 
     def build(
         self,
@@ -64,6 +75,7 @@ class GoldSnapshotTool(BaseTool):
         symbol: str = "XAU/USD",
         interval: str = DEFAULT_INTERVAL,
         outputsize: int = _DEFAULT_OUTPUTSIZE,
+        generated_at: str | None = None,
     ) -> GoldSnapshot:
         resolved_symbol = normalize_symbol(symbol)
         if resolved_symbol != "XAU/USD":
@@ -76,17 +88,21 @@ class GoldSnapshotTool(BaseTool):
             raise ValueError(
                 "Gold Snapshot v0 requires at least 250 daily bars."
             )
+        resolved_generated_at = generated_at or utc_now()
 
         price_provider = self._price_provider or get_price_provider()
         owns_price = self._price_provider is None
+        macro_provider: MacroProvider | None = None
+        owns_macro = False
+        calendar_provider: CalendarProvider | None = None
+        owns_calendar = False
         try:
             macro_provider = self._macro_provider or get_macro_provider()
-        except Exception:
-            if owns_price:
-                _close(price_provider)
-            raise
-        owns_macro = self._macro_provider is None
-        try:
+            owns_macro = self._macro_provider is None
+            calendar_provider = (
+                self._calendar_provider or get_calendar_provider()
+            )
+            owns_calendar = self._calendar_provider is None
             series = validate_series(
                 price_provider.time_series(
                     resolved_symbol,
@@ -101,11 +117,25 @@ class GoldSnapshotTool(BaseTool):
                     macro[key] = validate_macro_quote(macro_provider.quote(key))
                 except (PriceError, ValueError) as exc:
                     warnings.append(f"{key} unavailable: {exc}")
+            calendar_events = None
+            try:
+                calendar_events = calendar_provider.events(
+                    currencies=("USD",),
+                    impacts=("high",),
+                    hours=self._event_params.window_hours,
+                    lookback_hours=self._event_params.lookback_hours,
+                    as_of=resolved_generated_at,
+                )
+            except (CalendarError, ValueError) as exc:
+                warnings.append(f"Economic calendar unavailable: {exc}")
             snapshot = build_gold_snapshot(
                 series,
                 macro,
                 ta_params=self._ta_params,
                 params=self._snapshot_params,
+                event_params=self._event_params,
+                calendar_events=calendar_events,
+                generated_at=resolved_generated_at,
             )
             if warnings:
                 quality = replace(
@@ -117,8 +147,10 @@ class GoldSnapshotTool(BaseTool):
         finally:
             if owns_price:
                 _close(price_provider)
-            if owns_macro:
+            if owns_macro and macro_provider is not None:
                 _close(macro_provider)
+            if owns_calendar and calendar_provider is not None:
+                _close(calendar_provider)
 
     @property
     def spec(self) -> ToolSpec:
@@ -126,9 +158,10 @@ class GoldSnapshotTool(BaseTool):
             name=_TOOL_NAME,
             description=(
                 "Build a deterministic Gold Snapshot from daily XAU/USD bars, "
-                "the DXY proxy and US 2Y/10Y yields. Returns BUY BIAS, SELL "
-                "BIAS, WAIT or NO CLEAR DIRECTION with evidence, contradictions "
-                "and confidence. Analysis only; news/events are not assessed."
+                "the DXY proxy, US 2Y/10Y yields and scheduled USD event risk. "
+                "Returns BUY BIAS, SELL BIAS, WAIT or NO CLEAR DIRECTION with "
+                "evidence, contradictions and confidence. Analysis only; news "
+                "is not assessed."
             ),
             parameters={
                 "type": "object",
@@ -164,7 +197,7 @@ class GoldSnapshotTool(BaseTool):
             timeout_seconds=45.0,
             required_capabilities=["network:fetch"],
             metadata={
-                "provider": "price_adapter+macro_adapter",
+                "provider": "price_adapter+macro_adapter+calendar_adapter",
                 "engine": "deterministic_gold_snapshot",
             },
         )
@@ -203,6 +236,16 @@ class GoldSnapshotTool(BaseTool):
                 "confidence": snapshot.confidence,
                 "missing": snapshot.missing,
                 "warnings": snapshot.quality.warnings,
+                "event_risk": (
+                    snapshot.event_risk.level
+                    if snapshot.event_risk is not None
+                    else "unknown"
+                ),
+                "calendar_available": (
+                    snapshot.event_risk.available
+                    if snapshot.event_risk is not None
+                    else False
+                ),
             },
         )
 
