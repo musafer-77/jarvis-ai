@@ -5,7 +5,7 @@ Kept in repo root. Updated every session/feature. (The `handoff` skill's temp co
 ---
 
 ## Current focus
-Phase 1: Gold Snapshot v0 is implemented end-to-end and reviewed. `gold_snapshot` fetches 250 daily Gold bars + DXY/US2Y/US10Y, runs deterministic TA, applies conservative macro-alignment rules, and always returns JSON; `snapshot` renders a text briefing (or JSON). 111 tests pass and a live briefing was verified. Review fixes await commit.
+Phase 1: Gold Snapshot v0 is implemented end-to-end and reviewed. `gold_snapshot` fetches 250 daily Gold bars + DXY/US2Y/US10Y, runs deterministic TA, applies conservative macro-alignment rules, and always returns JSON; `snapshot` renders a text briefing (or JSON). 111 tests pass and a live briefing was verified. Feature commit `da5e9d4`; review fixes `4c0a4ff`.
 
 ## Next action
 1. (Done) Runtime verified: llama.cpp CUDA b12900, LFM3 AD-Q4_K_M, `-ngl 99`, ctx 16384, ~50 t/s (RESEARCH §9, ADR-012).
@@ -17,7 +17,7 @@ Phase 1: Gold Snapshot v0 is implemented end-to-end and reviewed. `gold_snapshot
 7. (Done) TA code-review fixes: deterministic staleness/duplicates, midrank percentiles, trend-first regime, configurable ROC/volume periods; 72 tests pass.
 8. (Done) FRED CSV yields adapter (FRED primary for 2Y/5Y/10Y/30Y/13W, Yahoo fallback, daily only, negative values allowed); `US2Y` Yahoo fallback is `2YY=F` futures, labeled; 86 tests pass.
 9. (Done) Gold Snapshot v0: `jarvis_ext/snapshot/`, `gold_snapshot` tool, `snapshot` CLI, conservative rule engine, text/JSON output, 24 tests, live verified; committed `da5e9d4`.
-10. (In progress) Code-review fixes applied: same-direction macro is a hard veto, tool errors are JSON, XAU/USD + daily + >=250 bars enforced, 2-3 technical confirmations, US2Y context-only, alerts/history labeled unavailable; 111 tests pass. Commit fixes next.
+10. (Done) Code-review fixes applied: same-direction macro is a hard veto, tool errors are JSON, XAU/USD + daily + >=250 bars enforced, 2-3 technical confirmations, US2Y context-only, alerts/history labeled unavailable; 111 tests pass; committed `4c0a4ff`.
 11. Next feature slice: news/economic-calendar adapters or multi-timeframe context.
 
 ## Suggested skills for next session

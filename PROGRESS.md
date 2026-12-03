@@ -7,8 +7,8 @@ Updated every feature.
 ## Snapshot (2026-12-03)
 - **Phase:** 1 — Gold Snapshot v0 implemented end-to-end
 - **Status:** OpenJarvis `LlamaCppEngine` wired to local llama.cpp (`lfm3`, `:8080`); provider-neutral `market_price` + `macro` (FRED primary yields, Yahoo fallback/DXY) + `technical_analysis` + `gold_snapshot` tools; 111 pytest tests pass; live `snapshot` briefing verified as `WAIT` after the same-direction macro veto fix; `doctor`/`price`/`macro`/`ta`/`snapshot`/`ask` available.
-- **Last feature commit:** `da5e9d4 feat(snapshot): add deterministic gold snapshot v0` (review fixes pending commit)
-- **Next step:** commit review fixes; then news/economic-calendar and multi-timeframe remain planned.
+- **Last feature commit:** `da5e9d4 feat(snapshot): add deterministic gold snapshot v0`; review fixes `4c0a4ff fix(snapshot): harden gold snapshot after review`
+- **Next step:** news/economic-calendar and multi-timeframe remain planned.
 
 ## Done
 - Hardware/environment detected and recorded.
@@ -53,7 +53,7 @@ Updated every feature.
 - Code-review fixes: same-direction Gold/DXY or Gold/US10Y is now neutral evidence plus a hard macro-conflict veto (never a confirmation); US2Y context flags same-direction moves without affecting the decision; tool errors are JSON; tool enforces XAU/USD, daily bars and >=250 bars; confidence requires 2-3 technical confirmations; DXY no longer emits meaningless bps; shared macro keys; unexpected errors include the exception type; alerts/history labeled unavailable.
 
 ## In progress
-- Phase 1: Gold Snapshot v0 is implemented, live-verified, reviewed, and committed; review fixes await commit.
+- Phase 1: Gold Snapshot v0 is implemented, live-verified, reviewed, and committed (`4c0a4ff`).
 
 ## Blockers
 - None for now.
