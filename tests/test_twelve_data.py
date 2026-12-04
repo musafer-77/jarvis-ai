@@ -108,6 +108,7 @@ def test_time_series_builds_bars() -> None:
     def handler(request: httpx.Request) -> httpx.Response:
         assert request.url.params.get("interval") == "1day"
         assert request.url.params.get("outputsize") == "2"
+        assert request.url.params.get("timezone") == "UTC"
         return httpx.Response(
             200,
             json={

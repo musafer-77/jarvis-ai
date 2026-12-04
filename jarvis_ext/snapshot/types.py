@@ -13,6 +13,11 @@ Bias = Literal["buy_bias", "sell_bias", "wait", "no_clear_direction"]
 Confidence = Literal["low", "medium", "high"]
 EvidenceStance = Literal["bullish", "bearish", "neutral", "unavailable"]
 EventRiskLevel = Literal["low", "elevated", "imminent", "unknown"]
+TimeframeRole = Literal["weekly", "four_hour"]
+TimeframeAlignment = Literal["confirms", "opposes", "neutral", "unavailable"]
+WEEKLY_CONTEXT_INTERVAL = "1week"
+FOUR_HOUR_CONTEXT_INTERVAL = "4h"
+FOUR_HOUR_STALE_AFTER_BARS = 20.0
 
 BIAS_LABELS: dict[Bias, str] = {
     "buy_bias": "BUY BIAS",
@@ -27,7 +32,9 @@ DISCLAIMER = (
 )
 
 LIMITATIONS: tuple[str, ...] = (
-    "Daily timeframe only; multi-timeframe context is deferred.",
+    "The decision timeframe is daily; weekly and 4H are context only.",
+    "Weekly and 4H use the same v0 TA thresholds as daily; per-timeframe "
+    "calibration is deferred.",
     "Economic-calendar risk is assessed only from scheduled third-party events; "
     "news, FedWatch and geopolitics are not assessed.",
     "Calendar times, importance and releases can change; a valid empty calendar "
@@ -48,7 +55,7 @@ class SnapshotParameters:
     yield_move_bps: float = 4.0
     gold_move_pct: float = 0.05
     min_technical_confirmations: int = 2
-    rules_version: str = "gold_snapshot_v1"
+    rules_version: str = "gold_snapshot_v2"
 
     def __post_init__(self) -> None:
         for name in ("dxy_move_pct", "yield_move_bps", "gold_move_pct"):
@@ -161,6 +168,35 @@ class Explanation:
 
 
 @dataclass(frozen=True, slots=True)
+class TimeframeContext:
+    role: TimeframeRole
+    interval: str
+    analysis: TechnicalAnalysis | None
+    available: bool
+    alignment: TimeframeAlignment
+    note: str
+
+    def __post_init__(self) -> None:
+        if self.role not in ("weekly", "four_hour"):
+            raise ValueError("timeframe role is invalid.")
+        if not isinstance(self.interval, str) or not self.interval.strip():
+            raise ValueError("timeframe interval must be a non-empty string.")
+        if not isinstance(self.available, bool):
+            raise ValueError("timeframe available must be a boolean.")
+        if self.alignment not in ("confirms", "opposes", "neutral", "unavailable"):
+            raise ValueError("timeframe alignment is invalid.")
+        if not isinstance(self.note, str) or not self.note.strip():
+            raise ValueError("timeframe note must be a non-empty string.")
+        if self.available and self.analysis is None:
+            raise ValueError("available timeframe context requires an analysis.")
+        if (
+            self.analysis is not None
+            and self.analysis.interval != self.interval
+        ):
+            raise ValueError("timeframe analysis interval does not match.")
+
+
+@dataclass(frozen=True, slots=True)
 class GoldSnapshot:
     symbol: str
     interval: str
@@ -179,6 +215,8 @@ class GoldSnapshot:
     explanation: Explanation
     rules_version: str
     event_risk: EventRisk | None = None
+    weekly_context: TimeframeContext | None = None
+    four_hour_context: TimeframeContext | None = None
     disclaimer: str = DISCLAIMER
 
 
@@ -199,4 +237,10 @@ __all__ = [
     "SnapshotError",
     "SnapshotParameters",
     "SnapshotQuality",
+    "FOUR_HOUR_CONTEXT_INTERVAL",
+    "FOUR_HOUR_STALE_AFTER_BARS",
+    "WEEKLY_CONTEXT_INTERVAL",
+    "TimeframeAlignment",
+    "TimeframeContext",
+    "TimeframeRole",
 ]

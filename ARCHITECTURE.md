@@ -76,7 +76,7 @@ Provider-independent, one interface each. Primary / fallback:
 
 | Need | Primary | Fallback | Notes |
 |---|---|---|---|
-| Gold/FX price | Twelve Data (free 800/day) | yfinance, Stooq | **IMPLEMENTED** (`market_price`); fallbacks PLANNED |
+| Gold/FX price | Twelve Data (free 800/day) | yfinance, Stooq | **IMPLEMENTED** (`market_price`); `1day`/`1week`/`4h` verified for Gold; fallbacks PLANNED |
 | Yields | FRED CSV (`DGS2`/`DGS5`/`DGS10`/`DGS30`, `DTB3`) | Yahoo `^TNX`/`^TYX`/`^FVX`/`^IRX`; `2YY=F` for 2Y | **IMPLEMENTED** (`macro`, FRED primary + Yahoo fallback); daily only; negative values allowed; 2Y fallback is futures-labeled |
 | DXY proxy | Yahoo `DX-Y.NYB` | FRED `DTWEXBGS` — PLANNED | **IMPLEMENTED** (`macro`); unofficial/delayed feed — label as proxy, never official ICE DXY |
 | Econ calendar | ShowMyTrades public API | FXMacroData USD API | **IMPLEMENTED** (`economic_calendar` + Gold Snapshot event risk); fallback only on provider failure; attribution/ToS open; Forex Factory excluded |
@@ -90,21 +90,26 @@ Calendar scope: the Gold Snapshot evaluates **high-impact USD** events only; the
 
 **IMPLEMENTED (`jarvis_ext/ta/`, pure Python stdlib):** SMA/EMA, RSI, ATR, ADX/+DI/-DI, Bollinger Bands, ROC, swing highs/lows, support/resistance, market structure, trend/regime, breakout/breakdown, volatility percentile, momentum, basic anomalies (ATR expansion, abnormal candle, gap, sharp move), and data-quality flags (insufficient, stale, duplicates, large gaps). `analyze(series, params)` returns evidence, contradictions, and a regime; it never emits BUY/SELL. Configurable `TAParameters`; v0 thresholds are heuristics, not validated science. No LLM-invented numbers. Staleness is relative to `series.fetched_at`; duplicate timestamps collapse deterministically; percentile rank is midranked; a strong trend takes regime precedence over breakout/high-volatility labels. ROC and volume periods are configurable.
 
+The Gold Snapshot runs the same engine on weekly and 4H context series; weekly/4H are context only and do not replace the daily decision model.
+
 **PLANNED:** cross-market divergence, economic surprise, advanced anomaly/correlation analysis, and validated per-asset/timeframe calibration.
 
 ## 5. Pipeline (IMPLEMENTED v0 subset; remaining PLANNED)
 
-**IMPLEMENTED (v0):** Observe 250 daily Gold bars + DXY/US2Y/US10Y context + high-impact USD
-calendar events → validate (usable data, required macro, staleness, extreme volatility) →
-deterministic TA → macro alignment/contradiction checks → scheduled-event risk → Decision
-(`BUY BIAS` / `SELL BIAS` / `WAIT` / `NO CLEAR DIRECTION`) → deterministic explanation →
+**IMPLEMENTED (v0):** Observe 250 daily Gold bars + 250 weekly and 4H context bars +
+DXY/US2Y/US10Y context + high-impact USD calendar events -> validate (usable data, required
+macro, staleness, extreme volatility) -> deterministic TA -> weekly/4H context alignment ->
+macro alignment/contradiction checks -> scheduled-event risk -> Decision
+(`BUY BIAS` / `SELL BIAS` / `WAIT` / `NO CLEAR DIRECTION`) -> deterministic explanation ->
 text briefing / JSON tool result.
 
 Buy/sell bias requires a strong Gold trend, at least two of momentum/structure/breakout,
 at least one confirming DXY or US10Y move, and no contradiction. Same-direction Gold/DXY
 or Gold/US10Y is a contradiction and vetoes the bias, never a confirmation. Missing required
 data, stale data, extreme volatility, and high volatility without a strong trend veto to WAIT.
-US2Y is context-only. `gold_snapshot_v1` thresholds are heuristics, not validated science.
+US2Y is context-only. A usable, complete weekly context with a strong opposing trend also vetoes
+to WAIT; missing/incomplete weekly caps confidence at medium, and a 4H conflict is a warning
+only. `gold_snapshot_v2` thresholds are heuristics, not validated science.
 
 Scheduled-event rules: missing calendar data vetoes to WAIT; a high-impact USD event within
 ±30 minutes is an event blackout and vetoes to WAIT; an event within 24 hours raises event
@@ -114,9 +119,10 @@ releases are context-only, not future risk. Medium-impact and non-USD events do 
 Gold Snapshot risk.
 
 **PLANNED:** news investigation, economic surprise/revisions/reaction, FedWatch/geopolitics,
-multi-timeframe context, specialist agents, master synthesis, alerts, history/outcome memory,
-and review. Gold Snapshot v0 is daily-only, now includes scheduled high-impact USD event risk,
-and still does not assess news, release surprises, or geopolitics; it never executes trades.
+per-timeframe TA calibration, specialist agents, master synthesis, alerts, history/outcome memory,
+and review. Gold Snapshot v0 uses daily decisions with weekly/4H context and scheduled
+high-impact USD event risk; it still does not assess news, release surprises, or geopolitics,
+and never executes trades.
 
 ## 6. Model runtime (IMPLEMENTED — local runtime verified 2026-12-02)
 

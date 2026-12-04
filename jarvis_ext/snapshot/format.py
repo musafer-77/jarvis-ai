@@ -3,7 +3,12 @@
 from __future__ import annotations
 
 from jarvis_ext.data.calendar import CalendarEvent
-from jarvis_ext.snapshot.types import BIAS_LABELS, GoldSnapshot, MacroReading
+from jarvis_ext.snapshot.types import (
+    BIAS_LABELS,
+    GoldSnapshot,
+    MacroReading,
+    TimeframeContext,
+)
 
 
 def render_text(snapshot: GoldSnapshot) -> str:
@@ -47,6 +52,13 @@ def render_text(snapshot: GoldSnapshot) -> str:
         lines.append(f"  {event_risk.summary}")
         for event in event_risk.events:
             lines.append(_event_line(event))
+
+    lines.extend(["", "Timeframe context"])
+    for label, context in (
+        ("Weekly", snapshot.weekly_context),
+        ("4H", snapshot.four_hour_context),
+    ):
+        lines.append(f"  {label}: {_context_line(context)}")
 
     lines.extend(
         [
@@ -103,6 +115,13 @@ def _macro_line(reading: MacroReading) -> str:
         value = f"{reading.price:.2f}"
         change = _pct(reading.percent_change)
     return f"  {reading.key}: {value} ({change}) source={source} as_of={as_of}"
+
+
+def _context_line(context: TimeframeContext | None) -> str:
+    if context is None:
+        return "not provided"
+    availability = "available" if context.available else "unavailable"
+    return f"{context.alignment} ({availability}); {context.note}"
 
 
 def _event_line(event: CalendarEvent) -> str:

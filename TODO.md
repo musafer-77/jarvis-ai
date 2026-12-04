@@ -33,11 +33,11 @@ Granular, current work. Phase-level view in `TASKS.md`. Updated every feature.
 - [x] Calendar/event-risk tests; 146 tests pass
 - [ ] Live/network timeout tests for Gold Snapshot (mocked timeouts exist in adapter tests)
 - [ ] Add a lint/typecheck command (none configured yet)
-- [ ] Multi-timeframe context (daily decision + weekly/4h, 250 bars each; weekly veto, missing-weekly cap, 4h warnings) — next feature slice
+- [x] Multi-timeframe context (daily decision + weekly/4h, 250 bars each; weekly veto, missing-weekly cap, 4h warnings)
 - [ ] Resolve ShowMyTrades attribution and FXMacroData ToS questions (`OPEN_QUESTIONS` #13/#14)
 
 ## Backlog (captured, not now)
-- [ ] Per-asset/timeframe TA threshold calibration (global `TAParameters` in v0)
+- [ ] Per-asset/timeframe TA threshold calibration (weekly/4H currently reuse daily `TAParameters`)
 - [ ] Economic surprise/revisions/reaction analysis
 - [ ] Specialist agents (Gold/Forex/USD/News/Econ/Fed/Risk/Regime/Global)
 - [ ] Scheduler-driven adaptive monitoring

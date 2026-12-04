@@ -24,8 +24,12 @@ def _series(
     band: float = 1.0,
     shrink_band: bool = False,
     fetched_at: str | None = None,
+    interval: str = "1day",
+    end_offset_days: int = 0,
 ) -> PriceSeries:
-    start = datetime.now(timezone.utc).date() - timedelta(days=len(closes) - 1)
+    start = datetime.now(timezone.utc).date() - timedelta(
+        days=len(closes) - 1 + end_offset_days
+    )
     bars: list[PriceBar] = []
     for index, close in enumerate(closes):
         width = (
@@ -45,7 +49,7 @@ def _series(
         )
     return PriceSeries(
         symbol="XAU/USD",
-        interval="1day",
+        interval=interval,
         source="fake_price",
         fetched_at=fetched_at
         or datetime.now(timezone.utc).isoformat(timespec="seconds"),
@@ -139,6 +143,7 @@ def test_clean_confirmation_can_reach_high_confidence() -> None:
     snapshot = _build(
         _series(BULL_CLOSES),
         _macro(dxy_change=-0.5, yield_change=-0.05, two_year_change=-0.03),
+        weekly=_series(BULL_CLOSES, interval="1week"),
         ta_params=TAParameters(rsi_overbought=100.0, rsi_oversold=0.0),
         generated_at="2026-12-03T00:00:00+00:00",
     )
@@ -146,6 +151,188 @@ def test_clean_confirmation_can_reach_high_confidence() -> None:
     assert snapshot.bias == "buy_bias"
     assert snapshot.confidence == "high"
     assert snapshot.contradictions == ()
+    assert snapshot.weekly_context is not None
+    assert snapshot.weekly_context.alignment == "confirms"
+
+
+def test_missing_weekly_context_caps_confidence_at_medium() -> None:
+    snapshot = _build(
+        _series(BULL_CLOSES),
+        _macro(dxy_change=-0.5, yield_change=-0.05, two_year_change=-0.03),
+        ta_params=TAParameters(rsi_overbought=100.0, rsi_oversold=0.0),
+        generated_at="2026-12-03T00:00:00+00:00",
+    )
+
+    assert snapshot.bias == "buy_bias"
+    assert snapshot.confidence == "medium"
+    assert snapshot.weekly_context is None
+    assert any(
+        "Weekly context is unavailable" in reason
+        for reason in snapshot.confidence_reasons
+    )
+
+
+def test_incomplete_weekly_context_caps_confidence_at_medium() -> None:
+    snapshot = _build(
+        _series(BULL_CLOSES),
+        _macro(dxy_change=-0.5, yield_change=-0.05, two_year_change=-0.03),
+        weekly=_series(BULL_CLOSES[:100], interval="1week"),
+        ta_params=TAParameters(rsi_overbought=100.0, rsi_oversold=0.0),
+        generated_at="2026-12-03T00:00:00+00:00",
+    )
+
+    assert snapshot.bias == "buy_bias"
+    assert snapshot.confidence == "medium"
+    assert snapshot.weekly_context is not None
+    assert snapshot.weekly_context.available is False
+    assert "only 100 of 250 bars" in snapshot.weekly_context.note
+    assert snapshot.weekly_context.note in snapshot.quality.warnings
+
+
+def test_strong_weekly_opposition_forces_wait() -> None:
+    snapshot = _build(
+        _series(BULL_CLOSES),
+        _macro(dxy_change=-0.5, yield_change=-0.05, two_year_change=-0.03),
+        weekly=_series(BEAR_CLOSES, interval="1week"),
+        generated_at="2026-12-03T00:00:00+00:00",
+    )
+
+    assert snapshot.weekly_context is not None
+    assert snapshot.weekly_context.alignment == "opposes"
+    assert snapshot.bias == "wait"
+    assert "Weekly trend is strongly bearish" in snapshot.decision_reason
+
+
+def test_incomplete_weekly_does_not_veto_bias() -> None:
+    snapshot = _build(
+        _series(BULL_CLOSES),
+        _macro(dxy_change=-0.5, yield_change=-0.05, two_year_change=-0.03),
+        weekly=_series(BEAR_CLOSES[:100], interval="1week"),
+        ta_params=TAParameters(rsi_overbought=100.0, rsi_oversold=0.0),
+        generated_at="2026-12-03T00:00:00+00:00",
+    )
+
+    assert snapshot.weekly_context is not None
+    assert snapshot.weekly_context.available is False
+    assert snapshot.bias == "buy_bias"
+    assert snapshot.confidence == "medium"
+
+
+def test_four_hour_conflict_is_context_only() -> None:
+    snapshot = _build(
+        _series(BULL_CLOSES),
+        _macro(dxy_change=-0.5, yield_change=-0.05, two_year_change=-0.03),
+        weekly=_series(BULL_CLOSES, interval="1week"),
+        four_hour=_series(BEAR_CLOSES, interval="4h"),
+        ta_params=TAParameters(rsi_overbought=100.0, rsi_oversold=0.0),
+        generated_at="2026-12-03T00:00:00+00:00",
+    )
+
+    assert snapshot.four_hour_context is not None
+    assert snapshot.four_hour_context.alignment == "opposes"
+    assert snapshot.bias == "buy_bias"
+    assert snapshot.confidence == "high"
+    assert any(
+        "4H trend" in item for item in snapshot.contradictions
+    )
+
+
+def test_four_hour_uses_looser_staleness_than_weekly() -> None:
+    snapshot = _build(
+        _series(BULL_CLOSES),
+        _macro(dxy_change=-0.5, yield_change=-0.05, two_year_change=-0.03),
+        weekly=_series(
+            BULL_CLOSES, interval="1week", end_offset_days=10
+        ),
+        four_hour=_series(
+            BEAR_CLOSES, interval="4h", end_offset_days=10
+        ),
+        ta_params=TAParameters(rsi_overbought=100.0, rsi_oversold=0.0),
+        generated_at="2026-12-03T00:00:00+00:00",
+    )
+
+    assert snapshot.weekly_context is not None
+    assert snapshot.weekly_context.available is False
+    assert snapshot.four_hour_context is not None
+    assert snapshot.four_hour_context.available is True
+    assert snapshot.four_hour_context.alignment == "opposes"
+    assert snapshot.confidence == "medium"
+
+
+def test_incomplete_four_hour_context_still_warns() -> None:
+    snapshot = _build(
+        _series(BULL_CLOSES),
+        _macro(dxy_change=-0.5, yield_change=-0.05, two_year_change=-0.03),
+        weekly=_series(BULL_CLOSES, interval="1week"),
+        four_hour=_series(BEAR_CLOSES[:100], interval="4h"),
+        ta_params=TAParameters(rsi_overbought=100.0, rsi_oversold=0.0),
+        generated_at="2026-12-03T00:00:00+00:00",
+    )
+
+    assert snapshot.four_hour_context is not None
+    assert snapshot.four_hour_context.available is True
+    assert snapshot.four_hour_context.alignment == "opposes"
+    assert "Only 100 of 250 bars" in snapshot.four_hour_context.note
+    assert snapshot.four_hour_context.note in snapshot.quality.warnings
+    assert snapshot.bias == "buy_bias"
+    assert snapshot.confidence == "high"
+
+
+def test_four_hour_staleness_is_fixed_at_twenty_bars() -> None:
+    snapshot = _build(
+        _series(BULL_CLOSES),
+        _macro(dxy_change=-0.5, yield_change=-0.05, two_year_change=-0.03),
+        weekly=_series(BULL_CLOSES, interval="1week"),
+        four_hour=_series(
+            BEAR_CLOSES, interval="4h", end_offset_days=25
+        ),
+        ta_params=TAParameters(
+            stale_after_bars=30.0,
+            rsi_overbought=100.0,
+            rsi_oversold=0.0,
+        ),
+        generated_at="2026-12-03T00:00:00+00:00",
+    )
+
+    assert snapshot.four_hour_context is not None
+    assert snapshot.four_hour_context.available is False
+
+
+def test_context_with_wrong_interval_is_unavailable() -> None:
+    snapshot = _build(
+        _series(BULL_CLOSES),
+        _macro(dxy_change=-0.5, yield_change=-0.05, two_year_change=-0.03),
+        weekly=_series(BULL_CLOSES, interval="1day"),
+        four_hour=_series(BULL_CLOSES, interval="1day"),
+        ta_params=TAParameters(rsi_overbought=100.0, rsi_oversold=0.0),
+        generated_at="2026-12-03T00:00:00+00:00",
+    )
+
+    assert snapshot.weekly_context is not None
+    assert snapshot.weekly_context.available is False
+    assert "expected 1week" in snapshot.weekly_context.note
+    assert snapshot.four_hour_context is not None
+    assert snapshot.four_hour_context.available is False
+    assert "expected 4h" in snapshot.four_hour_context.note
+    assert snapshot.bias == "buy_bias"
+    assert snapshot.confidence == "medium"
+
+
+def test_render_text_contains_timeframe_context() -> None:
+    snapshot = _build(
+        _series(BULL_CLOSES),
+        _macro(dxy_change=-0.5, yield_change=-0.05, two_year_change=-0.03),
+        weekly=_series(BULL_CLOSES, interval="1week"),
+        four_hour=_series(BEAR_CLOSES, interval="4h"),
+        ta_params=TAParameters(rsi_overbought=100.0, rsi_oversold=0.0),
+        generated_at="2026-12-03T00:00:00+00:00",
+    )
+
+    text = render_text(snapshot)
+
+    assert "Timeframe context" in text
+    assert "Weekly: confirms" in text
+    assert "4H: opposes" in text
 
 
 def test_missing_required_macro_forces_wait() -> None:
@@ -347,6 +534,7 @@ def test_event_outside_window_does_not_cap_confidence() -> None:
     snapshot = _build(
         _series(BULL_CLOSES),
         _macro(dxy_change=-0.5, yield_change=-0.05, two_year_change=-0.03),
+        weekly=_series(BULL_CLOSES, interval="1week"),
         ta_params=TAParameters(rsi_overbought=100.0, rsi_oversold=0.0),
         calendar_events=(_event("2026-12-05T12:00:00+00:00"),),
         generated_at="2026-12-03T00:00:00+00:00",

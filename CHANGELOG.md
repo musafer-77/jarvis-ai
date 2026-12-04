@@ -4,6 +4,17 @@ Append-only. Newest under "Unreleased".
 
 ## Unreleased
 
+### 2026-12-04 — Phase 1: multi-timeframe context
+- Added `TimeframeContext` and weekly/4H context to the Gold Snapshot; bumped rules to `gold_snapshot_v2`. Daily remains the decision timeframe.
+- Weekly context: a usable, complete strong opposing trend vetoes to WAIT; missing/incomplete weekly caps confidence at medium without forcing WAIT; weak/neutral weekly has no effect.
+- 4H context: opposing trend or momentum adds a contradiction/warning only; it never changes bias or confidence. 4H uses a ~80-hour staleness threshold for weekend/holiday tolerance.
+- `gold_snapshot` now fetches 250 daily, weekly, and 4H `XAU/USD` bars; weekly/4H always use a fixed 250-bar context request. Weekly/4H fetch, validation, interval, symbol, or quality failures degrade to warnings; only daily failure is fatal.
+- Twelve Data `/time_series` now sends `timezone=UTC`; Basic-plan 250-bar depth for `1week` and `4h` was verified live.
+- Text and JSON output include weekly/4H context; tool metadata exposes both alignments.
+- Added multi-timeframe tests (weekly veto, missing/incomplete weekly cap, 4H warning-only, staleness override, validation, rendering) plus tool/adapter coverage; 158 pytest tests pass.
+- Live `snapshot --format json` returned `gold_snapshot_v2` with 250-bar weekly/4H contexts and no warnings.
+- Added ADR-020 and updated architecture, research, progress, todo/tasks, handoff, project status, and roadmap.
+
 ### 2026-12-03 — Phase 8: economic calendar + event risk
 - Added `jarvis_ext/data/calendar.py`: provider-neutral `CalendarProvider`/`CalendarEvent`, ShowMyTrades primary, FXMacroData USD fallback, UTC normalization, text sanitization, date-only/tentative handling, and fallback only on provider failure/malformed data.
 - Added `jarvis_ext/snapshot/events.py` and integrated deterministic event risk into the Gold Snapshot: missing calendar → WAIT; high-impact USD within ±30 minutes → blackout/WAIT; within 24 hours → elevated and confidence capped at medium; released events are context-only.

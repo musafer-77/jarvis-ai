@@ -15,7 +15,7 @@ from jarvis_ext.tools.gold_snapshot import GoldSnapshotTool
 BULL_CLOSES = [100.0 + index * 0.4 + 5.0 * math.sin(index / 10.0) for index in range(260)]
 
 
-def _series() -> PriceSeries:
+def _series(interval: str = "1day") -> PriceSeries:
     start = datetime.now(timezone.utc).date() - timedelta(days=len(BULL_CLOSES) - 1)
     bars = tuple(
         PriceBar(
@@ -30,7 +30,7 @@ def _series() -> PriceSeries:
     )
     return PriceSeries(
         symbol="XAU/USD",
-        interval="1day",
+        interval=interval,
         source="fake_price",
         fetched_at=datetime.now(timezone.utc).isoformat(timespec="seconds"),
         bars=bars,
@@ -56,17 +56,29 @@ def _quote(key: str, price: float, change: float, pct: float | None = None) -> P
 class _FakePriceProvider:
     name = "fake_price"
 
-    def __init__(self, series: PriceSeries | None = None, error: bool = False) -> None:
+    def __init__(
+        self,
+        series: PriceSeries | None = None,
+        error: bool = False,
+        fail_intervals: set[str] | None = None,
+    ) -> None:
         self._series = series or _series()
         self._error = error
+        self._fail_intervals = fail_intervals or set()
         self.closed = False
+        self.calls: list[tuple[str, str, int]] = []
 
     def time_series(
         self, symbol: str, *, interval: str = "1day", outputsize: int = 30
     ) -> PriceSeries:
+        self.calls.append((symbol, interval, outputsize))
         if self._error:
             raise PriceError("price provider unavailable")
-        return self._series
+        if interval in self._fail_intervals:
+            raise PriceError(f"{interval} unavailable")
+        if interval == self._series.interval:
+            return self._series
+        return _series(interval)
 
     def close(self) -> None:
         self.closed = True
@@ -122,11 +134,14 @@ class _FakeCalendarProvider:
 def _tool(
     *,
     price_error: bool = False,
+    price_fail_intervals: set[str] | None = None,
     macro_fail: set[str] | None = None,
     calendar: _FakeCalendarProvider | None = None,
 ) -> GoldSnapshotTool:
     return GoldSnapshotTool(
-        price_provider=_FakePriceProvider(error=price_error),
+        price_provider=_FakePriceProvider(
+            error=price_error, fail_intervals=price_fail_intervals
+        ),
         macro_provider=_FakeMacroProvider(fail=macro_fail),
         calendar_provider=calendar or _FakeCalendarProvider(),
     )
@@ -135,17 +150,63 @@ def _tool(
 def test_tool_builds_snapshot_and_returns_json() -> None:
     tool = _tool()
     snapshot = tool.build(symbol="GOLD")
-    result = tool.execute(action="snapshot", symbol="GOLD", outputsize=260)
 
     assert snapshot.bias == "buy_bias"
     assert snapshot.technical.symbol == "XAU/USD"
+    assert snapshot.weekly_context is not None
+    assert snapshot.weekly_context.alignment == "confirms"
+    assert snapshot.four_hour_context is not None
+    assert snapshot.four_hour_context.alignment == "confirms"
+    tool._price_provider.calls.clear()
+    result = tool.execute(action="snapshot", symbol="GOLD", outputsize=260)
     assert result.success is True
     payload = json.loads(result.content)
     assert payload["bias"] == "buy_bias"
     assert payload["action"] == "snapshot"
+    assert payload["weekly_context"]["alignment"] == "confirms"
+    assert payload["four_hour_context"]["alignment"] == "confirms"
     assert result.metadata["provider"] == "fake_price"
     assert "fake_macro" in result.metadata["sources"]
     assert result.metadata["missing"] == ()
+    assert result.metadata["weekly_context"] == "confirms"
+    assert result.metadata["four_hour_context"] == "confirms"
+    assert tool._price_provider.calls == [
+        ("XAU/USD", "1day", 260),
+        ("XAU/USD", "1week", 250),
+        ("XAU/USD", "4h", 250),
+    ]
+
+
+def test_tool_degrades_when_weekly_context_fails() -> None:
+    tool = _tool(price_fail_intervals={"1week"})
+    result = tool.execute(action="snapshot", symbol="GOLD")
+
+    assert result.success is True
+    payload = json.loads(result.content)
+    assert payload["bias"] == "buy_bias"
+    assert payload["weekly_context"] is None
+    assert payload["four_hour_context"]["alignment"] == "confirms"
+    assert any(
+        "Weekly context unavailable" in item
+        for item in payload["quality"]["warnings"]
+    )
+    assert result.metadata["weekly_context"] == "not_provided"
+
+
+def test_tool_degrades_when_four_hour_context_fails() -> None:
+    tool = _tool(price_fail_intervals={"4h"})
+    result = tool.execute(action="snapshot", symbol="GOLD")
+
+    assert result.success is True
+    payload = json.loads(result.content)
+    assert payload["bias"] == "buy_bias"
+    assert payload["weekly_context"]["alignment"] == "confirms"
+    assert payload["four_hour_context"] is None
+    assert any(
+        "4H context unavailable" in item
+        for item in payload["quality"]["warnings"]
+    )
+    assert result.metadata["four_hour_context"] == "not_provided"
 
 
 def test_tool_degrades_cleanly_when_macro_quote_fails() -> None:
@@ -196,7 +257,7 @@ def test_tool_requires_250_bars() -> None:
     result = tool.execute(action="snapshot", symbol="GOLD", outputsize=100)
 
     assert result.success is False
-    assert "250 daily bars" in json.loads(result.content)["error"]
+    assert "250 bars per timeframe" in json.loads(result.content)["error"]
 
 
 def test_tool_spec_is_finance_and_registered() -> None:

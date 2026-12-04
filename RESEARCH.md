@@ -107,3 +107,14 @@ Cloned to `openjarvis/` (shallow). Evidence:
 - **Forex Factory (VERIFIED FINDING — rejected):** terms prohibit copying/redistribution, and its weekly export lacks actuals. It is not used.
 - **Implementation behavior (VERIFIED via tests):** fallback is used only when the primary provider fails or returns malformed data, not when it returns a valid empty calendar. Date-only and tentative events never get an invented time. The Gold Snapshot evaluates high-impact USD events only; missing calendar data forces WAIT, ±30 minutes is a blackout, and a 24-hour window caps confidence at medium.
 - **Live verification (VERIFIED 2026-12-03):** `python -m jarvis_ext calendar --hours 24 --impact high,medium --lookback-hours 6` returned 18 events; `python -m jarvis_ext snapshot --format json` completed with event risk integrated.
+
+## 12. Multi-timeframe price depth + context (VERIFIED live 2026-12-04)
+- **Twelve Data interval support (VERIFIED):** the Basic plan accepts `4h` and `1week` for `XAU/USD`; `outputsize` accepts 1–5000. Each `/time_series` request consumes one credit.
+- **`1week` depth (VERIFIED live):** a 250-bar request returned 250 bars, first `2022-02-21`, last `2026-11-30`; the full history reaches `1970-01-05`.
+- **`4h` depth (VERIFIED live):** a 250-bar request returned 250 bars, first `2026-10-23 04:00:00`, last `2026-12-03 16:00:00`; the full history reaches `2020-01-24 11:00:00`.
+- **`1day` depth (VERIFIED live):** a 250-bar request returned 250 bars, first `2026-01-08`, last `2026-12-03`.
+- **Timezone (VERIFIED behavior):** `/time_series` now sends `timezone=UTC`; Twelve Data ignores it for daily/weekly bars and uses it for intraday timestamps.
+- **Plan limits (VERIFIED):** Basic allows 8 credits/minute and 800/day. A multi-timeframe snapshot consumes 3 credits (daily + weekly + 4h), so the rate limit is the practical constraint (~266 snapshots/day).
+- **Symbol classification (VERIFIED):** the pricing table marks Basic commodities as “No”, but `XAU/USD` is classified as forex and works on Basic.
+- **Implemented context rules (VERIFIED via tests):** daily remains the decision timeframe. A strong weekly trend opposing the daily setup vetoes to WAIT only when the weekly context is usable and complete; missing/incomplete weekly caps confidence at medium without vetoing. A 4H trend or momentum opposing the daily setup adds a contradiction/warning but never changes bias or confidence. 4H uses `stale_after_bars=20` (~80 hours) to tolerate weekends/holidays; weekly keeps the shared TA threshold. Weekly/4H fetch, interval, symbol, or quality failures degrade to warnings; only daily failure is fatal.
+- **Live snapshot (VERIFIED 2026-12-04):** `python -m jarvis_ext snapshot GOLD --format json` returned `rules_version=gold_snapshot_v2`, weekly and 4H contexts with 250 bars each and no warnings; weekly was sideways/weak and 4H was sideways/neutral, so neither changed the daily `NO CLEAR DIRECTION` read.

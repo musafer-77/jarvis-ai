@@ -191,6 +191,7 @@ class TwelveDataProvider:
                 "symbol": resolved,
                 "interval": resolved_interval,
                 "outputsize": str(resolved_size),
+                "timezone": "UTC",
             },
         )
         values = payload.get("values")

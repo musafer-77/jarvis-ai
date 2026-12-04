@@ -3,8 +3,8 @@
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass
-from typing import Iterable, Literal, Mapping, Sequence
+from dataclasses import dataclass, replace
+from typing import Iterable, Literal, Mapping, Sequence, cast
 
 from jarvis_ext.data.calendar import CalendarEvent
 from jarvis_ext.data.macro import normalize_macro
@@ -12,6 +12,7 @@ from jarvis_ext.data.price import (
     PriceError,
     PriceQuote,
     PriceSeries,
+    normalize_symbol,
     utc_now,
     validate_macro_quote,
     validate_series,
@@ -19,7 +20,10 @@ from jarvis_ext.data.price import (
 from jarvis_ext.snapshot.events import evaluate_calendar_risk
 from jarvis_ext.snapshot.types import (
     BIAS_LABELS,
+    FOUR_HOUR_CONTEXT_INTERVAL,
+    FOUR_HOUR_STALE_AFTER_BARS,
     LIMITATIONS,
+    WEEKLY_CONTEXT_INTERVAL,
     Bias,
     Confidence,
     EventRisk,
@@ -32,11 +36,38 @@ from jarvis_ext.snapshot.types import (
     SnapshotError,
     SnapshotParameters,
     SnapshotQuality,
+    TimeframeAlignment,
+    TimeframeContext,
+    TimeframeRole,
 )
 from jarvis_ext.ta import TAParameters, TAError, TechnicalAnalysis, analyze
 
 REQUIRED_MACRO: tuple[str, ...] = ("DXY", "US10Y")
 MACRO_KEYS: tuple[str, ...] = ("DXY", "US2Y", "US10Y")
+
+
+@dataclass(frozen=True, slots=True)
+class _TimeframeSpec:
+    role: TimeframeRole
+    interval: str
+    label: str
+    require_full: bool
+
+
+_TIMEFRAME_SPECS: dict[TimeframeRole, _TimeframeSpec] = {
+    "weekly": _TimeframeSpec(
+        role="weekly",
+        interval=WEEKLY_CONTEXT_INTERVAL,
+        label="Weekly",
+        require_full=True,
+    ),
+    "four_hour": _TimeframeSpec(
+        role="four_hour",
+        interval=FOUR_HOUR_CONTEXT_INTERVAL,
+        label="4H",
+        require_full=False,
+    ),
+}
 
 TechnicalDirection = Literal[
     "bullish",
@@ -60,6 +91,8 @@ def build_gold_snapshot(
     gold: PriceSeries,
     macro: Mapping[str, PriceQuote] | None = None,
     *,
+    weekly: PriceSeries | None = None,
+    four_hour: PriceSeries | None = None,
     ta_params: TAParameters | None = None,
     params: SnapshotParameters | None = None,
     event_params: EventRiskParameters | None = None,
@@ -70,10 +103,11 @@ def build_gold_snapshot(
 
     resolved_params = params or SnapshotParameters()
     resolved_event_params = event_params or EventRiskParameters()
+    resolved_ta_params = ta_params or TAParameters()
     resolved_generated_at = generated_at or utc_now()
     try:
         series = validate_series(gold)
-        technical = analyze(series, ta_params)
+        technical = analyze(series, resolved_ta_params)
     except (PriceError, TAError, ValueError) as exc:
         raise SnapshotError(str(exc)) from exc
 
@@ -90,26 +124,65 @@ def build_gold_snapshot(
         )
     except ValueError as exc:
         raise SnapshotError(str(exc)) from exc
+    technical_direction, technical_reason = _technical_direction(
+        technical, resolved_params
+    )
+    weekly_context = _timeframe_context(
+        "weekly",
+        weekly,
+        technical.symbol,
+        technical_direction,
+        resolved_ta_params,
+    )
+    four_hour_context = _timeframe_context(
+        "four_hour",
+        four_hour,
+        technical.symbol,
+        technical_direction,
+        resolved_ta_params,
+    )
+    context_warnings = tuple(
+        context.note
+        for context in (weekly_context, four_hour_context)
+        if context is not None
+        and (
+            not context.available
+            or (
+                context.analysis is not None
+                and not context.analysis.data_quality.full
+            )
+        )
+    )
     missing = missing_macro + (
         ("ECONOMIC_CALENDAR",) if not event_risk.available else ()
     )
     quality = SnapshotQuality(
         gold=technical.data_quality,
         macro_complete=not missing_macro,
-        warnings=warnings + event_risk.warnings,
+        warnings=warnings + event_risk.warnings + context_warnings,
         calendar_available=event_risk.available,
     )
 
     evidence, contradictions, macro_conflict = _evidence(
         technical, readings, resolved_params
     )
+    if (
+        four_hour_context is not None
+        and four_hour_context.available
+        and four_hour_context.alignment == "opposes"
+    ):
+        contradictions = _unique(
+            contradictions + (four_hour_context.note,)
+        )
     decision = _decide(
         technical,
+        technical_direction,
+        technical_reason,
         evidence,
         missing_macro,
         macro_conflict,
-        resolved_params,
         event_risk,
+        weekly_context,
     )
     sources = _sources(technical, macro_readings, event_risk)
     explanation = _explanation(
@@ -119,6 +192,8 @@ def build_gold_snapshot(
         decision,
         missing_macro,
         event_risk,
+        weekly_context,
+        four_hour_context,
     )
 
     return GoldSnapshot(
@@ -139,6 +214,8 @@ def build_gold_snapshot(
         explanation=explanation,
         rules_version=resolved_params.rules_version,
         event_risk=event_risk,
+        weekly_context=weekly_context,
+        four_hour_context=four_hour_context,
     )
 
 
@@ -534,13 +611,175 @@ def _technical_direction(
     )
 
 
+def _timeframe_context(
+    role: TimeframeRole,
+    series: PriceSeries | None,
+    symbol: str,
+    daily_direction: TechnicalDirection,
+    ta_params: TAParameters,
+) -> TimeframeContext | None:
+    if series is None:
+        return None
+    spec = _TIMEFRAME_SPECS[role]
+    try:
+        if normalize_symbol(series.symbol) != symbol:
+            return _unavailable_context(
+                spec,
+                None,
+                f"{spec.label} context uses a different symbol "
+                f"({series.symbol}).",
+            )
+        if series.interval != spec.interval:
+            return _unavailable_context(
+                spec,
+                None,
+                f"{spec.label} context expected {spec.interval} bars but "
+                f"received {series.interval}.",
+            )
+        analysis = analyze(
+            validate_series(series), _context_ta_params(role, ta_params)
+        )
+    except (PriceError, TAError, ValueError) as exc:
+        return _unavailable_context(
+            spec, None, f"{spec.label} context is unavailable: {exc}"
+        )
+    if not analysis.data_quality.usable:
+        return _unavailable_context(
+            spec,
+            analysis,
+            f"{spec.label} context is stale or insufficient for a reliable read.",
+        )
+    if spec.require_full and not analysis.data_quality.full:
+        return _unavailable_context(
+            spec,
+            analysis,
+            f"{spec.label} context has only {analysis.data_quality.bar_count} "
+            f"of {analysis.data_quality.full_bars} bars.",
+        )
+    alignment = _timeframe_alignment(role, analysis, daily_direction)
+    note = _timeframe_note(role, analysis, daily_direction, alignment)
+    if not analysis.data_quality.full:
+        note += (
+            f" Only {analysis.data_quality.bar_count} of "
+            f"{analysis.data_quality.full_bars} bars are available."
+        )
+    return TimeframeContext(
+        role=role,
+        interval=spec.interval,
+        analysis=analysis,
+        available=True,
+        alignment=alignment,
+        note=note,
+    )
+
+
+def _unavailable_context(
+    spec: _TimeframeSpec,
+    analysis: TechnicalAnalysis | None,
+    note: str,
+) -> TimeframeContext:
+    return TimeframeContext(
+        role=spec.role,
+        interval=spec.interval,
+        analysis=analysis,
+        available=False,
+        alignment="unavailable",
+        note=note,
+    )
+
+
+def _context_ta_params(
+    role: TimeframeRole, params: TAParameters
+) -> TAParameters:
+    if role == "four_hour":
+        return replace(params, stale_after_bars=FOUR_HOUR_STALE_AFTER_BARS)
+    return params
+
+
+def _opposite(
+    direction: Literal["bullish", "bearish"],
+) -> Literal["bearish", "bullish"]:
+    return "bearish" if direction == "bullish" else "bullish"
+
+
+def _timeframe_alignment(
+    role: TimeframeRole,
+    analysis: TechnicalAnalysis,
+    daily_direction: TechnicalDirection,
+) -> TimeframeAlignment:
+    if daily_direction not in ("bullish", "bearish"):
+        return "neutral"
+    opposite = _opposite(daily_direction)
+    if role == "weekly":
+        if analysis.trend_strength != "strong":
+            return "neutral"
+        if analysis.trend == daily_direction:
+            return "confirms"
+        if analysis.trend == opposite:
+            return "opposes"
+        return "neutral"
+    if analysis.trend == opposite or analysis.momentum == opposite:
+        return "opposes"
+    if analysis.trend == daily_direction and analysis.momentum == daily_direction:
+        return "confirms"
+    return "neutral"
+
+
+def _timeframe_note(
+    role: TimeframeRole,
+    analysis: TechnicalAnalysis,
+    daily_direction: TechnicalDirection,
+    alignment: TimeframeAlignment,
+) -> str:
+    if alignment == "confirms":
+        if role == "weekly":
+            return (
+                f"Weekly trend is strongly {analysis.trend}, in line with the "
+                f"daily {daily_direction} setup."
+            )
+        return (
+            f"4H trend and momentum are {analysis.trend}, in line with the "
+            f"daily {daily_direction} setup."
+        )
+    if alignment == "opposes":
+        if role == "weekly":
+            return (
+                f"Weekly trend is strongly {analysis.trend}, against the daily "
+                f"{daily_direction} setup."
+            )
+        opposite = _opposite(
+            cast(Literal["bullish", "bearish"], daily_direction)
+        )
+        causes: list[str] = []
+        if analysis.trend == opposite:
+            causes.append("trend")
+        if analysis.momentum == opposite:
+            causes.append("momentum")
+        cause = " and ".join(causes) or "context"
+        return (
+            f"4H {cause} is {opposite}, against the daily {daily_direction} "
+            "setup (context only)."
+        )
+    if role == "weekly":
+        return (
+            f"Weekly trend is {analysis.trend} ({analysis.trend_strength}); it "
+            "does not strongly confirm or oppose the daily setup."
+        )
+    return (
+        f"4H trend is {analysis.trend} and momentum is {analysis.momentum}; "
+        "no direct conflict with the daily setup."
+    )
+
+
 def _decide(
     technical: TechnicalAnalysis,
+    technical_direction: TechnicalDirection,
+    technical_reason: str,
     evidence: tuple[Evidence, ...],
     missing_macro: tuple[str, ...],
     macro_conflict: bool,
-    params: SnapshotParameters,
     event_risk: EventRisk,
+    weekly_context: TimeframeContext | None,
 ) -> _Decision:
     if not technical.data_quality.usable:
         return _wait(
@@ -572,15 +811,18 @@ def _decide(
             "is chaotic."
         )
 
-    technical_direction, technical_reason = _technical_direction(
-        technical, params
-    )
     if technical_direction == "conflict":
         return _wait(technical_reason)
     if technical_direction in ("weak_bullish", "weak_bearish"):
         return _wait(technical_reason)
     if technical_direction == "neutral":
         return _no_clear(technical_reason)
+    if (
+        weekly_context is not None
+        and weekly_context.available
+        and weekly_context.alignment == "opposes"
+    ):
+        return _wait(weekly_context.note)
 
     macro = {
         item.factor: item
@@ -609,6 +851,7 @@ def _decide(
             bullish_macro,
             technical_reason,
             event_risk,
+            weekly_context,
         )
     if bearish_macro and not bullish_macro:
         return _directional(
@@ -617,6 +860,7 @@ def _decide(
             bearish_macro,
             technical_reason,
             event_risk,
+            weekly_context,
         )
     if bullish_macro:
         return _wait("DXY or US10Y contradicts the bearish technical setup.")
@@ -631,6 +875,7 @@ def _directional(
     macro_confirmations: list[Evidence],
     technical_reason: str,
     event_risk: EventRisk,
+    weekly_context: TimeframeContext | None,
 ) -> _Decision:
     desired = "bullish" if bias == "buy_bias" else "bearish"
     reasons: list[str] = []
@@ -658,6 +903,13 @@ def _directional(
     else:
         confidence = "low"
         confidence_reasons = tuple(reasons)
+
+    if weekly_context is None or not weekly_context.available:
+        if confidence == "high":
+            confidence = "medium"
+        confidence_reasons = confidence_reasons + (
+            "Weekly context is unavailable or incomplete.",
+        )
 
     confirmation_text = ", ".join(item.factor.upper() for item in macro_confirmations)
     return _Decision(
@@ -696,16 +948,26 @@ def _explanation(
     decision: _Decision,
     missing_macro: tuple[str, ...],
     event_risk: EventRisk,
+    weekly_context: TimeframeContext | None,
+    four_hour_context: TimeframeContext | None,
 ) -> Explanation:
     change = (
         f"{technical.change_pct:+.2f}%"
         if technical.change_pct is not None
         else "unavailable"
     )
+    context_parts: list[str] = []
+    if weekly_context is not None:
+        context_parts.append(f"weekly context {weekly_context.alignment}")
+    if four_hour_context is not None:
+        context_parts.append(f"4H context {four_hour_context.alignment}")
+    context_text = (
+        " " + "; ".join(context_parts) + "." if context_parts else ""
+    )
     happened = (
         f"Gold closed at {technical.close:.2f} ({change} on the day) with a "
         f"{technical.trend} trend ({technical.trend_strength}) and "
-        f"{technical.regime} regime."
+        f"{technical.regime} regime.{context_text}"
     )
     why = (
         f"Calendar risk: {event_risk.summary} News, FedWatch and geopolitics "
@@ -770,6 +1032,9 @@ def _explanation(
     could_change.append(
         "A scheduled high-impact event, a calendar revision, or a release surprise."
     )
+    could_change.append(
+        "A change in weekly trend or a conflicting 4H trend/momentum."
+    )
 
     watch_next = [event_risk.summary]
     if (
@@ -782,6 +1047,7 @@ def _explanation(
             f"{_level(technical.indicators.resistance)}."
         )
     watch_next.append("DXY direction and US2Y/US10Y yield changes.")
+    watch_next.append("Weekly trend and 4H trend/momentum alignment.")
     watch_next.append(
         "Economic-calendar releases and revisions; news is not yet assessed."
     )

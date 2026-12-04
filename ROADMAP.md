@@ -33,7 +33,7 @@ hardware/model loop → OpenJarvis config → data adapters → deterministic to
 ## Current execution queue
 
 1. (Done) Economic calendar adapter + deterministic event risk in the Gold Snapshot.
-2. Multi-timeframe context: daily decision plus weekly/4h context, 250 bars each; weekly veto, missing-weekly confidence cap, 4h conflict warnings only.
+2. (Done) Multi-timeframe context: daily decision plus weekly/4h context, 250 bars each; weekly veto, missing-weekly confidence cap, 4h conflict warnings only.
 3. News context: RSS-first, optional GDELT, never a hard veto.
 
 ## First milestone (v0) — why
@@ -46,6 +46,6 @@ Prove the three riskiest unknowns before scaling: (1) does LFM3 run acceptably o
 - FedWatch zero-cost derivation (fragile, short history).
 - ShowMyTrades calendar coverage/attribution and FXMacroData ToS review (HTTP 403 on terms page).
 - GDELT rate limits (live 429) and RSS feed health/encoding.
-- Twelve Data 250-bar depth at 1week/4h and per-timeframe TA calibration.
+- Per-timeframe TA calibration (Twelve Data 1week/4h 250-bar depth is verified).
 - Forex Factory excluded: terms prohibit copying/redistribution and it lacks actuals.
 - Small-model reasoning quality (mitigate with deterministic tools).

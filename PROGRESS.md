@@ -4,11 +4,11 @@ Updated every feature.
 
 ---
 
-## Snapshot (2026-12-03)
-- **Phase:** Phase 8 calendar/event-risk slice implemented within the Phase 1 Gold Snapshot effort; multi-timeframe and news are next.
-- **Status:** OpenJarvis `LlamaCppEngine` wired to local llama.cpp (`lfm3`, `:8080`); provider-neutral `market_price` + `macro` (FRED primary yields, Yahoo fallback/DXY) + `economic_calendar` + `technical_analysis` + `gold_snapshot` tools; 146 pytest tests pass; live calendar (18 events) and live snapshot with event risk verified; `doctor`/`price`/`macro`/`calendar`/`ta`/`snapshot`/`ask` available.
-- **Last feature commit:** `9e30f66 feat(calendar): add economic calendar and event risk`.
-- **Next step:** implement multi-timeframe context: daily decision + weekly/4h context, 250 bars each; weekly strong opposition → WAIT, missing weekly → confidence cap, 4h conflict → warning only. Verify Twelve Data 1week/4h depth first.
+## Snapshot (2026-12-04)
+- **Phase:** Phase 1 multi-timeframe context slice implemented within the Gold Snapshot effort; news is next.
+- **Status:** OpenJarvis `LlamaCppEngine` wired to local llama.cpp (`lfm3`, `:8080`); provider-neutral `market_price` + `macro` (FRED primary yields, Yahoo fallback/DXY) + `economic_calendar` + `technical_analysis` + `gold_snapshot` tools; 158 pytest tests pass; live 250-bar weekly/4H depth and live `gold_snapshot_v2` verified; `doctor`/`price`/`macro`/`calendar`/`ta`/`snapshot`/`ask` available.
+- **Last feature commit:** multi-timeframe context (this slice; see git log).
+- **Next step:** implement news context: RSS-first, optional GDELT, never a hard veto; verify feed health/encoding/ToS and dedup first.
 
 ## Done
 - Hardware/environment detected and recorded.
@@ -58,18 +58,24 @@ Updated every feature.
 - Live verified: `calendar --hours 24 --impact high,medium --lookback-hours 6` returned 18 events; `snapshot --format json` completed with event risk integrated (bias remained WAIT from the macro contradiction, not from event risk).
 - Applied calendar code-review fixes: released events no longer trigger blackout, date-only events do not invent times, FX fallback parses optional forecast/previous/actual, snapshot fetches high-impact events only, and external text is sanitized.
 - Updated `ROADMAP.md` to mark the calendar/event-risk slice done and the next MTF slice as the following step.
+- Verified Twelve Data Basic 250-bar depth for `1week` and `4h` on `XAU/USD`; added `timezone=UTC` to `/time_series`.
+- Added `TimeframeContext` and weekly/4H context to the Gold Snapshot (`gold_snapshot_v2`): weekly strong opposition veto, missing/incomplete-weekly confidence cap at medium, 4H trend/momentum conflict warnings only, context-specific 4H staleness (~80h).
+- `gold_snapshot` fetches 250 daily + weekly + 4H bars; weekly/4H fetch/validation/quality failures degrade to warnings, only daily failure is fatal.
+- Updated text/JSON rendering, tool metadata, config-free defaults, and tests; 158 pytest tests pass.
+- Live `snapshot --format json` returned `gold_snapshot_v2` with 250-bar weekly/4H contexts and no warnings.
+- Added ADR-020 and updated architecture, research, progress, todo/tasks, handoff, project status, roadmap, and changelog.
 
 ## In progress
-- Phase 8 calendar/event-risk slice is implemented, documented, code-reviewed, tested, and committed (`9e30f66`).
-- Next feature: multi-timeframe context (daily decision + weekly + 4h, 250 bars each; weekly opposition veto, missing weekly confidence cap, 4h conflict warnings only).
+- Multi-timeframe context is implemented, tested, live-verified, and documented; commit pending.
+- Next feature: news context (RSS-first, optional GDELT, never a hard veto). Research feed health/encoding/ToS before coding.
 
 ## Blockers
 - FXMacroData terms page returned HTTP 403; ToS/free-tier verification remains open (`OPEN_QUESTIONS` #14).
 - ShowMyTrades calendar attribution/redistribution terms remain ambiguous (`OPEN_QUESTIONS` #13).
 - GDELT returned HTTP 429 in a live check; news is not on the critical path yet.
-- Twelve Data weekly/4h 250-bar depth and per-timeframe TA calibration remain unverified.
+- Per-timeframe TA calibration remains unverified; weekly/4H currently reuse daily `TAParameters`.
 - No lint/typecheck command is configured; root `pytest` is unusable because the vendored `openjarvis` clone lacks installed dependencies. Use `python -m pytest tests -q`.
 
 ## Not implemented
-- Most of `ARCHITECTURE.md` is still PLANNED; engine wiring, the price/macro/FRED/calendar adapters, deterministic TA, Gold Snapshot v0, and scheduled-event risk are IMPLEMENTED.
-- News, multi-timeframe, economic surprise/revisions/reaction, FedWatch, geopolitics, specialist agents, alerts, memory/review, and the dashboard remain PLANNED.
+- Most of `ARCHITECTURE.md` is still PLANNED; engine wiring, the price/macro/FRED/calendar adapters, deterministic TA, Gold Snapshot v0 with weekly/4H context, and scheduled-event risk are IMPLEMENTED.
+- News, economic surprise/revisions/reaction, FedWatch, geopolitics, specialist agents, alerts, memory/review, and the dashboard remain PLANNED.

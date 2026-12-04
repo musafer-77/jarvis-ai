@@ -26,7 +26,7 @@ Phase-level view. Day-to-day actions live in `TODO.md`. Status: TODO / IN PROGRE
 - [x] FRED yields adapter (FRED primary for 2Y/5Y/10Y/30Y/13W; Yahoo fallback; daily only; negative values allowed)
 - [x] Deterministic TA engine + `technical_analysis` tool (EMA/RSI/ATR/ADX/BB + regime)
 - [x] TA review hardening (deterministic staleness/duplicates, midrank volatility, trend-first regime, configurable periods)
-- [ ] Multi-timeframe TA context (daily decision + weekly/4h, 250 bars each; weekly veto, missing-weekly cap, 4h warnings)
+- [x] Multi-timeframe TA context (daily decision + weekly/4h, 250 bars each; weekly veto, missing-weekly cap, 4h warnings)
 - [ ] Per-asset/timeframe TA threshold calibration (deferred)
 - [x] Gold Snapshot v0 pipeline (observe → validate → TA → macro alignment → BUY/SELL/WAIT/NO CLEAR DIRECTION + explanation)
 - [x] CLI/SDK query + console daily briefing (`snapshot`; text default, JSON option)

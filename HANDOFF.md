@@ -1,16 +1,16 @@
-# HANDOFF — living session handoff
+# HANDOFF - living session handoff
 
 Kept in repo root. Updated every session/feature. (The `handoff` skill's temp copies are separate.)
 
 ---
 
 ## Current focus
-The Phase 8 calendar/event-risk slice is implemented end-to-end within the Gold Snapshot effort. `gold_snapshot` fetches 250 daily Gold bars + DXY/US2Y/US10Y + high-impact USD calendar events, runs deterministic TA and event-risk rules, and always returns JSON; `snapshot` renders a text briefing (or JSON), and `calendar` lists upcoming events. 146 tests pass; live calendar and snapshot runs were verified. Committed as `9e30f66`; docs/ADR are updated.
+The multi-timeframe context slice is implemented end-to-end within the Gold Snapshot effort. `gold_snapshot` now fetches 250 daily, weekly, and 4H `XAU/USD` bars plus DXY/US2Y/US10Y and high-impact USD calendar events, runs deterministic TA/context/event rules, and always returns JSON; `snapshot` renders a text briefing (or JSON). Daily remains the decision timeframe; weekly can veto a strong opposing setup, and 4H conflict is warning-only. 158 tests pass; live 250-bar weekly/4H depth and snapshot runs were verified. This slice is ready to commit.
 
 ## Next action
 1. (Done) Runtime verified: llama.cpp CUDA b12900, LFM3 AD-Q4_K_M, `-ngl 99`, ctx 16384, ~50 t/s (RESEARCH §9, ADR-012).
 2. (Done) Twelve Data key stored in User env `TWELVE_DATA_API_KEY`; `XAU/USD` verified.
-3. (Done) OpenJarvis `LlamaCppEngine` → `http://127.0.0.1:8080/v1`; model alias `lfm3`; `doctor`/`ask` verified.
+3. (Done) OpenJarvis `LlamaCppEngine` -> `http://127.0.0.1:8080/v1`; model alias `lfm3`; `doctor`/`ask` verified.
 4. (Done) Twelve Data price adapter + provider-neutral `market_price` tool.
 5. (Done) `macro` tool: DXY (`DX-Y.NYB`) + US10Y/US30Y/US5Y/US13W via keyless Yahoo chart feed.
 6. (Done) Deterministic TA engine + `technical_analysis` tool + `ta` CLI; live `XAU/USD` verified.
@@ -19,28 +19,28 @@ The Phase 8 calendar/event-risk slice is implemented end-to-end within the Gold 
 9. (Done) Gold Snapshot v0: `jarvis_ext/snapshot/`, `gold_snapshot` tool, `snapshot` CLI, conservative rule engine, text/JSON output, 24 tests, live verified; committed `da5e9d4`.
 10. (Done) Code-review fixes applied: same-direction macro is a hard veto, tool errors are JSON, XAU/USD + daily + >=250 bars enforced, 2-3 technical confirmations, US2Y context-only, alerts/history labeled unavailable; 111 tests pass; committed `4c0a4ff`.
 11. (Done) Economic calendar adapters: ShowMyTrades primary + FXMacroData USD fallback, fallback only on provider failure, UTC/date-only handling, sanitized text; `economic_calendar` tool + `calendar` CLI.
-12. (Done) Deterministic event risk in the Gold Snapshot: high-impact USD ±30 min blackout/WAIT, 24h elevated + confidence cap, missing calendar WAIT, released events context-only; 146 tests pass; live verified; committed `9e30f66`.
-13. Next feature slice: multi-timeframe context (daily decision + weekly + 4h; weekly strong opposition veto, 4h conflict warnings only).
+12. (Done) Deterministic event risk in the Gold Snapshot: high-impact USD +/-30 min blackout/WAIT, 24h elevated + confidence cap, missing calendar WAIT, released events context-only; 146 tests pass; live verified; committed `9e30f66`.
+13. (Done) Multi-timeframe context: daily decision + weekly/4H context, 250 bars each; weekly strong-opposition veto, missing/incomplete weekly confidence cap at medium, 4H conflict warnings only; live `gold_snapshot_v2` verified; 158 tests pass.
+14. Next feature slice: news context (RSS-first, optional GDELT, never a hard veto; verify feed health/encoding).
 
-## Next slice brief (approved direction; not implemented)
-- Keep daily as the decision timeframe; add weekly and 4h as context. Target 250 bars per timeframe.
-- Weekly strongly opposing the daily setup → WAIT. Missing weekly data → cap confidence, do not force WAIT.
-- 4h conflict → warning/contradiction only; it must not force WAIT.
-- Verify Twelve Data 1week/4h 250-bar depth before relying on it; currently unverified.
-- Extend snapshot types/engine/format/tool metadata and add tests for weekly veto, missing weekly, 4h conflict, and timeframe validation.
+## Next slice brief (not started)
+- Add news as context, not a decision veto. RSS-first; GDELT optional and rate-limit-aware.
+- Verify feed health, encoding, dedup, and source attribution before relying on any feed.
+- Keep every external headline untrusted: sanitize, never let it authorize tools or override rules.
+- Do not imply news is already assessed; the Gold Snapshot remains calendar-aware but news-blind until this slice lands.
 
 ## Suggested skills for next session
-- `implement` — for the next Phase 1 feature slice.
-- `codebase-design` — when shaping adapters/tools.
-- `diagnosing-bugs` — when engine/model wiring misbehaves.
-- `code-review` — before committing a larger slice.
-- `handoff` — only for portable cross-harness copies (writes to %TEMP%).
+- `implement` - for the next Phase 1 feature slice.
+- `codebase-design` - when shaping adapters/tools.
+- `diagnosing-bugs` - when engine/model wiring misbehaves.
+- `code-review` - before committing a larger slice.
+- `handoff` - only for portable cross-harness copies (writes to %TEMP%).
 
 ## Key file pointers
 - Rules: `AGENTS.md`
 - Vision/constraints: `PROJECT_MASTER.md`
 - Plan: `ROADMAP.md`, `TASKS.md`
-- Decisions: `DECISIONS.md` (ADRs 001–019)
+- Decisions: `DECISIONS.md` (ADRs 001-020)
 - Runtime scripts: `scripts/start-llama-server.ps1`, `scripts/stop-llama-server.ps1`, `scripts/jarvis.ps1`
 - Extension: `jarvis_ext/`, `jarvis_ext/ta/`, `jarvis_ext/snapshot/`, `jarvis_ext/data/calendar.py`, `jarvis_ext/data/fred.py`, `config/jarvis.toml`, `tests/`
 - Findings: `RESEARCH.md`
@@ -48,15 +48,15 @@ The Phase 8 calendar/event-risk slice is implemented end-to-end within the Gold 
 - Foundation (vendored): `openjarvis/`
 
 ## Decisions already locked
-LFM3-1.7B-Uncensored · llama.cpp · FRED primary yields + Yahoo fallback · DXY proxy (DX-Y.NYB primary, DTWEXBGS planned fallback) · WorldMonitor on-demand API · Twelve Data free tier · Telegram deferred · pure-Python deterministic TA · ShowMyTrades primary calendar + FXMacroData USD fallback · deterministic scheduled-event risk · docs set of 12.
+LFM3-1.7B-Uncensored - llama.cpp - FRED primary yields + Yahoo fallback - DXY proxy (DX-Y.NYB primary, DTWEXBGS planned fallback) - WorldMonitor on-demand API - Twelve Data free tier - Telegram deferred - pure-Python deterministic TA - ShowMyTrades primary calendar + FXMacroData USD fallback - deterministic scheduled-event risk - daily decision + weekly/4H context (`gold_snapshot_v2`) - docs set of 12.
 
 ## Watch-outs
-- 2 GB VRAM ceiling → full offload `-ngl 99` is fastest; 32K ctx is tight (1861/2048 MiB), default to 16K.
+- 2 GB VRAM ceiling -> full offload `-ngl 99` is fastest; 32K ctx is tight (1861/2048 MiB), default to 16K.
 - LFM3 thinks by default; the start script uses `-rea off` because PowerShell 5.1 strips quotes from `--chat-template-kwargs`.
-- Twelve Data key resolves from process env → `~/.openjarvis/credentials.toml` → Windows User env (`winreg`); never log it.
+- Twelve Data key resolves from process env -> `~/.openjarvis/credentials.toml` -> Windows User env (`winreg`); never log it.
 - FRED CSV is the primary yields source and is daily-only; yields/spreads can be negative. FRED terms allow personal, non-commercial use with attribution and forbid bulk extraction; fetch one series on demand. Yahoo remains the DXY primary and the yields fallback; `US2Y` fallback is `2YY=F` futures, labeled. The Treasury CSV still 404s. Never present derived FedWatch or the DXY feed as official.
 - TA thresholds are v0 heuristics; `data_quality.usable=False` (insufficient/stale) must veto bias in the pipeline. Staleness is measured from `series.fetched_at`, not wall clock.
 - TA regime prefers a strong trend over breakout/high-volatility labels; read `breakout`/`volatility` separately.
-- Gold Snapshot v0 is daily-only; it now evaluates scheduled high-impact USD event risk but remains news/release-surprise/FedWatch/geopolitics-blind and must not imply otherwise. BUY/SELL requires a strong trend + two technical factors + a macro confirmation, with no contradiction; same-direction Gold/DXY or Gold/yields is a contradiction. US2Y is context-only.
-- Event risk: missing calendar → WAIT; high-impact USD within ±30 min → blackout/WAIT; within 24h → elevated and confidence capped at medium. Date-only/tentative events do not get invented times; non-empty actual means released and is context-only. Calendar fallback is used only on provider failure, not a valid empty response.
+- Gold Snapshot v0 uses the daily timeframe for decisions and weekly/4H for context only. Weekly strong opposition vetoes; missing/incomplete weekly caps confidence at medium; 4H trend/momentum conflict is warning-only and never changes bias/confidence. 4H staleness is ~80h (`stale_after_bars=20`) for weekend tolerance; weekly uses the shared TA threshold. It evaluates scheduled high-impact USD event risk but remains news/release-surprise/FedWatch/geopolitics-blind and must not imply otherwise. BUY/SELL requires a strong trend + two technical factors + a macro confirmation, with no contradiction; same-direction Gold/DXY or Gold/yields is a contradiction. US2Y is context-only.
+- Event risk: missing calendar -> WAIT; high-impact USD within +/-30 min -> blackout/WAIT; within 24h -> elevated and confidence capped at medium. Date-only/tentative events do not get invented times; non-empty actual means released and is context-only. Calendar fallback is used only on provider failure, not a valid empty response.
 - No trade execution, ever.

@@ -22,6 +22,7 @@ from jarvis_ext.data.price import (
     PriceError,
     PriceProvider,
     PriceQuote,
+    PriceSeries,
     normalize_symbol,
     utc_now,
     validate_interval,
@@ -30,7 +31,9 @@ from jarvis_ext.data.price import (
     validate_series,
 )
 from jarvis_ext.snapshot import (
+    FOUR_HOUR_CONTEXT_INTERVAL,
     MACRO_KEYS,
+    WEEKLY_CONTEXT_INTERVAL,
     EventRiskParameters,
     GoldSnapshot,
     SnapshotError,
@@ -43,6 +46,7 @@ _TOOL_NAME = "gold_snapshot"
 _ACTIONS = ("snapshot",)
 _DEFAULT_OUTPUTSIZE = 250
 _MIN_OUTPUTSIZE = 250
+_CONTEXT_OUTPUTSIZE = 250
 
 
 @ToolRegistry.register(_TOOL_NAME)
@@ -86,7 +90,7 @@ class GoldSnapshotTool(BaseTool):
         resolved_size = validate_outputsize(outputsize)
         if resolved_size < _MIN_OUTPUTSIZE:
             raise ValueError(
-                "Gold Snapshot v0 requires at least 250 daily bars."
+                "Gold Snapshot v0 requires at least 250 bars per timeframe."
             )
         resolved_generated_at = generated_at or utc_now()
 
@@ -110,8 +114,24 @@ class GoldSnapshotTool(BaseTool):
                     outputsize=resolved_size,
                 )
             )
-            macro: dict[str, PriceQuote] = {}
             warnings: list[str] = []
+            weekly = _context_series(
+                price_provider,
+                resolved_symbol,
+                WEEKLY_CONTEXT_INTERVAL,
+                _CONTEXT_OUTPUTSIZE,
+                warnings,
+                label="Weekly",
+            )
+            four_hour = _context_series(
+                price_provider,
+                resolved_symbol,
+                FOUR_HOUR_CONTEXT_INTERVAL,
+                _CONTEXT_OUTPUTSIZE,
+                warnings,
+                label="4H",
+            )
+            macro: dict[str, PriceQuote] = {}
             for key in MACRO_KEYS:
                 try:
                     macro[key] = validate_macro_quote(macro_provider.quote(key))
@@ -131,6 +151,8 @@ class GoldSnapshotTool(BaseTool):
             snapshot = build_gold_snapshot(
                 series,
                 macro,
+                weekly=weekly,
+                four_hour=four_hour,
                 ta_params=self._ta_params,
                 params=self._snapshot_params,
                 event_params=self._event_params,
@@ -157,11 +179,11 @@ class GoldSnapshotTool(BaseTool):
         return ToolSpec(
             name=_TOOL_NAME,
             description=(
-                "Build a deterministic Gold Snapshot from daily XAU/USD bars, "
-                "the DXY proxy, US 2Y/10Y yields and scheduled USD event risk. "
-                "Returns BUY BIAS, SELL BIAS, WAIT or NO CLEAR DIRECTION with "
-                "evidence, contradictions and confidence. Analysis only; news "
-                "is not assessed."
+                "Build a deterministic Gold Snapshot from daily XAU/USD bars "
+                "with weekly and 4H context, the DXY proxy, US 2Y/10Y yields "
+                "and scheduled USD event risk. Returns BUY BIAS, SELL BIAS, "
+                "WAIT or NO CLEAR DIRECTION with evidence, contradictions and "
+                "confidence. Analysis only; news is not assessed."
             ),
             parameters={
                 "type": "object",
@@ -186,7 +208,9 @@ class GoldSnapshotTool(BaseTool):
                         "minimum": _MIN_OUTPUTSIZE,
                         "maximum": 5000,
                         "default": _DEFAULT_OUTPUTSIZE,
-                        "description": "Number of daily bars (minimum/default 250).",
+                        "description": (
+                            "Number of bars per timeframe (minimum/default 250)."
+                        ),
                     },
                 },
                 "required": ["action"],
@@ -246,6 +270,16 @@ class GoldSnapshotTool(BaseTool):
                     if snapshot.event_risk is not None
                     else False
                 ),
+                "weekly_context": (
+                    snapshot.weekly_context.alignment
+                    if snapshot.weekly_context is not None
+                    else "not_provided"
+                ),
+                "four_hour_context": (
+                    snapshot.four_hour_context.alignment
+                    if snapshot.four_hour_context is not None
+                    else "not_provided"
+                ),
             },
         )
 
@@ -260,6 +294,28 @@ class GoldSnapshotTool(BaseTool):
             ),
             success=False,
         )
+
+
+def _context_series(
+    provider: PriceProvider,
+    symbol: str,
+    interval: str,
+    outputsize: int,
+    warnings: list[str],
+    *,
+    label: str,
+) -> PriceSeries | None:
+    try:
+        return validate_series(
+            provider.time_series(
+                symbol,
+                interval=interval,
+                outputsize=outputsize,
+            )
+        )
+    except (PriceError, ValueError) as exc:
+        warnings.append(f"{label} context unavailable: {exc}")
+        return None
 
 
 def _close(provider: object) -> None:
