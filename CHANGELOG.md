@@ -4,6 +4,14 @@ Append-only. Newest under "Unreleased".
 
 ## Unreleased
 
+### 2026-12-04 - Phase 1: local snapshot history (opt-in, offline)
+- Added `jarvis_ext/history/`: SQLite-backed `SnapshotStore`, `SnapshotHistoryRecord`, `SnapshotChange`, path resolution, record conversion, and deterministic change detection.
+- `snapshot --save` is opt-in; `history` lists recent records and latest changes in text or JSON (`--json` alias included). Normal snapshots remain read-only.
+- The database defaults to `get_data_dir()/snapshot_history.sqlite3`, honors `JARVIS_SNAPSHOT_DB`, uses schema `user_version=1`/WAL, deduplicates by payload hash, and keeps 500 records by default. It never lives in the repo or feeds the decision path.
+- Added store, record, change, path, and CLI tests; 219 pytest tests pass.
+- Live temp-DB verification: `snapshot --save` saved one `gold_snapshot_v5` record and `history`/`history --json` read it back with no warnings.
+- Added ADR-024 and updated architecture, roadmap, tasks, todo, project status, and handoff.
+
 ### 2026-12-04 - Phase 1: observed post-release moves (context-only)
 - Added `jarvis_ext/snapshot/reactions.py`: deterministic 15-minute `XAU/USD` post-release moves, completed bars only, baseline before the release, first completed bar at or after each 30m/2h endpoint, configurable windows, stale/pending/unavailable states, and overlap detection.
 - Added `ReactionParameters`/`ReactionPoint`/`ReleaseReaction`; `ReleaseSurprise.reaction` is optional. Rules are now `gold_snapshot_v5`.

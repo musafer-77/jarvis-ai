@@ -1,0 +1,263 @@
+from __future__ import annotations
+
+import json
+import sqlite3
+from dataclasses import dataclass, replace
+
+import pytest
+
+from jarvis_ext.history import (
+    HistoryError,
+    HistoryParameters,
+    SnapshotHistoryRecord,
+    SnapshotStore,
+    default_history_path,
+    detect_changes,
+    payload_sha256,
+    record_from_snapshot,
+)
+
+
+def _record(**overrides: object) -> SnapshotHistoryRecord:
+    values: dict[str, object] = {
+        "id": None,
+        "recorded_at": "2026-12-03T00:00:00+00:00",
+        "generated_at": "2026-12-03T00:00:00+00:00",
+        "rules_version": "gold_snapshot_v5",
+        "symbol": "XAU/USD",
+        "interval": "1day",
+        "bias": "buy_bias",
+        "confidence": "high",
+        "regime": "trending_up",
+        "close": 2500.0,
+        "change_pct": 0.5,
+        "event_risk_level": "low",
+        "event_blackout": False,
+        "missing_count": 0,
+        "warning_count": 0,
+        "surprise_events": 1,
+        "reaction_events": 1,
+        "payload_sha256": "hash",
+        "payload_json": "{}",
+    }
+    values.update(overrides)
+    return SnapshotHistoryRecord(**values)
+
+
+def test_store_saves_and_lists_latest_first(tmp_path) -> None:
+    store = SnapshotStore(tmp_path / "history.sqlite3")
+
+    first, first_created = store.save(_record(payload_sha256="one"))
+    second, second_created = store.save(
+        _record(
+            generated_at="2026-12-04T00:00:00+00:00",
+            payload_sha256="two",
+        )
+    )
+
+    assert first_created is True
+    assert second_created is True
+    assert first.id == 1
+    assert second.id == 2
+    records = store.list()
+    assert [record.id for record in records] == [2, 1]
+    assert store.latest().id == 2
+    assert store.previous(second.id).id == 1
+
+
+def test_store_deduplicates_payload_hash(tmp_path) -> None:
+    store = SnapshotStore(tmp_path / "history.sqlite3")
+    record = _record(payload_sha256="same")
+
+    saved, created = store.save(record)
+    duplicate, duplicate_created = store.save(record)
+
+    assert created is True
+    assert duplicate_created is False
+    assert duplicate.id == saved.id
+    assert store.count() == 1
+
+
+def test_store_prunes_to_retention(tmp_path) -> None:
+    store = SnapshotStore(
+        tmp_path / "history.sqlite3",
+        HistoryParameters(retention=2),
+    )
+
+    for index in range(3):
+        store.save(_record(payload_sha256=f"hash-{index}"))
+
+    assert store.count() == 2
+    assert [record.id for record in store.list()] == [3, 2]
+
+
+def test_store_filters_by_symbol_and_interval(tmp_path) -> None:
+    store = SnapshotStore(tmp_path / "history.sqlite3")
+    store.save(_record(payload_sha256="gold"))
+    store.save(
+        _record(
+            symbol="XAG/USD",
+            interval="1day",
+            payload_sha256="silver",
+        )
+    )
+
+    assert store.latest(symbol="XAU/USD").id == 1
+    assert store.latest(symbol="XAG/USD").id == 2
+    assert store.latest(interval="4h") is None
+    assert store.previous(2, symbol="XAU/USD").id == 1
+
+
+def test_store_rejects_unknown_schema_version(tmp_path) -> None:
+    path = tmp_path / "history.sqlite3"
+    connection = sqlite3.connect(path)
+    connection.execute("PRAGMA user_version = 99")
+    connection.close()
+
+    with pytest.raises(HistoryError, match="schema version 99"):
+        SnapshotStore(path).list()
+
+
+def test_store_rejects_invalid_limit(tmp_path) -> None:
+    store = SnapshotStore(tmp_path / "history.sqlite3")
+
+    with pytest.raises(ValueError):
+        store.list(limit=0)
+    with pytest.raises(ValueError):
+        store.previous(True)
+
+
+def test_detect_changes_reports_decision_fields() -> None:
+    previous = _record()
+    current = replace(
+        previous,
+        rules_version="gold_snapshot_v6",
+        symbol="XAG/USD",
+        interval="4h",
+        bias="sell_bias",
+        confidence="low",
+        regime="trending_down",
+        event_risk_level="imminent",
+        event_blackout=True,
+        missing_count=2,
+        warning_count=3,
+        surprise_events=2,
+        reaction_events=0,
+    )
+
+    changes = detect_changes(previous, current)
+    fields = {change.field for change in changes}
+    severities = {change.field: change.severity for change in changes}
+
+    assert fields == {
+        "rules_version",
+        "symbol",
+        "interval",
+        "bias",
+        "confidence",
+        "regime",
+        "event_risk_level",
+        "event_blackout",
+        "missing_count",
+        "warning_count",
+        "surprise_events",
+        "reaction_events",
+    }
+    assert severities["bias"] == "high"
+    assert severities["confidence"] == "medium"
+    assert severities["warning_count"] == "low"
+
+
+def test_detect_changes_returns_empty_for_identical_records() -> None:
+    assert detect_changes(_record(), _record()) == ()
+
+
+def test_default_history_path_honors_override(monkeypatch, tmp_path) -> None:
+    path = tmp_path / "custom.sqlite3"
+    monkeypatch.setenv("JARVIS_SNAPSHOT_DB", str(path))
+
+    assert default_history_path() == path
+
+
+@dataclass(frozen=True)
+class _Technical:
+    regime: str
+    close: float
+    change_pct: float | None
+
+
+@dataclass(frozen=True)
+class _EventRisk:
+    level: str
+    blackout: bool
+
+
+@dataclass(frozen=True)
+class _Quality:
+    warnings: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class _Reaction:
+    status: str
+
+
+@dataclass(frozen=True)
+class _SurpriseEvent:
+    reaction: _Reaction | None
+
+
+@dataclass(frozen=True)
+class _SurpriseContext:
+    events: tuple[_SurpriseEvent, ...]
+
+
+@dataclass(frozen=True)
+class _Snapshot:
+    symbol: str
+    interval: str
+    generated_at: str
+    rules_version: str
+    bias: str
+    confidence: str
+    technical: _Technical
+    event_risk: _EventRisk
+    missing: tuple[str, ...]
+    quality: _Quality
+    surprise_context: _SurpriseContext
+
+
+def test_record_from_snapshot_extracts_summary_and_payload() -> None:
+    snapshot = _Snapshot(
+        symbol="XAU/USD",
+        interval="1day",
+        generated_at="2026-12-03T00:00:00+00:00",
+        rules_version="gold_snapshot_v5",
+        bias="buy_bias",
+        confidence="high",
+        technical=_Technical("trending_up", 2500.0, 0.5),
+        event_risk=_EventRisk("elevated", True),
+        missing=("DXY",),
+        quality=_Quality(("calendar unavailable",)),
+        surprise_context=_SurpriseContext(
+            (
+                _SurpriseEvent(_Reaction("complete")),
+                _SurpriseEvent(None),
+            )
+        ),
+    )
+
+    record = record_from_snapshot(
+        snapshot, recorded_at="2026-12-03T01:00:00+00:00"
+    )
+
+    assert record.recorded_at == "2026-12-03T01:00:00+00:00"
+    assert record.regime == "trending_up"
+    assert record.event_risk_level == "elevated"
+    assert record.event_blackout is True
+    assert record.missing_count == 1
+    assert record.warning_count == 1
+    assert record.surprise_events == 2
+    assert record.reaction_events == 1
+    assert record.payload_sha256 == payload_sha256(record.payload_json)
+    assert json.loads(record.payload_json)["technical"]["close"] == 2500.0

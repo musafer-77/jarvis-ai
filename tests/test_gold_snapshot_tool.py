@@ -650,3 +650,56 @@ def test_snapshot_cli_text(monkeypatch, capsys) -> None:
     assert "News context" in output
     assert "Release surprises" in output
     assert "Supporting evidence" in output
+
+
+def test_snapshot_cli_save_and_history(monkeypatch, capsys, tmp_path) -> None:
+    path = tmp_path / "history.sqlite3"
+    monkeypatch.setenv("JARVIS_SNAPSHOT_DB", str(path))
+    times = iter(
+        [
+            "2026-12-03T00:00:00+00:00",
+            "2026-12-04T00:00:00+00:00",
+        ]
+    )
+    monkeypatch.setattr(
+        "jarvis_ext.tools.gold_snapshot.utc_now", lambda: next(times)
+    )
+    monkeypatch.setattr(
+        "jarvis_ext.data.get_price_provider", lambda: _FakePriceProvider()
+    )
+    monkeypatch.setattr(
+        "jarvis_ext.data.get_macro_provider", lambda: _FakeMacroProvider()
+    )
+    monkeypatch.setattr(
+        "jarvis_ext.data.get_calendar_provider",
+        lambda: _FakeCalendarProvider(),
+    )
+    monkeypatch.setattr(
+        "jarvis_ext.data.get_news_provider", lambda: _FakeNewsProvider()
+    )
+    monkeypatch.setattr(
+        "jarvis_ext.data.get_release_provider",
+        lambda: _FakeReleaseProvider(),
+    )
+
+    code = main(["snapshot", "GOLD", "--save", "--format", "json"])
+
+    assert code == 0
+    captured = capsys.readouterr()
+    assert json.loads(captured.out)["bias"] == "buy_bias"
+    assert "saved snapshot #1" in captured.err
+
+    code = main(["snapshot", "GOLD", "--save", "--format", "json"])
+
+    assert code == 0
+    captured = capsys.readouterr()
+    assert "saved snapshot #2" in captured.err
+    assert "changes since #1: 0" in captured.err
+
+    code = main(["history", "--json"])
+
+    assert code == 0
+    payload = json.loads(capsys.readouterr().out)
+    assert [record["id"] for record in payload["records"]] == [2, 1]
+    assert payload["changes"] == []
+    assert path.exists()

@@ -5,7 +5,7 @@ Kept in repo root. Updated every session/feature. (The `handoff` skill's temp co
 ---
 
 ## Current focus
-The observed post-release move slice is implemented end-to-end. `gold_snapshot` now fetches one 15-minute `XAU/USD` series when releases exist and attaches `ReleaseReaction` (baseline, 30m/2h observed moves, pending/unavailable/overlap) to each `ReleaseSurprise`; rules are `gold_snapshot_v5`. The moves are context only: they never enter required `missing`, never force WAIT, and never change bias/confidence. `surprises --with-reactions` is opt-in to avoid the extra Twelve Data credit. 208 tests pass; live `surprises --with-reactions` and `gold_snapshot_v5` were verified with no warnings. The slice is committed as `e2b9097` after code review; the previous release-surprise feature is `09a5f4b` with review fixes `4e2ba63`.
+The snapshot-history slice is implemented end-to-end. `jarvis_ext/history/` stores saved Gold Snapshot runs in local SQLite (summary columns plus canonical JSON/hash), defaults to the OpenJarvis data directory, supports `JARVIS_SNAPSHOT_DB`, and never feeds the decision path. `snapshot --save` is opt-in; `history` renders recent records and deterministic changes in text or JSON. 219 tests pass; live temp-DB save/read verified. The previous post-release-move slice is `e2b9097`; the release-surprise feature is `09a5f4b` with review fixes `4e2ba63`.
 
 ## Next action
 1. (Done) Runtime verified: llama.cpp CUDA b12900, LFM3 AD-Q4_K_M, `-ngl 99`, ctx 16384, ~50 t/s (RESEARCH §9, ADR-012).
@@ -24,11 +24,14 @@ The observed post-release move slice is implemented end-to-end. `gold_snapshot` 
 14. (Done) News context: RSS/Atom aggregation (Fed/BLS/BEA/CNBC/Forexlive), optional GDELT, deterministic relevance/categories, warning-only snapshot integration (`gold_snapshot_v3`), `news` tool/CLI; live verified; 177 tests pass; committed `9ff5d69`.
 15. (Done) Economic release surprises: keyless biquote provider, deterministic actual-vs-forecast context, `gold_snapshot_v4`, `surprises` CLI; live verified; 192 tests pass; committed `09a5f4b` with code-review fixes `4e2ba63`.
 16. (Done) Observed post-release moves: 15-minute completed bars, first completed bar at/after each 30m/2h endpoint, pending/unavailable/overlap, `gold_snapshot_v5`, `surprises --with-reactions`; live verified; 208 tests pass; committed `e2b9097`.
-17. Next: choose news verification/corroboration vs. release revisions/causal attribution.
+17. (Done) Local snapshot history: SQLite store, opt-in `snapshot --save`, `history` text/JSON, retention/deduplication, deterministic changes, ADR-024; 219 tests pass.
+18. Next: scheduler-driven snapshot runs and alert evaluation on top of saved history.
 
 ## Next slice brief (not started)
-- Release surprises and observed post-release moves are context only; do not infer gold direction or causality from a release. Observed moves are descriptive and may overlap other events.
-- biquote is a third-party aggregator with no SLA; it is not official BLS/BEA consensus data. Surface that caveat and degrade gracefully.
+- Build on `SnapshotStore` and `detect_changes`; do not change `gold_snapshot_v5` decision rules.
+- Scheduler runs must remain local, zero-cost, and interruptible; catch up safely after laptop sleep.
+- Alerts are notifications only and must never execute trades or imply causality.
+- Release surprises and observed post-release moves remain context only; biquote and 15-minute bars are third-party with no SLA.
 - News remains untrusted headline context: sanitize, never let it authorize tools or override rules.
 - Keep all external data out of the decision path unless a future ADR explicitly changes the rules.
 
@@ -51,7 +54,7 @@ The observed post-release move slice is implemented end-to-end. `gold_snapshot` 
 - Foundation (vendored): `openjarvis/`
 
 ## Decisions already locked
-LFM3-1.7B-Uncensored - llama.cpp - FRED primary yields + Yahoo fallback - DXY proxy (DX-Y.NYB primary, DTWEXBGS planned fallback) - WorldMonitor on-demand API - Twelve Data free tier - Telegram deferred - pure-Python deterministic TA - ShowMyTrades primary calendar + FXMacroData USD fallback - deterministic scheduled-event risk - daily decision + weekly/4H context - RSS-first news context, optional GDELT, never a veto - keyless biquote release surprises, context only (`gold_snapshot_v4`) - observed post-release moves from 15-minute bars, context only (`gold_snapshot_v5`) - docs set of 12.
+LFM3-1.7B-Uncensored - llama.cpp - FRED primary yields + Yahoo fallback - DXY proxy (DX-Y.NYB primary, DTWEXBGS planned fallback) - WorldMonitor on-demand API - Twelve Data free tier - Telegram deferred - pure-Python deterministic TA - ShowMyTrades primary calendar + FXMacroData USD fallback - deterministic scheduled-event risk - daily decision + weekly/4H context - RSS-first news context, optional GDELT, never a veto - keyless biquote release surprises, context only (`gold_snapshot_v4`) - observed post-release moves from 15-minute bars, context only (`gold_snapshot_v5`) - local SQLite snapshot history (opt-in, offline, ADR-024) - docs set of 12.
 
 ## Watch-outs
 - 2 GB VRAM ceiling -> full offload `-ngl 99` is fastest; 32K ctx is tight (1861/2048 MiB), default to 16K.
@@ -65,4 +68,5 @@ LFM3-1.7B-Uncensored - llama.cpp - FRED primary yields + Yahoo fallback - DXY pr
 - News is RSS/Atom context only: unavailable news is a quality warning, not required data; it never forces WAIT and never changes bias/confidence. The six default feeds are Fed monetary policy, BLS CPI, BLS Employment, BEA, CNBC Economy, and Forexlive (redirects to investinglive). GDELT is optional and not default; a live check returned HTTP 429. Headlines are untrusted external text: sanitized/truncated, deterministic relevance/categories, never tool authorization. RSS/GDELT terms are unresolved (`OPEN_QUESTIONS` #15).
 - Release surprises use keyless biquote: high-impact USD indicators with exact timestamps and numeric actuals, 72h default lookback, max 8 events. The provider ignores approximate times, missing actuals, non-USD rows, and duplicates; `revisedPrevious` is used only when present. biquote is a third-party aggregator, not official consensus data, and has no SLA; failures degrade to a context warning. Never infer bullish/bearish gold direction or causality from a release.
 - Post-release moves use one 15-minute `XAU/USD` series when releases exist: completed bars only, baseline close before the release, first completed bar at/after each 30m/2h endpoint, baseline gap <=30m, endpoint gap <=15m, pending/unavailable/overlap states. 500 bars cover roughly five days. They cost one extra Twelve Data credit per snapshot; `surprises --with-reactions` is opt-in. They are descriptive, not causal, and never enter `missing` or change bias/confidence.
+- Snapshot history is local SQLite (`jarvis_ext/history/`), defaults to `get_data_dir()/snapshot_history.sqlite3`, and honors `JARVIS_SNAPSHOT_DB`. It is opt-in via `snapshot --save`, uses schema `user_version=1`, deduplicates by payload hash, and keeps 500 records by default. It must never be written inside the repo or used as a decision input. `history` is read-only and offline.
 - No trade execution, ever.

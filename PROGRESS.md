@@ -5,10 +5,10 @@ Updated every feature.
 ---
 
 ## Snapshot (2026-12-04)
-- **Phase:** Phase 1 observed post-release moves are implemented, live-verified, code-reviewed, and committed.
-- **Status:** OpenJarvis `LlamaCppEngine` wired to local llama.cpp (`lfm3`, `:8080`); provider-neutral `market_price` + `macro` (FRED primary yields, Yahoo fallback/DXY) + `economic_calendar` + `news` + `technical_analysis` + `gold_snapshot` tools; 208 pytest tests pass; live 250-bar weekly/4H depth, live `news`, live `gold_snapshot_v5`, live `surprises --with-reactions` verified; `doctor`/`price`/`macro`/`calendar`/`news`/`surprises`/`ta`/`snapshot`/`ask` available.
+- **Phase:** Phase 1 snapshot history and deterministic change detection are implemented and tested.
+- **Status:** OpenJarvis `LlamaCppEngine` wired to local llama.cpp (`lfm3`, `:8080`); provider-neutral `market_price` + `macro` (FRED primary yields, Yahoo fallback/DXY) + `economic_calendar` + `news` + `technical_analysis` + `gold_snapshot` tools; local SQLite snapshot history; 219 pytest tests pass; live 250-bar weekly/4H depth, live `news`, live `gold_snapshot_v5`, live `surprises --with-reactions` verified; `doctor`/`price`/`macro`/`calendar`/`news`/`surprises`/`ta`/`snapshot`/`history`/`ask` available.
 - **Last committed feature:** `e2b9097` observed post-release moves; prior release surprises `09a5f4b` with review fixes `4e2ba63`.
-- **Next step:** choose news verification/corroboration or release revisions/causal attribution.
+- **Next step:** scheduler-driven snapshot runs and alert evaluation on top of saved history.
 
 ## Done
 - Hardware/environment detected and recorded.
@@ -77,10 +77,12 @@ Updated every feature.
 - Post-release moves are context only and never change required `missing`, WAIT behavior, bias, or confidence. Rules bumped to `gold_snapshot_v5`; `GoldSnapshotTool` fetches the intraday series only when releases exist and degrades to a warning on failure.
 - Added `surprises --with-reactions` (opt-in extra credit), text/JSON rendering, tool metadata, and 16 reaction tests; 208 pytest tests pass. Live `surprises --limit 2 --with-reactions` and `snapshot --format text` returned complete observed moves with overlap labels; no warnings.
 - Added ADR-023 and updated architecture, research, roadmap, tasks, todo, project status, and handoff.
+- Added local SQLite snapshot history (`jarvis_ext/history/`): summary records plus canonical JSON/hash, `snapshot --save`, `history` text/JSON, retention, deduplication, and deterministic change detection. The database defaults to the OpenJarvis data directory and never feeds the decision path.
+- Added history store/change/record/CLI tests; 219 pytest tests pass. Live temp-DB `snapshot --save` plus `history`/`history --json` verified one `gold_snapshot_v5` record with no warnings. Added ADR-024 and updated architecture, roadmap, tasks, todo, project status, and handoff.
 
 ## In progress
-- Observed post-release moves are implemented, live-verified, code-reviewed, and committed as `e2b9097`.
-- Next decision: news verification/corroboration vs. release revisions/causal attribution.
+- Snapshot history is implemented, tested, and ready for commit; scheduler/alert evaluation is the next slice.
+- News verification/corroboration and release revisions/causal attribution remain deferred.
 
 ## Blockers
 - FXMacroData terms page returned HTTP 403; ToS/free-tier verification remains open (`OPEN_QUESTIONS` #14).
@@ -91,5 +93,5 @@ Updated every feature.
 - No lint/typecheck command is configured; root `pytest` is unusable because the vendored `openjarvis` clone lacks installed dependencies. Use `python -m pytest tests -q`.
 
 ## Not implemented
-- Most of `ARCHITECTURE.md` is still PLANNED; engine wiring, the price/macro/FRED/calendar/news/release adapters, deterministic TA, Gold Snapshot v5 with weekly/4H, headline and release-surprise context, observed post-release moves, and scheduled-event risk are IMPLEMENTED.
-- News verification/sentiment/corroboration, release revisions/causal attribution, DXY/yield intraday reactions, FedWatch, geopolitics, specialist agents, alerts, memory/review, and the dashboard remain PLANNED.
+- Most of `ARCHITECTURE.md` is still PLANNED; engine wiring, the price/macro/FRED/calendar/news/release adapters, deterministic TA, Gold Snapshot v5 with weekly/4H, headline and release-surprise context, observed post-release moves, scheduled-event risk, and local snapshot history are IMPLEMENTED.
+- News verification/sentiment/corroboration, release revisions/causal attribution, DXY/yield intraday reactions, FedWatch, geopolitics, specialist agents, scheduler, alerts, outcome memory/review, and the dashboard remain PLANNED.

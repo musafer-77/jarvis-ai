@@ -37,6 +37,8 @@ Granular, current work. Phase-level view in `TASKS.md`. Updated every feature.
 - [x] News context: RSS/Atom + optional GDELT, deterministic relevance/categories, context-only (`gold_snapshot_v3`), `news` tool/CLI
 - [x] Economic release surprises: keyless biquote actual-vs-forecast context, `surprises` CLI, context-only in `gold_snapshot_v4`
 - [x] Observed post-release moves: 15-minute completed bars, 30m/2h windows, overlap/pending/unavailable, `surprises --with-reactions`, context-only in `gold_snapshot_v5`
+- [x] Local snapshot history: SQLite store, opt-in `snapshot --save`, `history` text/JSON, retention/deduplication, deterministic changes (ADR-024)
+- [ ] Scheduler-driven snapshot runs and alert evaluation
 - [ ] Release revisions and causal reaction attribution (deferred)
 - [ ] Resolve ShowMyTrades attribution and FXMacroData ToS questions (`OPEN_QUESTIONS` #13/#14)
 - [ ] Resolve RSS/GDELT terms, automated access, and attribution (`OPEN_QUESTIONS` #15)

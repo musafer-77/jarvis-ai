@@ -1,7 +1,7 @@
 # ARCHITECTURE — JARVIS AI
 
 > **Status legend:** `PLANNED` = designed, not built. `IMPLEMENTED` = built and verified.
-> As of the post-release-move slice, engine wiring, the price/macro/calendar/news/release adapters, the deterministic TA core, **Gold Snapshot v5**, **scheduled-event risk**, **news context**, **release-surprise context**, and **observed post-release moves** are **IMPLEMENTED**; every item marked **PLANNED** is not built.
+> As of the snapshot-history slice, engine wiring, the price/macro/calendar/news/release adapters, the deterministic TA core, **Gold Snapshot v5**, **scheduled-event risk**, **news context**, **release-surprise context**, **observed post-release moves**, and **local snapshot history** are **IMPLEMENTED**; every item marked **PLANNED** is not built.
 
 ---
 
@@ -52,6 +52,11 @@ jarvis_ext/
   snapshot/reactions.py  # deterministic observed post-release moves from 15m bars
   snapshot/engine.py     # deterministic Gold Snapshot synthesis and decision rules
   snapshot/format.py     # console daily-briefing renderer
+  history/types.py       # SnapshotHistoryRecord + SnapshotChange + retention parameters
+  history/store.py       # SQLite snapshot history (schema v1, WAL, dedupe, pruning)
+  history/records.py     # GoldSnapshot -> summary record + canonical JSON/SHA-256
+  history/changes.py     # deterministic record-to-record change detection
+  history/paths.py       # default DB path + JARVIS_SNAPSHOT_DB override
   tools/market_price.py  # BaseTool -> ToolRegistry "market_price" (injected PriceProvider)
   tools/macro.py         # BaseTool -> ToolRegistry "macro" (injected MacroProvider)
   tools/calendar.py      # BaseTool -> ToolRegistry "economic_calendar" (injected CalendarProvider)
@@ -148,12 +153,21 @@ inside a window marks overlap instead of attributing the move. The result is
 attached to the release as `ReleaseReaction`, rendered as an observed move, and never enters
 `missing`, forces WAIT, or changes bias/confidence. Intraday failure adds a quality warning only.
 
+Snapshot-history rules: `snapshot --save` writes an opt-in local SQLite record with summary columns
+plus canonical snapshot JSON and a SHA-256 hash. The default database is
+`get_data_dir()/snapshot_history.sqlite3`, overridable with `JARVIS_SNAPSHOT_DB`; it never lives in
+the repository. Schema `user_version=1` uses WAL, unique payload hashes, and 500-record retention.
+`history` reads offline and reports deterministic changes in rules version, symbol, interval, bias,
+confidence, regime, event risk/blackout, missing/warning counts, and surprise/reaction counts.
+History is not an input to the decision path.
+
 **PLANNED:** news verification/sentiment/investigation, release revisions and causal attribution,
 DXY/yield intraday reactions, FedWatch/geopolitics, per-timeframe TA calibration, specialist
-agents, master synthesis, alerts, history/outcome memory, and review. Gold Snapshot v5 uses daily
-decisions with weekly/4H context, scheduled high-impact USD event risk, context-only headlines,
-actual-vs-forecast release context, and observed post-release moves; it does not verify or score
-news, does not infer release causality or assess geopolitics, and never executes trades.
+agents, master synthesis, scheduler, alerts, outcome memory/review, and the dashboard. Gold
+Snapshot v5 uses daily decisions with weekly/4H context, scheduled high-impact USD event risk,
+context-only headlines, actual-vs-forecast release context, and observed post-release moves; it
+does not verify or score news, does not infer release causality or assess geopolitics, and never
+executes trades.
 
 ## 6. Model runtime (IMPLEMENTED — local runtime verified 2026-12-02)
 

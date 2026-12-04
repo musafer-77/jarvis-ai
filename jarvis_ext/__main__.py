@@ -312,11 +312,108 @@ def _cmd_snapshot(args: argparse.Namespace) -> int:
             if callable(close):
                 close()
 
+    save_failed = False
+    if args.save:
+        from jarvis_ext.history import (
+            HistoryError,
+            SnapshotStore,
+            default_history_path,
+            detect_changes,
+            record_from_snapshot,
+        )
+
+        try:
+            store = SnapshotStore(default_history_path())
+            previous = store.latest(
+                symbol=snapshot.symbol, interval=snapshot.interval
+            )
+            saved, created = store.save(record_from_snapshot(snapshot))
+            changes = (
+                detect_changes(previous, saved)
+                if created and previous is not None
+                else ()
+            )
+        except HistoryError as exc:
+            print(f"error: {exc}", file=sys.stderr)
+            save_failed = True
+        else:
+            if created:
+                print(f"saved snapshot #{saved.id}", file=sys.stderr)
+                if previous is not None:
+                    print(
+                        f"changes since #{previous.id}: {len(changes)}",
+                        file=sys.stderr,
+                    )
+            else:
+                print(
+                    f"snapshot already saved as #{saved.id}",
+                    file=sys.stderr,
+                )
+
     if args.format == "text":
         print(render_text(snapshot), end="")
     else:
         payload = asdict(snapshot)
         print(json.dumps(payload, ensure_ascii=True, indent=2, default=str))
+    return 1 if save_failed else 0
+
+
+def _cmd_history(args: argparse.Namespace) -> int:
+    from jarvis_ext.history import (
+        HistoryError,
+        SnapshotStore,
+        default_history_path,
+        detect_changes,
+    )
+
+    if getattr(args, "json", False):
+        args.format = "json"
+    try:
+        store = SnapshotStore(default_history_path())
+        records = store.list(limit=args.limit)
+    except (HistoryError, ValueError) as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
+
+    changes = (
+        detect_changes(records[1], records[0])
+        if len(records) >= 2
+        else ()
+    )
+    if args.format == "json":
+        payload = {
+            "records": [record.to_dict() for record in records],
+            "changes": [change.to_dict() for change in changes],
+        }
+        print(json.dumps(payload, ensure_ascii=True, indent=2, default=str))
+        return 0
+
+    if not records:
+        print("No saved snapshots.")
+        return 0
+    suffix = "" if len(records) == 1 else "s"
+    print(f"Snapshot history ({len(records)} record{suffix})")
+    for record in records:
+        event = record.event_risk_level or "unknown"
+        blackout = " blackout" if record.event_blackout else ""
+        change_text = (
+            f" ({record.change_pct:+.2f}%)"
+            if record.change_pct is not None
+            else ""
+        )
+        print(
+            f"#{record.id} {record.generated_at} {record.symbol} "
+            f"{record.interval} {record.bias}/{record.confidence} "
+            f"{record.regime} close={record.close:g}{change_text} "
+            f"event={event}{blackout} warnings={record.warning_count}"
+        )
+    if len(records) >= 2:
+        if changes:
+            print("Latest changes:")
+            for change in changes:
+                print(f"- {change.detail} [{change.severity}]")
+        else:
+            print("No changes between the latest two snapshots.")
     return 0
 
 
@@ -400,7 +497,24 @@ def main(argv: list[str] | None = None) -> int:
     snapshot.add_argument("--interval", default="1day")
     snapshot.add_argument("--outputsize", type=int, default=250)
     snapshot.add_argument("--format", choices=["text", "json"], default="text")
+    snapshot.add_argument(
+        "--save",
+        action="store_true",
+        help="Save this snapshot to local history.",
+    )
     snapshot.set_defaults(func=_cmd_snapshot)
+
+    history = sub.add_parser("history", help="Show saved Gold Snapshot history")
+    history.add_argument("--limit", type=int, default=10)
+    history.add_argument(
+        "--format", choices=["text", "json"], default="text"
+    )
+    history.add_argument(
+        "--json",
+        action="store_true",
+        help="Alias for --format json.",
+    )
+    history.set_defaults(func=_cmd_history)
 
     ask = sub.add_parser("ask", help="Ask the local model")
     ask.add_argument("query")
