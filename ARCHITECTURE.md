@@ -1,7 +1,7 @@
 # ARCHITECTURE — JARVIS AI
 
 > **Status legend:** `PLANNED` = designed, not built. `IMPLEMENTED` = built and verified.
-> As of the Phase 8 calendar/event-risk slice, engine wiring, the price/macro/calendar adapters, the deterministic TA core, **Gold Snapshot v0**, and **scheduled-event risk** are **IMPLEMENTED**; every item marked **PLANNED** is not built.
+> As of the release-surprise slice, engine wiring, the price/macro/calendar/news/release adapters, the deterministic TA core, **Gold Snapshot v4**, **scheduled-event risk**, **news context**, and **release-surprise context** are **IMPLEMENTED**; every item marked **PLANNED** is not built.
 
 ---
 
@@ -86,7 +86,7 @@ Provider-independent, one interface each. Primary / fallback:
 | DXY proxy | Yahoo `DX-Y.NYB` | FRED `DTWEXBGS` — PLANNED | **IMPLEMENTED** (`macro`); unofficial/delayed feed — label as proxy, never official ICE DXY |
 | Econ calendar | ShowMyTrades public API | FXMacroData USD API | **IMPLEMENTED** (`economic_calendar` + Gold Snapshot event risk); fallback only on provider failure; attribution/ToS open; Forex Factory excluded |
 | News | RSS/Atom (Fed/BLS/BEA/CNBC/Forexlive) | GDELT (optional); WorldMonitor PLANNED | **IMPLEMENTED** (`news` + snapshot context); deterministic relevance/dedupe; context-only, never a veto |
-| Release surprises | biquote public calendar (free, keyless) | - | **IMPLEMENTED** (`surprises` + snapshot context); high-impact USD actual/forecast, 72h default, context-only; third-party aggregator, no SLA |
+| Release surprises | biquote public calendar (free, keyless) | none (context-only) | **IMPLEMENTED** (`surprises` + snapshot context); high-impact USD actual/forecast, 72h default, context-only; third-party aggregator, no SLA; provider failure warns rather than blocking the decision |
 | FedWatch | `cme-fedwatch` (derived from free CME settlement + FRED EFFR) | — | derived, ~5-day history |
 | Geopolitics | WorldMonitor self-host API (on-demand) | — | optional, AGPL, separate service |
 
@@ -98,7 +98,7 @@ Calendar scope: the Gold Snapshot evaluates **high-impact USD** events only; the
 
 The Gold Snapshot runs the same engine on weekly and 4H context series; weekly/4H are context only and do not replace the daily decision model.
 
-**PLANNED:** cross-market divergence, economic surprise, advanced anomaly/correlation analysis, and validated per-asset/timeframe calibration.
+**PLANNED:** cross-market divergence, release-reaction/causality analysis, advanced anomaly/correlation analysis, and validated per-asset/timeframe calibration.
 
 ## 5. Pipeline (IMPLEMENTED v0 subset; remaining PLANNED)
 

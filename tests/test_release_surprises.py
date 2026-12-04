@@ -19,6 +19,7 @@ def _event(
     forecast: float | None,
     previous: float | None = None,
     revised_previous: float | None = None,
+    digits: int | None = None,
     title: str = "US release",
 ) -> ReleaseEvent:
     moment = (NOW - timedelta(hours=hours_ago)).isoformat(timespec="seconds")
@@ -32,6 +33,7 @@ def _event(
         forecast=forecast,
         previous=previous,
         revised_previous=revised_previous,
+        digits=digits,
         unit="percent",
         source="BLS",
         source_url="https://www.bls.gov/",
@@ -91,6 +93,26 @@ def test_surprise_context_computes_directions_and_changes() -> None:
         "4 high-impact USD release(s) with actuals in the last 72h; "
         "above=1, below=1, in_line=1, unknown=1."
     )
+
+
+def test_surprise_direction_uses_unrounded_difference() -> None:
+    context = build_surprise_context(
+        _result(
+            _event(
+                "rounded-above",
+                hours_ago=1,
+                actual=100.4,
+                forecast=100.0,
+                digits=0,
+            )
+        ),
+        generated_at=GENERATED_AT,
+    )
+
+    item = context.events[0]
+    assert item.direction == "above"
+    assert item.difference == pytest.approx(0.4)
+    assert item.difference_pct == pytest.approx(0.4)
 
 
 def test_surprise_context_filters_window_and_limits_events() -> None:

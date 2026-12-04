@@ -5,10 +5,10 @@ Updated every feature.
 ---
 
 ## Snapshot (2026-12-04)
-- **Phase:** Phase 1 economic release-surprise slice is implemented and pending commit/code review.
-- **Status:** OpenJarvis `LlamaCppEngine` wired to local llama.cpp (`lfm3`, `:8080`); provider-neutral `market_price` + `macro` (FRED primary yields, Yahoo fallback/DXY) + `economic_calendar` + `news` + `technical_analysis` + `gold_snapshot` tools; 191 pytest tests pass; live 250-bar weekly/4H depth, live `news`, live `gold_snapshot_v4`, and live `surprises` verified; `doctor`/`price`/`macro`/`calendar`/`news`/`surprises`/`ta`/`snapshot`/`ask` available.
-- **Last feature commit:** `a0a7e43` news code-review fixes (on top of `9ff5d69` news context; docs `c987c6d`).
-- **Next step:** run code review on the release-surprise slice, commit it, then choose the next Phase 1 slice (news verification/corroboration or release revisions/reaction).
+- **Phase:** Phase 1 economic release-surprise slice is committed with code-review fixes applied.
+- **Status:** OpenJarvis `LlamaCppEngine` wired to local llama.cpp (`lfm3`, `:8080`); provider-neutral `market_price` + `macro` (FRED primary yields, Yahoo fallback/DXY) + `economic_calendar` + `news` + `technical_analysis` + `gold_snapshot` tools; 192 pytest tests pass; live 250-bar weekly/4H depth, live `news`, live `gold_snapshot_v4`, and live `surprises` verified; `doctor`/`price`/`macro`/`calendar`/`news`/`surprises`/`ta`/`snapshot`/`ask` available.
+- **Last feature commit:** `09a5f4b` economic release surprise context (code-review fixes in the following commit).
+- **Next step:** choose the next Phase 1 slice (news verification/corroboration or release revisions/reaction).
 
 ## Done
 - Hardware/environment detected and recorded.
@@ -72,10 +72,10 @@ Updated every feature.
 - Added `jarvis_ext/data/releases.py`: provider-neutral `ReleaseProvider`/`ReleaseEvent`/`ReleaseResult` and keyless `BiquoteReleaseProvider` for high-impact USD releases with exact timestamps and numeric actuals.
 - Added deterministic `jarvis_ext/snapshot/surprises.py`: actual-versus-forecast direction, difference, percent difference, previous change, revised-previous change, recency filtering, ranking and limits. Rules bumped to `gold_snapshot_v4`.
 - Release surprises are context only: they never change bias/confidence, never enter required `missing`, and never force WAIT. Added `surprise_context`, `surprises_available`, `surprises` CLI, and `gold_snapshot` integration.
-- Added release adapter/surprise/snapshot/tool/CLI tests; 191 pytest tests pass. Live `surprises --lookback-hours 72 --limit 8` returned 8 releases from biquote; live `snapshot --format json` returned `gold_snapshot_v4` with 8 surprises and no warnings.
+- Added release adapter/surprise/snapshot/tool/CLI tests; 192 pytest tests pass. Live `surprises --lookback-hours 72 --limit 8` returned 8 releases from biquote; live `snapshot --format json` returned `gold_snapshot_v4` with 8 surprises and no warnings.
 
 ## In progress
-- Economic release-surprise slice is implemented and live-verified; awaiting code review and commit.
+- Economic release-surprise slice is committed and live-verified; code-review fixes are applied.
 - Next decision: news verification/corroboration vs. release revisions/reaction analysis.
 
 ## Blockers

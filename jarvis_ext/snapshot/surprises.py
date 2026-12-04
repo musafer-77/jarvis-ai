@@ -50,7 +50,7 @@ def build_surprise_context(
         surprises.append(_surprise(event))
     surprises.sort(
         key=lambda item: (
-            item.event.scheduled_at,
+            _parse_datetime(item.event.scheduled_at),
             abs(item.difference) if item.difference is not None else 0.0,
             item.event.title.lower(),
             item.event.event_id,
@@ -98,21 +98,22 @@ def _surprise(event: ReleaseEvent) -> ReleaseSurprise:
         difference_pct = None
         notes.append("Forecast was unavailable.")
     else:
-        difference = round(event.actual - event.forecast, precision)
-        if abs(difference) <= _EPSILON:
+        raw_difference = event.actual - event.forecast
+        difference = round(raw_difference, precision)
+        if abs(raw_difference) <= _EPSILON:
             direction = "in_line"
             difference = 0.0
             difference_pct = 0.0
-        elif difference > 0:
+        elif raw_difference > 0:
             direction = "above"
         else:
             direction = "below"
         if direction != "in_line":
+            if abs(difference) <= _EPSILON:
+                difference = round(raw_difference, 6)
             difference_pct = (
                 round(
-                    (event.actual - event.forecast)
-                    / abs(event.forecast)
-                    * 100.0,
+                    raw_difference / abs(event.forecast) * 100.0,
                     4,
                 )
                 if abs(event.forecast) > _EPSILON

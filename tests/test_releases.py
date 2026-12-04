@@ -95,6 +95,21 @@ def _payload() -> list[dict[str, object]]:
             "importance": "high",
             "actual": "n/a",
         },
+        {
+            "id": "date-only",
+            "time": "2026-12-03",
+            "currency": "USD",
+            "name": "Date-only release",
+            "importance": "high",
+            "actual": 5.0,
+        },
+        {
+            "id": "no-impact",
+            "time": "2026-12-03T09:00:00Z",
+            "currency": "USD",
+            "name": "Unknown-impact release",
+            "actual": 5.0,
+        },
     ]
 
 
@@ -146,7 +161,7 @@ def test_biquote_filters_parses_and_dedupes() -> None:
     assert result.events[1].actual == pytest.approx(3.2)
     assert result.events[1].forecast is None
     assert result.warnings == (
-        "Ignored 1 biquote release(s) without an exact release time.",
+        "Ignored 2 biquote release(s) without an exact release time.",
         "Ignored 1 malformed biquote release(s).",
     )
 
@@ -201,4 +216,13 @@ def test_release_event_validates_numeric_fields() -> None:
             impact="high",
             scheduled_at=NOW,
             actual=float("nan"),
+        )
+    with pytest.raises(ValueError, match="timestamp"):
+        ReleaseEvent(
+            event_id="x",
+            title="Bad event",
+            currency="USD",
+            impact="high",
+            scheduled_at="2026-12-03",
+            actual=1.0,
         )

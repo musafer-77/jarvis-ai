@@ -240,10 +240,10 @@ def _biquote_event(
     row_impact = _impact_or_none(row.get("importance"))
     currency = _text(row.get("currency")) or "USD"
     actual = _number(row.get("actual"))
-    if title is None or row_impact is None or actual is None:
-        return None, "malformed"
-    if row_impact != impact:
+    if row_impact is None or row_impact != impact:
         return None, None
+    if title is None or actual is None:
+        return None, "malformed"
     try:
         resolved_currency = _currency(currency)
     except ValueError:
@@ -320,7 +320,7 @@ def _impact_or_none(value: object) -> str | None:
 
 def _parse_datetime(value: str) -> datetime:
     text = value.strip() if isinstance(value, str) else ""
-    if not text:
+    if not text or ("T" not in text and " " not in text):
         raise ValueError("release timestamp must be an ISO timestamp.")
     candidate = text.replace("Z", "+00:00")
     try:
@@ -334,7 +334,7 @@ def _parse_datetime(value: str) -> datetime:
 
 def _parse_optional_datetime(value: object) -> str | None:
     text = _text(value)
-    if text is None:
+    if text is None or ("T" not in text and " " not in text):
         return None
     candidate = text.replace("Z", "+00:00")
     try:

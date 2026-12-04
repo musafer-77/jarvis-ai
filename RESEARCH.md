@@ -38,7 +38,7 @@ Labels: VERIFIED FACT · RESEARCH FINDING · ASSUMPTION · PROPOSAL · UNRESOLVE
 - **Prices:** Twelve Data free (800 req/day, XAU + 1,300 pairs, 20y); Stooq (free, now API-key gated); yfinance (free, unofficial, no key, no stated limit — research/educational); AlgoSpecial XAUUSD (60/min, 1k/day); goldapi.dev (100/hr); Dukascopy/HistData/TrueFX for deep history.
 - **Yields:** FRED CSV (no key, DGS series) or US Treasury daily CSV (no key).
 - **DXY:** Yahoo `DX-Y.NYB` primary; FRED `DTWEXBGS` (broad dollar) fallback is planned. No official free DXY.
-- **Econ calendar:** ShowMyTrades keyless public API (UTC; forecast/previous/actual; 15-minute cache) and FXMacroData keyless USD calendar (about 100/day; ~15-minute delay) are implemented. Forex Factory was rejected (terms prohibit copying/redistribution; no actuals); biquote is not used; FRED release dates remain an option.
+- **Econ calendar:** ShowMyTrades keyless public API (UTC; forecast/previous/actual; 15-minute cache) and FXMacroData keyless USD calendar (about 100/day; ~15-minute delay) are implemented for scheduled events. Forex Factory was rejected (terms prohibit copying/redistribution; no actuals); biquote is used only for release surprises (§14); FRED release dates remain an option.
 - **News:** RSS + GDELT (free); NewsAPI dev tier.
 - **FedWatch:** official CME API **$25/mo (paid)**; zero-cost path = `cme-fedwatch` pip (derives from free CME settlement + FRED EFFR, ~5-day history).
 

@@ -62,6 +62,11 @@ def render_text(snapshot: GoldSnapshot) -> str:
     else:
         lines.append(f"  Available: {'yes' if surprises.available else 'no'}")
         lines.append(f"  {surprises.summary}")
+        if surprises.provider:
+            lines.append(
+                f"  Source: {surprises.provider} "
+                "(third-party; not official consensus)."
+            )
         for item in surprises.events:
             lines.append(_surprise_line(item))
 
@@ -174,6 +179,13 @@ def _surprise_line(item: ReleaseSurprise) -> str:
     detail += ")"
     if item.previous_change is not None:
         detail += f"; change vs previous {item.previous_change:+g}{hint}"
+    if (
+        item.previous_revised is not None
+        and item.previous_revised != item.previous_change
+    ):
+        detail += (
+            f"; revised change vs previous {item.previous_revised:+g}{hint}"
+        )
     detail += "; context only"
     if item.note:
         detail += f". {item.note}"

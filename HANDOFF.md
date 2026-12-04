@@ -5,7 +5,7 @@ Kept in repo root. Updated every session/feature. (The `handoff` skill's temp co
 ---
 
 ## Current focus
-The economic release-surprise slice is implemented end-to-end. `gold_snapshot` now also fetches recent high-impact USD releases from keyless biquote and attaches a deterministic actual-versus-forecast `surprise_context`; rules are `gold_snapshot_v4`. Release surprises are context only: they never enter required `missing`, never force WAIT, and never change bias/confidence. `surprises` CLI returns the context as JSON. 191 tests pass; live `surprises` and `gold_snapshot_v4` runs were verified with no warnings. The slice is awaiting code review and commit.
+The economic release-surprise slice is implemented end-to-end. `gold_snapshot` now also fetches recent high-impact USD releases from keyless biquote and attaches a deterministic actual-versus-forecast `surprise_context`; rules are `gold_snapshot_v4`. Release surprises are context only: they never enter required `missing`, never force WAIT, and never change bias/confidence. `surprises` CLI returns the context as JSON. 192 tests pass; live `surprises` and `gold_snapshot_v4` runs were verified with no warnings. The feature is committed as `09a5f4b`; code-review fixes are applied in the following commit.
 
 ## Next action
 1. (Done) Runtime verified: llama.cpp CUDA b12900, LFM3 AD-Q4_K_M, `-ngl 99`, ctx 16384, ~50 t/s (RESEARCH §9, ADR-012).
@@ -22,8 +22,8 @@ The economic release-surprise slice is implemented end-to-end. `gold_snapshot` n
 12. (Done) Deterministic event risk in the Gold Snapshot: high-impact USD +/-30 min blackout/WAIT, 24h elevated + confidence cap, missing calendar WAIT, released events context-only; 146 tests pass; live verified; committed `9e30f66`.
 13. (Done) Multi-timeframe context: daily decision + weekly/4H context, 250 bars each; weekly strong-opposition veto, missing/incomplete weekly confidence cap at medium, 4H conflict warnings only; live `gold_snapshot_v2` verified; 158 tests pass.
 14. (Done) News context: RSS/Atom aggregation (Fed/BLS/BEA/CNBC/Forexlive), optional GDELT, deterministic relevance/categories, warning-only snapshot integration (`gold_snapshot_v3`), `news` tool/CLI; live verified; 177 tests pass; committed `9ff5d69`.
-15. (Done) Economic release surprises: keyless biquote provider, deterministic actual-vs-forecast context, `gold_snapshot_v4`, `surprises` CLI; live verified; 191 tests pass; code review/commit pending.
-16. Next: run `code-review`, commit, then choose news verification/corroboration vs. release revisions/reaction.
+15. (Done) Economic release surprises: keyless biquote provider, deterministic actual-vs-forecast context, `gold_snapshot_v4`, `surprises` CLI; live verified; 192 tests pass; committed `09a5f4b` with code-review fixes applied.
+16. Next: choose news verification/corroboration vs. release revisions/reaction.
 
 ## Next slice brief (not started)
 - Release surprises are context only; do not infer gold direction, market reaction, or causality from a release.
