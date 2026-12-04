@@ -7,7 +7,7 @@ Updated every feature.
 ## Snapshot (2026-12-04)
 - **Phase:** Phase 1 snapshot history and deterministic change detection are implemented and tested.
 - **Status:** OpenJarvis `LlamaCppEngine` wired to local llama.cpp (`lfm3`, `:8080`); provider-neutral `market_price` + `macro` (FRED primary yields, Yahoo fallback/DXY) + `economic_calendar` + `news` + `technical_analysis` + `gold_snapshot` tools; local SQLite snapshot history; 224 pytest tests pass; live 250-bar weekly/4H depth, live `news`, live `gold_snapshot_v5`, live `surprises --with-reactions` verified; `doctor`/`price`/`macro`/`calendar`/`news`/`surprises`/`ta`/`snapshot`/`history`/`ask` available.
-- **Last committed feature:** `0944a90` local snapshot history; prior observed post-release moves `e2b9097`, release surprises `09a5f4b` with review fixes `4e2ba63`.
+- **Last committed feature:** `0944a90` local snapshot history with review fixes `dcebe30`; prior observed post-release moves `e2b9097`, release surprises `09a5f4b` with review fixes `4e2ba63`.
 - **Next step:** scheduler-driven snapshot runs and alert evaluation on top of saved history.
 
 ## Done
@@ -81,7 +81,7 @@ Updated every feature.
 - Added history store/change/record/CLI tests; 224 pytest tests pass. Live temp-DB `snapshot --save` plus `history`/`history --json` verified one `gold_snapshot_v5` record with no warnings. Review fixes reject repo-local DB paths and keep read-only history reads from creating a database. Added ADR-024 and updated architecture, roadmap, tasks, todo, project status, and handoff.
 
 ## In progress
-- Snapshot history is committed as `0944a90`; review fixes are in progress. Scheduler/alert evaluation is the next slice.
+- Snapshot history is committed as `0944a90` with review fixes `dcebe30`. Scheduler/alert evaluation is the next slice.
 - News verification/corroboration and release revisions/causal attribution remain deferred.
 
 ## Blockers

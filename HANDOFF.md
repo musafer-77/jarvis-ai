@@ -5,7 +5,7 @@ Kept in repo root. Updated every session/feature. (The `handoff` skill's temp co
 ---
 
 ## Current focus
-The snapshot-history slice is implemented end-to-end. `jarvis_ext/history/` stores saved Gold Snapshot runs in local SQLite (summary columns plus canonical JSON/hash), defaults to the OpenJarvis data directory, supports `JARVIS_SNAPSHOT_DB`, and never feeds the decision path. `snapshot --save` is opt-in; `history` renders recent records and deterministic changes in text or JSON. 224 tests pass; live temp-DB save/read verified. Review fixes reject repo-local DB paths and keep read-only history reads from creating a database. The previous post-release-move slice is `e2b9097`; the release-surprise feature is `09a5f4b` with review fixes `4e2ba63`.
+The snapshot-history slice is implemented end-to-end. `jarvis_ext/history/` stores saved Gold Snapshot runs in local SQLite (summary columns plus canonical JSON/hash), defaults to the OpenJarvis data directory, supports `JARVIS_SNAPSHOT_DB`, and never feeds the decision path. `snapshot --save` is opt-in; `history` renders recent records and deterministic changes in text or JSON. 224 tests pass; live temp-DB save/read verified. Review fixes reject repo-local DB paths and keep read-only history reads from creating a database. The slice is committed as `0944a90` with review fixes `dcebe30`; the previous post-release-move slice is `e2b9097`, and the release-surprise feature is `09a5f4b` with review fixes `4e2ba63`.
 
 ## Next action
 1. (Done) Runtime verified: llama.cpp CUDA b12900, LFM3 AD-Q4_K_M, `-ngl 99`, ctx 16384, ~50 t/s (RESEARCH §9, ADR-012).
@@ -24,7 +24,7 @@ The snapshot-history slice is implemented end-to-end. `jarvis_ext/history/` stor
 14. (Done) News context: RSS/Atom aggregation (Fed/BLS/BEA/CNBC/Forexlive), optional GDELT, deterministic relevance/categories, warning-only snapshot integration (`gold_snapshot_v3`), `news` tool/CLI; live verified; 177 tests pass; committed `9ff5d69`.
 15. (Done) Economic release surprises: keyless biquote provider, deterministic actual-vs-forecast context, `gold_snapshot_v4`, `surprises` CLI; live verified; 192 tests pass; committed `09a5f4b` with code-review fixes `4e2ba63`.
 16. (Done) Observed post-release moves: 15-minute completed bars, first completed bar at/after each 30m/2h endpoint, pending/unavailable/overlap, `gold_snapshot_v5`, `surprises --with-reactions`; live verified; 208 tests pass; committed `e2b9097`.
-17. (Done) Local snapshot history: SQLite store, opt-in `snapshot --save`, `history` text/JSON, retention/deduplication, deterministic changes, repo-path guard, read-only history reads, ADR-024; 224 tests pass.
+17. (Done) Local snapshot history: SQLite store, opt-in `snapshot --save`, `history` text/JSON, retention/deduplication, deterministic changes, repo-path guard, read-only history reads, ADR-024; 224 tests pass; committed `0944a90` with review fixes `dcebe30`.
 18. Next: scheduler-driven snapshot runs and alert evaluation on top of saved history.
 
 ## Next slice brief (not started)

@@ -10,7 +10,7 @@ Append-only. Newest under "Unreleased".
 - The database defaults to `get_data_dir()/snapshot_history.sqlite3`, honors `JARVIS_SNAPSHOT_DB`, uses schema `user_version=1`/WAL, deduplicates by payload hash, and keeps 500 records by default. Repo-local paths are rejected, and read-only history reads do not create a database. It never feeds the decision path.
 - Added store, record, change, path, and CLI tests; 224 pytest tests pass.
 - Live temp-DB verification: `snapshot --save` saved one `gold_snapshot_v5` record and `history`/`history --json` read it back with no warnings.
-- Added ADR-024 and updated architecture, roadmap, tasks, todo, project status, and handoff.
+- Added ADR-024 and updated architecture, roadmap, tasks, todo, project status, and handoff. Committed as `0944a90`; review fixes `dcebe30`.
 
 ### 2026-12-04 - Phase 1: observed post-release moves (context-only)
 - Added `jarvis_ext/snapshot/reactions.py`: deterministic 15-minute `XAU/USD` post-release moves, completed bars only, baseline before the release, first completed bar at or after each 30m/2h endpoint, configurable windows, stale/pending/unavailable states, and overlap detection.
