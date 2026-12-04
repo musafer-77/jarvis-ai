@@ -70,7 +70,7 @@ def render_text(snapshot: GoldSnapshot) -> str:
         lines.append(f"  {news.summary}")
         if news.categories:
             lines.append(f"  Categories: {', '.join(news.categories)}")
-        for item in news.items[:5]:
+        for item in news.items:
             lines.append(_news_line(item))
 
     lines.extend(

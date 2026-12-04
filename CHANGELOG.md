@@ -11,7 +11,8 @@ Append-only. Newest under "Unreleased".
 - Gold Snapshot rules are now `gold_snapshot_v3`: news is headline context only. News warnings are quality warnings; unavailable news never enters required `missing`, never forces WAIT, and never changes bias or confidence.
 - Added `news_context` to JSON/text output, `news_available` to quality, and news sources to the snapshot source list. Added the `news` tool (`headlines`) and `news` CLI (`--hours`, `--limit`); doctor/config wiring updated.
 - CLI JSON output is ASCII-escaped so redirected output remains valid JSON on Windows despite curly quotes and other feed Unicode.
-- Added provider/context/snapshot/tool/CLI/config tests; 175 pytest tests pass. Live `news --hours 24 --limit 5` returned 5 headlines with no feed warnings; live `snapshot --format json` returned `gold_snapshot_v3` with news context and no warnings.
+- Added provider/context/snapshot/tool/CLI/config tests; 177 pytest tests pass. Live `news --hours 24 --limit 5` returned 5 headlines with no feed warnings; live `snapshot --format json` returned `gold_snapshot_v3` with news context and no warnings.
+- Code-review fixes: titles are HTML-sanitized like summaries; a snapshot built without news no longer emits a spurious warning; text output renders every selected headline (up to the context limit); title-key dedupe is shared between the adapter and snapshot context.
 - Added ADR-021 and updated architecture, research, progress, todo/tasks, handoff, project status, roadmap, and open questions.
 
 ### 2026-12-04 — Phase 1: multi-timeframe context

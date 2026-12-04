@@ -5,10 +5,10 @@ Updated every feature.
 ---
 
 ## Snapshot (2026-12-04)
-- **Phase:** Phase 1 news-context slice implemented within the Gold Snapshot effort; code review + commit pending.
-- **Status:** OpenJarvis `LlamaCppEngine` wired to local llama.cpp (`lfm3`, `:8080`); provider-neutral `market_price` + `macro` (FRED primary yields, Yahoo fallback/DXY) + `economic_calendar` + `news` + `technical_analysis` + `gold_snapshot` tools; 175 pytest tests pass; live 250-bar weekly/4H depth, live `gold_snapshot_v3`, and live `news` verified; `doctor`/`price`/`macro`/`calendar`/`news`/`ta`/`snapshot`/`ask` available.
-- **Last feature commit:** `bfdfae3` multi-timeframe context; the news slice is implemented and ready to commit.
-- **Next step:** run `code-review` on the news slice, fix findings, update state docs, then commit. After that, decide the next Phase 1 slice (news verification/sentiment or release surprises).
+- **Phase:** Phase 1 news-context slice committed; code-review fixes staged for a follow-up commit.
+- **Status:** OpenJarvis `LlamaCppEngine` wired to local llama.cpp (`lfm3`, `:8080`); provider-neutral `market_price` + `macro` (FRED primary yields, Yahoo fallback/DXY) + `economic_calendar` + `news` + `technical_analysis` + `gold_snapshot` tools; 177 pytest tests pass; live 250-bar weekly/4H depth, live `gold_snapshot_v3`, and live `news` verified; `doctor`/`price`/`macro`/`calendar`/`news`/`ta`/`snapshot`/`ask` available.
+- **Last feature commit:** `9ff5d69` news context; code-review fixes are staged on top.
+- **Next step:** commit the news code-review fixes, then decide the next Phase 1 slice (news verification/sentiment or release surprises).
 
 ## Done
 - Hardware/environment detected and recorded.
@@ -67,10 +67,11 @@ Updated every feature.
 - Added `jarvis_ext/data/news.py` (RSS 2.0/RDF/Atom, BOM, date formats, HTML stripping, URL canonicalization/tracking removal, dedupe, recency, per-feed warnings, optional GDELT 429 handling) with six verified default feeds.
 - Added deterministic `jarvis_ext/snapshot/news.py` relevance/category/ranking context and `NewsContext`/`NewsContextParameters`; bumped rules to `gold_snapshot_v3`.
 - News is context only: unavailable news is a quality warning, never required `missing`, never forces WAIT, and never changes bias/confidence. Added `news` tool/CLI and doctor/config wiring; live news returned 5 headlines with no warnings after redirect support.
-- Added news adapter/context/snapshot/tool/CLI/config tests; CLI JSON is ASCII-escaped for Windows-safe redirection; 175 pytest tests pass. Added ADR-021 and updated architecture, research, progress, todo/tasks, handoff, project status, roadmap, open questions, and changelog.
+- Added news adapter/context/snapshot/tool/CLI/config tests; CLI JSON is ASCII-escaped for Windows-safe redirection; 177 pytest tests pass. Added ADR-021 and updated architecture, research, progress, todo/tasks, handoff, project status, roadmap, open questions, and changelog.
+- Applied news code-review fixes: titles are HTML-sanitized, no-news snapshots no longer emit a spurious warning, text renders every selected headline, and title-key dedupe is shared.
 
 ## In progress
-- News context is implemented, tested, live-verified, and documented; `code-review` and commit pending.
+- News context is committed (`9ff5d69`); code-review fixes are staged and need a follow-up commit.
 - Next decision: news verification/sentiment/corroboration vs. economic release surprises.
 
 ## Blockers

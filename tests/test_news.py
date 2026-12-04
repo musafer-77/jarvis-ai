@@ -164,6 +164,25 @@ def test_rss_provider_default_client_follows_redirects() -> None:
         provider.close()
 
 
+def test_rss_provider_sanitizes_title_markup() -> None:
+    now = datetime.now(timezone.utc)
+    document = _rss_document(
+        _rss(
+            "Gold &amp; silver &lt;b&gt;rallies&lt;/b&gt;",
+            "https://example.com/gold",
+            _rfc(now - timedelta(hours=1)),
+        ),
+    )
+    provider = RSSNewsProvider(
+        feeds=(NewsFeed("Feed A", "https://example.com/a"),),
+        client=_client(lambda request: httpx.Response(200, content=document)),
+    )
+
+    result = provider.headlines(hours=24, limit=10)
+
+    assert result.items[0].title == "Gold & silver rallies"
+
+
 def test_rss_provider_raises_when_all_feeds_fail() -> None:
     provider = RSSNewsProvider(
         feeds=(NewsFeed("Feed A", "https://example.com/a"),),

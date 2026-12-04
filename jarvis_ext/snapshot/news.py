@@ -5,7 +5,7 @@ from __future__ import annotations
 import re
 from datetime import datetime, timedelta, timezone
 
-from jarvis_ext.data.news import NewsItem, NewsResult
+from jarvis_ext.data.news import NewsItem, NewsResult, news_title_key
 from jarvis_ext.snapshot.types import (
     NEWS_CATEGORIES,
     NewsCategory,
@@ -102,15 +102,19 @@ def build_news_context(
 
     resolved = params or NewsContextParameters()
     if news is None:
-        reason = unavailable_reason or "News context was not provided."
+        warnings = (unavailable_reason,) if unavailable_reason else ()
         return NewsContext(
             available=False,
             items=(),
             categories=(),
-            summary="News context unavailable.",
+            summary=(
+                "News context unavailable."
+                if unavailable_reason
+                else "News context not requested."
+            ),
             window_hours=resolved.window_hours,
             provider=None,
-            warnings=(reason,),
+            warnings=warnings,
         )
     now = _parse_datetime(generated_at)
     start = now - timedelta(hours=resolved.window_hours)
@@ -142,7 +146,7 @@ def build_news_context(
     for entry in scored:
         item = entry[3]
         url_key = item.url
-        title_key = _title_key(item.title)
+        title_key = news_title_key(item.title)
         if url_key in seen_urls or title_key in seen_titles:
             continue
         seen_urls.add(url_key)
@@ -199,10 +203,6 @@ def _score(item: NewsItem) -> tuple[int, tuple[NewsCategory, ...]]:
 
 def _term_pattern(term: str) -> re.Pattern[str]:
     return re.compile(rf"(?<![a-z0-9]){re.escape(term)}(?![a-z0-9])")
-
-
-def _title_key(value: str) -> str:
-    return re.sub(r"[^a-z0-9]+", " ", value.lower()).strip()
 
 
 def _parse_datetime(value: str) -> datetime:

@@ -89,6 +89,15 @@ def test_build_news_context_keeps_empty_news_available() -> None:
     assert "No relevant headlines" in context.summary
 
 
+def test_build_news_context_not_requested_is_not_a_warning() -> None:
+    context = build_news_context(None, generated_at=_NOW)
+
+    assert context.available is False
+    assert context.items == ()
+    assert context.summary == "News context not requested."
+    assert context.warnings == ()
+
+
 def test_build_news_context_marks_unavailable_news() -> None:
     context = build_news_context(
         None,

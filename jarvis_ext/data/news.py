@@ -320,7 +320,7 @@ def _default_feeds() -> tuple[NewsFeed, ...]:
 
 
 def _rss_item(row: Any, feed: NewsFeed) -> NewsItem | None:
-    title = _text(_first_text(row, ("title",)), _MAX_TITLE)
+    title = _plain_text(_first_text(row, ("title",)), _MAX_TITLE)
     link = _first_text(row, ("link", "guid"))
     published = _parse_datetime(_first_text(row, ("pubDate", _DC_DATE)))
     if title is None or link is None or published is None:
@@ -343,7 +343,9 @@ def _rss_item(row: Any, feed: NewsFeed) -> NewsItem | None:
 
 
 def _atom_item(row: Any, feed: NewsFeed) -> NewsItem | None:
-    title = _text(_first_text(row, (f"{_ATOM}title", "title")), _MAX_TITLE)
+    title = _plain_text(
+        _first_text(row, (f"{_ATOM}title", "title")), _MAX_TITLE
+    )
     link = _atom_link(row)
     published = _parse_datetime(
         _first_text(row, (f"{_ATOM}published", f"{_ATOM}updated"))
@@ -370,7 +372,7 @@ def _atom_item(row: Any, feed: NewsFeed) -> NewsItem | None:
 def _gdelt_item(row: object) -> NewsItem | None:
     if not isinstance(row, dict):
         return None
-    title = _text(row.get("title"), _MAX_TITLE)
+    title = _plain_text(row.get("title"), _MAX_TITLE)
     url = _clean_url(row.get("url"))
     published = _gdelt_datetime(row.get("seendate"))
     if title is None or url is None or published is None:
@@ -454,7 +456,7 @@ def _dedupe(items: Sequence[NewsItem]) -> list[NewsItem]:
     result: list[NewsItem] = []
     for item in items:
         url_key = _clean_url(item.url) or item.url
-        title_key = _title_key(item.title)
+        title_key = news_title_key(item.title)
         if url_key in seen_urls or title_key in seen_titles:
             continue
         seen_urls.add(url_key)
@@ -463,7 +465,7 @@ def _dedupe(items: Sequence[NewsItem]) -> list[NewsItem]:
     return result
 
 
-def _title_key(value: str) -> str:
+def news_title_key(value: str) -> str:
     return re.sub(r"[^a-z0-9]+", " ", value.lower()).strip()
 
 
@@ -611,4 +613,5 @@ __all__ = [
     "NewsProvider",
     "NewsResult",
     "RSSNewsProvider",
+    "news_title_key",
 ]
