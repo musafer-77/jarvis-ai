@@ -5,7 +5,7 @@ Kept in repo root. Updated every session/feature. (The `handoff` skill's temp co
 ---
 
 ## Current focus
-The news-context slice is implemented end-to-end. `gold_snapshot` fetches 250 daily/weekly/4H `XAU/USD` bars, DXY/US2Y/US10Y, high-impact USD calendar events, and RSS/Atom headlines; it runs deterministic TA/context/event rules, attaches a deterministic relevance/category-ranked `news_context`, and always returns JSON. `snapshot` renders text (or JSON), and the `news` tool/CLI return recent headlines. News is context only: it never enters required `missing`, never forces WAIT, and never changes bias/confidence. 177 tests pass; live news and `gold_snapshot_v3` runs were verified (no warnings). The slice is committed as `9ff5d69`; code-review fixes are staged on top.
+The news-context slice is implemented end-to-end. `gold_snapshot` fetches 250 daily/weekly/4H `XAU/USD` bars, DXY/US2Y/US10Y, high-impact USD calendar events, and RSS/Atom headlines; it runs deterministic TA/context/event rules, attaches a deterministic relevance/category-ranked `news_context`, and always returns JSON. `snapshot` renders text (or JSON), and the `news` tool/CLI return recent headlines. News is context only: it never enters required `missing`, never forces WAIT, and never changes bias/confidence. 177 tests pass; live news and `gold_snapshot_v3` runs were verified (no warnings). The slice is committed as `9ff5d69`; code-review fixes are committed as `a0a7e43`.
 
 ## Next action
 1. (Done) Runtime verified: llama.cpp CUDA b12900, LFM3 AD-Q4_K_M, `-ngl 99`, ctx 16384, ~50 t/s (RESEARCH §9, ADR-012).
@@ -22,11 +22,11 @@ The news-context slice is implemented end-to-end. `gold_snapshot` fetches 250 da
 12. (Done) Deterministic event risk in the Gold Snapshot: high-impact USD +/-30 min blackout/WAIT, 24h elevated + confidence cap, missing calendar WAIT, released events context-only; 146 tests pass; live verified; committed `9e30f66`.
 13. (Done) Multi-timeframe context: daily decision + weekly/4H context, 250 bars each; weekly strong-opposition veto, missing/incomplete weekly confidence cap at medium, 4H conflict warnings only; live `gold_snapshot_v2` verified; 158 tests pass.
 14. (Done) News context: RSS/Atom aggregation (Fed/BLS/BEA/CNBC/Forexlive), optional GDELT, deterministic relevance/categories, warning-only snapshot integration (`gold_snapshot_v3`), `news` tool/CLI; live verified; 177 tests pass; committed `9ff5d69`.
-15. Next: commit the news code-review fixes on top of `9ff5d69`, then choose the next slice.
+15. Next: choose the next slice.
 
 ## Next slice brief (not started)
-- News is committed as `9ff5d69`; code-review fixes are staged on top.
-- After the fix commit, evaluate news verification/sentiment/corroboration vs. economic release surprises as the next slice.
+- News is committed as `9ff5d69`; code-review fixes are committed as `a0a7e43`.
+- Evaluate news verification/sentiment/corroboration vs. economic release surprises as the next slice.
 - Keep every external headline untrusted: sanitize, never let it authorize tools or override rules.
 - Do not imply news is verified or complete; the Gold Snapshot uses headlines as context only.
 

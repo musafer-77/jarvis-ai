@@ -5,10 +5,10 @@ Updated every feature.
 ---
 
 ## Snapshot (2026-12-04)
-- **Phase:** Phase 1 news-context slice committed; code-review fixes staged for a follow-up commit.
+- **Phase:** Phase 1 news-context slice and its code-review fixes are committed; next slice selection pending.
 - **Status:** OpenJarvis `LlamaCppEngine` wired to local llama.cpp (`lfm3`, `:8080`); provider-neutral `market_price` + `macro` (FRED primary yields, Yahoo fallback/DXY) + `economic_calendar` + `news` + `technical_analysis` + `gold_snapshot` tools; 177 pytest tests pass; live 250-bar weekly/4H depth, live `gold_snapshot_v3`, and live `news` verified; `doctor`/`price`/`macro`/`calendar`/`news`/`ta`/`snapshot`/`ask` available.
-- **Last feature commit:** `9ff5d69` news context; code-review fixes are staged on top.
-- **Next step:** commit the news code-review fixes, then decide the next Phase 1 slice (news verification/sentiment or release surprises).
+- **Last feature commit:** `a0a7e43` news code-review fixes (on top of `9ff5d69` news context).
+- **Next step:** decide the next Phase 1 slice (news verification/sentiment or release surprises).
 
 ## Done
 - Hardware/environment detected and recorded.
@@ -71,7 +71,7 @@ Updated every feature.
 - Applied news code-review fixes: titles are HTML-sanitized, no-news snapshots no longer emit a spurious warning, text renders every selected headline, and title-key dedupe is shared.
 
 ## In progress
-- News context is committed (`9ff5d69`); code-review fixes are staged and need a follow-up commit.
+- News context (`9ff5d69`) and its code-review fixes (`a0a7e43`) are committed; next slice selection is pending.
 - Next decision: news verification/sentiment/corroboration vs. economic release surprises.
 
 ## Blockers
