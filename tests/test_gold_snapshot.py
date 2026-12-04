@@ -617,7 +617,7 @@ def test_news_context_is_warning_only_and_preserves_decision() -> None:
 
     assert snapshot.bias == baseline.bias
     assert snapshot.confidence == baseline.confidence
-    assert snapshot.rules_version == "gold_snapshot_v4"
+    assert snapshot.rules_version == "gold_snapshot_v5"
     assert snapshot.quality.news_available is True
     assert snapshot.news_context is not None
     assert snapshot.news_context.available is True
@@ -671,6 +671,84 @@ def _release(
     )
 
 
+def _intraday(closes: list[float]) -> PriceSeries:
+    start = datetime(2026, 12, 2, 11, 0, tzinfo=timezone.utc)
+    bars = tuple(
+        PriceBar(
+            datetime=(start + timedelta(minutes=15 * index)).isoformat(),
+            open=close,
+            high=close + 0.5,
+            low=close - 0.5,
+            close=close,
+            volume=1000.0,
+        )
+        for index, close in enumerate(closes)
+    )
+    return PriceSeries(
+        symbol="XAU/USD",
+        interval="15min",
+        source="fake_price",
+        fetched_at="2026-12-03T00:00:00+00:00",
+        bars=bars,
+    )
+
+
+def test_post_release_moves_are_context_only_and_preserve_decision() -> None:
+    baseline = _build(
+        _series(BULL_CLOSES),
+        _macro(dxy_change=-0.5, yield_change=-0.05, two_year_change=-0.03),
+        weekly=_series(BULL_CLOSES, interval="1week"),
+        ta_params=TAParameters(rsi_overbought=100.0, rsi_oversold=0.0),
+        generated_at="2026-12-03T00:00:00+00:00",
+    )
+    closes = [
+        99.0,
+        99.2,
+        99.4,
+        99.6,
+        99.8,
+        100.0,
+        100.2,
+        101.0,
+        101.1,
+        101.2,
+        101.3,
+        101.4,
+        101.5,
+        102.0,
+        102.1,
+    ]
+    snapshot = _build(
+        _series(BULL_CLOSES),
+        _macro(dxy_change=-0.5, yield_change=-0.05, two_year_change=-0.03),
+        weekly=_series(BULL_CLOSES, interval="1week"),
+        ta_params=TAParameters(rsi_overbought=100.0, rsi_oversold=0.0),
+        releases=ReleaseResult(
+            events=(_release(actual=9.9),),
+            provider="fake_release",
+        ),
+        intraday=_intraday(closes),
+        generated_at="2026-12-03T00:00:00+00:00",
+    )
+
+    assert snapshot.bias == baseline.bias
+    assert snapshot.confidence == baseline.confidence
+    assert snapshot.surprise_context is not None
+    reaction = snapshot.surprise_context.events[0].reaction
+    assert reaction is not None
+    assert reaction.status == "complete"
+    assert reaction.baseline_at == "2026-12-02T12:15:00+00:00"
+    assert reaction.baseline_price == 100.0
+    assert [point.move_pct for point in reaction.points] == [1.0, 2.0]
+    assert [point.observed_at for point in reaction.points] == [
+        "2026-12-02T12:45:00+00:00",
+        "2026-12-02T14:15:00+00:00",
+    ]
+    assert snapshot.rules_version == "gold_snapshot_v5"
+    text = render_text(snapshot)
+    assert "Post-release move 30m +1.00%, 2h +2.00%" in text
+
+
 def test_release_surprises_are_context_only_and_preserve_decision() -> None:
     baseline = _build(
         _series(BULL_CLOSES),
@@ -693,7 +771,7 @@ def test_release_surprises_are_context_only_and_preserve_decision() -> None:
 
     assert snapshot.bias == baseline.bias
     assert snapshot.confidence == baseline.confidence
-    assert snapshot.rules_version == "gold_snapshot_v4"
+    assert snapshot.rules_version == "gold_snapshot_v5"
     assert snapshot.quality.surprises_available is True
     assert snapshot.surprise_context is not None
     assert snapshot.surprise_context.available is True

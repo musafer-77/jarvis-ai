@@ -8,6 +8,7 @@ from jarvis_ext.snapshot.types import (
     BIAS_LABELS,
     GoldSnapshot,
     MacroReading,
+    ReleaseReaction,
     ReleaseSurprise,
     TimeframeContext,
 )
@@ -189,7 +190,41 @@ def _surprise_line(item: ReleaseSurprise) -> str:
     detail += "; context only"
     if item.note:
         detail += f". {item.note}"
+    if item.reaction is not None:
+        detail += ". " + _reaction_line(item.reaction)
     return detail
+
+
+def _reaction_line(reaction: ReleaseReaction) -> str:
+    if reaction.status == "unavailable":
+        text = "Post-release move unavailable"
+        if reaction.note:
+            text += f": {reaction.note}"
+        return text
+    parts: list[str] = []
+    for point in reaction.points:
+        label = _window_label(point.window_minutes)
+        if point.status == "complete" and point.move_pct is not None:
+            value = f"{point.move_pct:+.2f}%"
+            if point.overlap:
+                value += " (overlap)"
+            parts.append(f"{label} {value}")
+        elif point.status == "pending":
+            parts.append(f"{label} pending")
+        else:
+            parts.append(f"{label} unavailable")
+    text = "Post-release move " + ", ".join(parts)
+    if reaction.status == "partial":
+        text += " (partial)"
+    if reaction.note and not any(point.overlap for point in reaction.points):
+        text += f"; {reaction.note}"
+    return text
+
+
+def _window_label(minutes: int) -> str:
+    if minutes % 60 == 0:
+        return f"{minutes // 60}h"
+    return f"{minutes}m"
 
 
 def _unit_hint(unit: str | None, multiplier: str | None) -> str:

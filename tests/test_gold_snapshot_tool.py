@@ -44,6 +44,31 @@ def _series(interval: str = "1day") -> PriceSeries:
     )
 
 
+def _intraday_series() -> PriceSeries:
+    now = datetime.now(timezone.utc)
+    end = now.replace(second=0, microsecond=0)
+    end -= timedelta(minutes=end.minute % 15)
+    start = end - timedelta(minutes=15 * 499)
+    bars = tuple(
+        PriceBar(
+            datetime=(start + timedelta(minutes=15 * index)).isoformat(),
+            open=100.0 + index * 0.01,
+            high=101.0 + index * 0.01,
+            low=99.0 + index * 0.01,
+            close=100.0 + index * 0.01,
+            volume=1000.0,
+        )
+        for index in range(500)
+    )
+    return PriceSeries(
+        symbol="XAU/USD",
+        interval="15min",
+        source="fake_price",
+        fetched_at=now.isoformat(timespec="seconds"),
+        bars=bars,
+    )
+
+
 def _quote(key: str, price: float, change: float, pct: float | None = None) -> PriceQuote:
     return PriceQuote(
         symbol=key,
@@ -68,8 +93,10 @@ class _FakePriceProvider:
         series: PriceSeries | None = None,
         error: bool = False,
         fail_intervals: set[str] | None = None,
+        intraday: PriceSeries | None = None,
     ) -> None:
         self._series = series or _series()
+        self._intraday = intraday or _intraday_series()
         self._error = error
         self._fail_intervals = fail_intervals or set()
         self.closed = False
@@ -83,6 +110,8 @@ class _FakePriceProvider:
             raise PriceError("price provider unavailable")
         if interval in self._fail_intervals:
             raise PriceError(f"{interval} unavailable")
+        if interval == "15min":
+            return self._intraday
         if interval == self._series.interval:
             return self._series
         return _series(interval)
@@ -206,7 +235,7 @@ def _release_event() -> ReleaseEvent:
         currency="USD",
         impact="high",
         scheduled_at=(
-            datetime.now(timezone.utc) - timedelta(hours=1)
+            datetime.now(timezone.utc) - timedelta(hours=3)
         ).isoformat(timespec="seconds"),
         actual=3.2,
         forecast=3.0,
@@ -282,6 +311,10 @@ def test_tool_builds_snapshot_and_returns_json() -> None:
     ]
     assert payload["surprise_context"]["available"] is True
     assert payload["surprise_context"]["events"][0]["direction"] == "above"
+    assert (
+        payload["surprise_context"]["events"][0]["reaction"]["status"]
+        == "complete"
+    )
     assert result.metadata["provider"] == "fake_price"
     assert "fake_macro" in result.metadata["sources"]
     assert result.metadata["missing"] == ()
@@ -298,10 +331,13 @@ def test_tool_builds_snapshot_and_returns_json() -> None:
     assert result.metadata["surprises_available"] is True
     assert result.metadata["surprise_events"] == 1
     assert result.metadata["surprise_provider"] == "fake_release"
+    assert result.metadata["reaction_events"] == 1
+    assert result.metadata["reactions_available"] is True
     assert tool._price_provider.calls == [
         ("XAU/USD", "1day", 260),
         ("XAU/USD", "1week", 250),
         ("XAU/USD", "4h", 250),
+        ("XAU/USD", "15min", 500),
     ]
 
 
@@ -383,6 +419,24 @@ def test_tool_degrades_when_release_feed_fails() -> None:
     )
     assert result.metadata["surprises_available"] is False
     assert result.metadata["surprise_events"] == 0
+
+
+def test_tool_degrades_when_intraday_reactions_fail() -> None:
+    tool = _tool(price_fail_intervals={"15min"})
+    result = tool.execute(action="snapshot", symbol="GOLD")
+
+    assert result.success is True
+    payload = json.loads(result.content)
+    assert payload["bias"] == "buy_bias"
+    reaction = payload["surprise_context"]["events"][0]["reaction"]
+    assert reaction["status"] == "unavailable"
+    assert reaction["baseline_at"] is None
+    assert any(
+        "Post-release moves unavailable: 15min unavailable" in item
+        for item in payload["quality"]["warnings"]
+    )
+    assert result.metadata["reaction_events"] == 1
+    assert result.metadata["reactions_available"] is False
 
 
 def test_tool_degrades_cleanly_when_macro_quote_fails() -> None:
@@ -510,6 +564,28 @@ def test_surprises_cli_json(monkeypatch, capsys) -> None:
     assert payload["events"][0]["direction"] == "above"
     assert provider.calls[0][2] == 48
     assert provider.closed is True
+
+
+def test_surprises_cli_with_reactions(monkeypatch, capsys) -> None:
+    release = _FakeReleaseProvider()
+    price = _FakePriceProvider()
+    monkeypatch.setattr(
+        "jarvis_ext.data.get_release_provider", lambda: release
+    )
+    monkeypatch.setattr(
+        "jarvis_ext.data.get_price_provider", lambda: price
+    )
+
+    code = main(["surprises", "--with-reactions"])
+
+    assert code == 0
+    payload = json.loads(capsys.readouterr().out)
+    reaction = payload["events"][0]["reaction"]
+    assert reaction["status"] == "complete"
+    assert reaction["points"][0]["status"] == "complete"
+    assert price.calls == [("XAU/USD", "15min", 500)]
+    assert release.closed is True
+    assert price.closed is True
 
 
 def test_snapshot_cli_json(monkeypatch, capsys) -> None:

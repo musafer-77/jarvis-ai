@@ -172,16 +172,20 @@ def _cmd_news(args: argparse.Namespace) -> int:
 
 
 def _cmd_surprises(args: argparse.Namespace) -> int:
-    from jarvis_ext.data import get_release_provider
+    from jarvis_ext.data import get_price_provider, get_release_provider
     from jarvis_ext.data.price import utc_now
     from jarvis_ext.data.releases import ReleaseError
     from jarvis_ext.snapshot import (
+        ReactionParameters,
         SnapshotError,
         SurpriseParameters,
+        attach_release_reactions,
         build_surprise_context,
+        load_reaction_series,
     )
 
     provider = get_release_provider()
+    price_provider = None
     try:
         params = SurpriseParameters(
             lookback_hours=args.lookback_hours,
@@ -199,13 +203,30 @@ def _cmd_surprises(args: argparse.Namespace) -> int:
             generated_at=generated_at,
             params=params,
         )
+        if args.with_reactions and context.events:
+            reaction_params = ReactionParameters()
+            price_provider = get_price_provider()
+            intraday, reason = load_reaction_series(
+                price_provider,
+                "XAU/USD",
+                reaction_params,
+            )
+            context = attach_release_reactions(
+                context,
+                intraday,
+                generated_at=generated_at,
+                all_releases=releases.events,
+                params=reaction_params,
+                unavailable_reason=reason,
+            )
     except (ReleaseError, SnapshotError, ValueError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 1
     finally:
-        close = getattr(provider, "close", None)
-        if callable(close):
-            close()
+        for item in (provider, price_provider):
+            close = getattr(item, "close", None)
+            if callable(close):
+                close()
     print(
         json.dumps(
             asdict(context), ensure_ascii=True, indent=2, default=str
@@ -361,6 +382,11 @@ def main(argv: list[str] | None = None) -> int:
     )
     surprises.add_argument("--lookback-hours", type=int, default=72)
     surprises.add_argument("--limit", type=int, default=8)
+    surprises.add_argument(
+        "--with-reactions",
+        action="store_true",
+        help="Include observed 15-minute post-release moves.",
+    )
     surprises.set_defaults(func=_cmd_surprises)
 
     ta = sub.add_parser("ta", help="Run deterministic technical analysis")

@@ -4,6 +4,15 @@ Append-only. Newest under "Unreleased".
 
 ## Unreleased
 
+### 2026-12-04 - Phase 1: observed post-release moves (context-only)
+- Added `jarvis_ext/snapshot/reactions.py`: deterministic 15-minute `XAU/USD` post-release moves, completed bars only, baseline before the release, first completed bar at or after each 30m/2h endpoint, configurable windows, stale/pending/unavailable states, and overlap detection.
+- Added `ReactionParameters`/`ReactionPoint`/`ReleaseReaction`; `ReleaseSurprise.reaction` is optional. Rules are now `gold_snapshot_v5`.
+- Post-release moves are context only: they never enter required `missing`, never force WAIT, and never change bias or confidence. Intraday failure adds a quality warning only.
+- `gold_snapshot` fetches one 15-minute series only when releases exist (one extra Twelve Data credit) and degrades cleanly on failure. Added `surprises --with-reactions` as an opt-in CLI path.
+- Added text/JSON rendering and tool metadata (`reaction_events`, `reactions_available`).
+- Added reaction evaluator, snapshot, tool, and CLI tests; 208 pytest tests pass. Live `surprises --limit 2 --with-reactions` and `snapshot --format text` returned complete observed moves with overlap labels and no warnings.
+- Added ADR-023 and updated architecture, research, roadmap, tasks, todo, project status, handoff, and open questions.
+
 ### 2026-12-04 — Phase 1: economic release surprises (context-only)
 - Added `jarvis_ext/data/releases.py`: provider-neutral `ReleaseProvider`/`ReleaseEvent`/`ReleaseResult` and keyless `BiquoteReleaseProvider` for high-impact USD releases. The provider validates currency/impact/lookback, requests exact-time indicator rows, normalizes UTC timestamps, requires numeric actuals, dedupes by event ID, and reports skipped approximate/malformed rows as warnings.
 - biquote is free and keyless with a reported 15,000 requests/minute per IP and roughly 90 days of history; it is a third-party aggregator with no SLA, not official consensus data. Responses use `eventId`/`id`, `time`, `name`, `importance`, `actual`, `forecast`, `previous`, `revisedPrevious`, `unit`, `multiplier`, `digits`, `timeMode`, and source fields. `revisedPrevious` is used only when present; the observed `revision` counter is ignored.

@@ -20,3 +20,5 @@ Unresolved items requiring research or user input.
 14. **FXMacroData calendar ToS / free-tier limits.** The terms page returned HTTP 403 on 2026-12-03; verify automated access, attribution, daily limits, and the 15-minute delay before relying on it as a fallback. (Owner: Phase 8.)
 15. **RSS/GDELT terms and attribution.** Verify automated polling, attribution, caching, and redistribution terms for the six default RSS feeds and GDELT; the feeds are third-party content and may change or block automated access. (Owner: Phase 7.)
 16. **biquote reliability and field stability.** Terms permit internal use and derived analysis, but biquote has no SLA, is a third-party aggregator rather than official consensus, and its fields/coverage may change. Monitor availability and validate `revisedPrevious`/`timeMode` behavior; do not redistribute the raw feed. (Owner: Phase 8.)
+
+17. **Post-release move attribution and intraday quality.** Validate Twelve Data 15-minute coverage/delays around releases, the 500-bar window, and overlap detection against a second source. Observed moves are descriptive only; do not treat them as causal. (Owner: Phase 8.)

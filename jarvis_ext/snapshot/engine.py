@@ -21,6 +21,7 @@ from jarvis_ext.data.price import (
 )
 from jarvis_ext.snapshot.events import evaluate_calendar_risk
 from jarvis_ext.snapshot.news import build_news_context
+from jarvis_ext.snapshot.reactions import attach_release_reactions
 from jarvis_ext.snapshot.surprises import build_surprise_context
 from jarvis_ext.snapshot.types import (
     BIAS_LABELS,
@@ -39,6 +40,7 @@ from jarvis_ext.snapshot.types import (
     MacroReading,
     NewsContext,
     NewsContextParameters,
+    ReactionParameters,
     SnapshotError,
     SnapshotParameters,
     SnapshotQuality,
@@ -111,6 +113,9 @@ def build_gold_snapshot(
     releases: ReleaseResult | None = None,
     surprise_params: SurpriseParameters | None = None,
     surprises_unavailable_reason: str | None = None,
+    intraday: PriceSeries | None = None,
+    reaction_params: ReactionParameters | None = None,
+    reactions_unavailable_reason: str | None = None,
     generated_at: str | None = None,
 ) -> GoldSnapshot:
     """Build a deterministic Gold Snapshot from validated-or-validatable inputs."""
@@ -119,6 +124,8 @@ def build_gold_snapshot(
     resolved_event_params = event_params or EventRiskParameters()
     resolved_news_params = news_params or NewsContextParameters()
     resolved_surprise_params = surprise_params or SurpriseParameters()
+    resolved_reaction_params = reaction_params or ReactionParameters()
+    reactions_requested = reaction_params is not None or intraday is not None
     resolved_ta_params = ta_params or TAParameters()
     resolved_generated_at = generated_at or utc_now()
     try:
@@ -158,6 +165,18 @@ def build_gold_snapshot(
         )
     except ValueError as exc:
         raise SnapshotError(str(exc)) from exc
+    if reactions_requested:
+        try:
+            surprise_context = attach_release_reactions(
+                surprise_context,
+                intraday,
+                generated_at=resolved_generated_at,
+                all_releases=releases.events if releases is not None else None,
+                params=resolved_reaction_params,
+                unavailable_reason=reactions_unavailable_reason,
+            )
+        except ValueError as exc:
+            raise SnapshotError(str(exc)) from exc
     technical_direction, technical_reason = _technical_direction(
         technical, resolved_params
     )
@@ -232,6 +251,7 @@ def build_gold_snapshot(
         event_risk,
         news_context,
         surprise_context,
+        intraday,
     )
     explanation = _explanation(
         technical,
@@ -1172,8 +1192,11 @@ def _sources(
     event_risk: EventRisk,
     news: NewsContext,
     surprises: SurpriseContext,
+    intraday: PriceSeries | None = None,
 ) -> tuple[str, ...]:
     values = [technical.source]
+    if intraday is not None:
+        values.append(intraday.source)
     values.extend(item.source for item in macro if item.source)
     values.extend(
         event.source for event in event_risk.events if event.source

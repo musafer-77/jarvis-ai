@@ -36,14 +36,15 @@ Granular, current work. Phase-level view in `TASKS.md`. Updated every feature.
 - [x] Multi-timeframe context (daily decision + weekly/4h, 250 bars each; weekly veto, missing-weekly cap, 4h warnings)
 - [x] News context: RSS/Atom + optional GDELT, deterministic relevance/categories, context-only (`gold_snapshot_v3`), `news` tool/CLI
 - [x] Economic release surprises: keyless biquote actual-vs-forecast context, `surprises` CLI, context-only in `gold_snapshot_v4`
-- [ ] Release revisions/reaction analysis (deferred)
+- [x] Observed post-release moves: 15-minute completed bars, 30m/2h windows, overlap/pending/unavailable, `surprises --with-reactions`, context-only in `gold_snapshot_v5`
+- [ ] Release revisions and causal reaction attribution (deferred)
 - [ ] Resolve ShowMyTrades attribution and FXMacroData ToS questions (`OPEN_QUESTIONS` #13/#14)
 - [ ] Resolve RSS/GDELT terms, automated access, and attribution (`OPEN_QUESTIONS` #15)
 
 ## Backlog (captured, not now)
 - [ ] Per-asset/timeframe TA threshold calibration (weekly/4H currently reuse daily `TAParameters`)
 - [ ] News verification, sentiment, corroboration, and investigation
-- [ ] Release revisions/reaction analysis (actual-vs-forecast context is implemented)
+- [ ] Release revisions and causal reaction attribution (actual-vs-forecast and observed moves are implemented)
 - [ ] Specialist agents (Gold/Forex/USD/News/Econ/Fed/Risk/Regime/Global)
 - [ ] Scheduler-driven adaptive monitoring
 - [ ] Telegram alerting

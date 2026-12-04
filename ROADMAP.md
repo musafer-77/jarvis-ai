@@ -20,7 +20,7 @@ hardware/model loop → OpenJarvis config → data adapters → deterministic to
 | 5 | Gold intelligence (drivers, USD, yields, fundamentals, regime, bias) | PLANNED |
 | 6 | Forex intelligence (approved pairs, relative strength, cross-market) | PLANNED |
 | 7 | News intelligence (discovery, verification, dedup, classification) | **IN PROGRESS** (headline context + dedupe/categories; verification/sentiment PLANNED) |
-| 8 | Economic intelligence (calendar, releases, surprise, revisions, reaction) | **IN PROGRESS** (calendar + event-risk + actual-vs-forecast surprise context) |
+| 8 | Economic intelligence (calendar, releases, surprise, revisions, reaction) | **IN PROGRESS** (calendar + event-risk + actual-vs-forecast surprise + observed post-release moves; revisions/causal attribution PLANNED) |
 | 9 | Fed intelligence (events, speeches, FedWatch snapshots, repricing) | PLANNED |
 | 10 | Global intelligence (WorldMonitor integration, timelines, corroboration) | PLANNED |
 | 11 | Master orchestrator (agent selection, synthesis, confidence, alerts) | PLANNED |
@@ -36,6 +36,7 @@ hardware/model loop → OpenJarvis config → data adapters → deterministic to
 2. (Done) Multi-timeframe context: daily decision plus weekly/4h context, 250 bars each; weekly veto, missing-weekly confidence cap, 4h conflict warnings only.
 3. (Done) News context: RSS-first, optional GDELT, deterministic relevance/categories, never a hard veto; `gold_snapshot_v3`.
 4. (Done) Economic release surprises: keyless biquote actual-vs-forecast context, never a hard veto; `gold_snapshot_v4`.
+5. (Done) Observed post-release moves: 15-minute completed bars, 30m/2h windows, overlap detection, context-only; `gold_snapshot_v5`.
 
 ## First milestone (v0) — why
 
@@ -48,6 +49,7 @@ Prove the three riskiest unknowns before scaling: (1) does LFM3 run acceptably o
 - ShowMyTrades calendar coverage/attribution and FXMacroData ToS review (HTTP 403 on terms page).
 - RSS feed health/encoding/redirects and per-feed terms; GDELT rate limits (live 429, optional only).
 - biquote release coverage/field stability/uptime and third-party consensus caveat (no SLA).
+- Post-release moves depend on third-party 15-minute bars, can overlap other events, and are descriptive only; 500 bars cover roughly five days.
 - Per-timeframe TA calibration (Twelve Data 1week/4h 250-bar depth is verified).
 - Forex Factory excluded: terms prohibit copying/redistribution and it lacks actuals.
 - Small-model reasoning quality (mitigate with deterministic tools).

@@ -41,10 +41,12 @@ from jarvis_ext.snapshot import (
     EventRiskParameters,
     GoldSnapshot,
     NewsContextParameters,
+    ReactionParameters,
     SnapshotError,
     SnapshotParameters,
     SurpriseParameters,
     build_gold_snapshot,
+    load_reaction_series,
 )
 from jarvis_ext.ta import TAParameters, TAError
 
@@ -75,6 +77,7 @@ class GoldSnapshotTool(BaseTool):
         event_params: EventRiskParameters | None = None,
         news_params: NewsContextParameters | None = None,
         surprise_params: SurpriseParameters | None = None,
+        reaction_params: ReactionParameters | None = None,
     ) -> None:
         self._price_provider = price_provider
         self._macro_provider = macro_provider
@@ -86,6 +89,7 @@ class GoldSnapshotTool(BaseTool):
         self._event_params = event_params or EventRiskParameters()
         self._news_params = news_params or NewsContextParameters()
         self._surprise_params = surprise_params or SurpriseParameters()
+        self._reaction_params = reaction_params or ReactionParameters()
 
     def build(
         self,
@@ -202,6 +206,16 @@ class GoldSnapshotTool(BaseTool):
                 surprises_unavailable_reason = (
                     f"Release surprises unavailable ({type(exc).__name__})."
                 )
+            intraday = None
+            reactions_unavailable_reason = None
+            if releases is not None and releases.events:
+                intraday, reactions_unavailable_reason = (
+                    load_reaction_series(
+                        price_provider,
+                        resolved_symbol,
+                        self._reaction_params,
+                    )
+                )
             snapshot = build_gold_snapshot(
                 series,
                 macro,
@@ -217,6 +231,9 @@ class GoldSnapshotTool(BaseTool):
                 releases=releases,
                 surprise_params=self._surprise_params,
                 surprises_unavailable_reason=surprises_unavailable_reason,
+                intraday=intraday,
+                reaction_params=self._reaction_params,
+                reactions_unavailable_reason=reactions_unavailable_reason,
                 generated_at=resolved_generated_at,
             )
             if warnings:
@@ -245,10 +262,11 @@ class GoldSnapshotTool(BaseTool):
             description=(
                 "Build a deterministic Gold Snapshot from daily XAU/USD bars "
                 "with weekly and 4H context, the DXY proxy, US 2Y/10Y yields, "
-                "scheduled USD event risk, recent news headlines, and recent "
-                "high-impact USD release surprises as context. Returns BUY "
-                "BIAS, SELL BIAS, WAIT or NO CLEAR DIRECTION with evidence, "
-                "contradictions and confidence. News and release surprises "
+                "scheduled USD event risk, recent news headlines, recent "
+                "high-impact USD release surprises, and observed post-release "
+                "gold moves as context. Returns BUY BIAS, SELL BIAS, WAIT or "
+                "NO CLEAR DIRECTION with evidence, contradictions and "
+                "confidence. News, release surprises, and post-release moves "
                 "are context only and never change bias or confidence."
             ),
             parameters={
@@ -383,6 +401,23 @@ class GoldSnapshotTool(BaseTool):
                     snapshot.surprise_context.provider
                     if snapshot.surprise_context is not None
                     else None
+                ),
+                "reaction_events": (
+                    sum(
+                        item.reaction is not None
+                        for item in snapshot.surprise_context.events
+                    )
+                    if snapshot.surprise_context is not None
+                    else 0
+                ),
+                "reactions_available": (
+                    any(
+                        item.reaction is not None
+                        and item.reaction.status in ("complete", "partial")
+                        for item in snapshot.surprise_context.events
+                    )
+                    if snapshot.surprise_context is not None
+                    else False
                 ),
             },
         )
