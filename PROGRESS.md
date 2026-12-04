@@ -5,10 +5,10 @@ Updated every feature.
 ---
 
 ## Snapshot (2026-12-04)
-- **Phase:** Phase 1 observed post-release moves are implemented and live-verified; code review and commit are pending.
+- **Phase:** Phase 1 observed post-release moves are implemented, live-verified, code-reviewed, and committed.
 - **Status:** OpenJarvis `LlamaCppEngine` wired to local llama.cpp (`lfm3`, `:8080`); provider-neutral `market_price` + `macro` (FRED primary yields, Yahoo fallback/DXY) + `economic_calendar` + `news` + `technical_analysis` + `gold_snapshot` tools; 208 pytest tests pass; live 250-bar weekly/4H depth, live `news`, live `gold_snapshot_v5`, live `surprises --with-reactions` verified; `doctor`/`price`/`macro`/`calendar`/`news`/`surprises`/`ta`/`snapshot`/`ask` available.
-- **Last committed feature:** `09a5f4b` economic release surprise context; review fixes `4e2ba63`. Post-release moves are pending commit.
-- **Next step:** code review and commit this slice, then choose news verification/corroboration or release revisions/causal attribution.
+- **Last committed feature:** `e2b9097` observed post-release moves; prior release surprises `09a5f4b` with review fixes `4e2ba63`.
+- **Next step:** choose news verification/corroboration or release revisions/causal attribution.
 
 ## Done
 - Hardware/environment detected and recorded.
@@ -73,14 +73,14 @@ Updated every feature.
 - Added deterministic `jarvis_ext/snapshot/surprises.py`: actual-versus-forecast direction, difference, percent difference, previous change, revised-previous change, recency filtering, ranking and limits. Rules bumped to `gold_snapshot_v4`.
 - Release surprises are context only: they never change bias/confidence, never enter required `missing`, and never force WAIT. Added `surprise_context`, `surprises_available`, `surprises` CLI, and `gold_snapshot` integration.
 - Added release adapter/surprise/snapshot/tool/CLI tests; 192 pytest tests pass. Live `surprises --lookback-hours 72 --limit 8` returned 8 releases from biquote; live `snapshot --format json` returned `gold_snapshot_v4` with 8 surprises and no warnings.
-- Added `jarvis_ext/snapshot/reactions.py` and `ReactionParameters`/`ReactionPoint`/`ReleaseReaction`: one 15-minute `XAU/USD` series, completed bars only, baseline before release, 30m/2h endpoints, pending/unavailable/overlap states, and no lookahead.
+- Added `jarvis_ext/snapshot/reactions.py` and `ReactionParameters`/`ReactionPoint`/`ReleaseReaction`: one 15-minute `XAU/USD` series, completed bars only, baseline before release, first completed bar at/after each 30m/2h endpoint, pending/unavailable/overlap states, and no lookahead.
 - Post-release moves are context only and never change required `missing`, WAIT behavior, bias, or confidence. Rules bumped to `gold_snapshot_v5`; `GoldSnapshotTool` fetches the intraday series only when releases exist and degrades to a warning on failure.
 - Added `surprises --with-reactions` (opt-in extra credit), text/JSON rendering, tool metadata, and 16 reaction tests; 208 pytest tests pass. Live `surprises --limit 2 --with-reactions` and `snapshot --format text` returned complete observed moves with overlap labels; no warnings.
 - Added ADR-023 and updated architecture, research, roadmap, tasks, todo, project status, and handoff.
 
 ## In progress
-- Observed post-release moves are implemented and live-verified; code review and commit are pending.
-- Next decision after commit: news verification/corroboration vs. release revisions/causal attribution.
+- Observed post-release moves are implemented, live-verified, code-reviewed, and committed as `e2b9097`.
+- Next decision: news verification/corroboration vs. release revisions/causal attribution.
 
 ## Blockers
 - FXMacroData terms page returned HTTP 403; ToS/free-tier verification remains open (`OPEN_QUESTIONS` #14).

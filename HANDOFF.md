@@ -5,7 +5,7 @@ Kept in repo root. Updated every session/feature. (The `handoff` skill's temp co
 ---
 
 ## Current focus
-The observed post-release move slice is implemented end-to-end. `gold_snapshot` now fetches one 15-minute `XAU/USD` series when releases exist and attaches `ReleaseReaction` (baseline, 30m/2h observed moves, pending/unavailable/overlap) to each `ReleaseSurprise`; rules are `gold_snapshot_v5`. The moves are context only: they never enter required `missing`, never force WAIT, and never change bias/confidence. `surprises --with-reactions` is opt-in to avoid the extra Twelve Data credit. 208 tests pass; live `surprises --with-reactions` and `gold_snapshot_v5` were verified with no warnings. The slice is pending code review and commit; the previous release-surprise feature is `09a5f4b` with review fixes `4e2ba63`.
+The observed post-release move slice is implemented end-to-end. `gold_snapshot` now fetches one 15-minute `XAU/USD` series when releases exist and attaches `ReleaseReaction` (baseline, 30m/2h observed moves, pending/unavailable/overlap) to each `ReleaseSurprise`; rules are `gold_snapshot_v5`. The moves are context only: they never enter required `missing`, never force WAIT, and never change bias/confidence. `surprises --with-reactions` is opt-in to avoid the extra Twelve Data credit. 208 tests pass; live `surprises --with-reactions` and `gold_snapshot_v5` were verified with no warnings. The slice is committed as `e2b9097` after code review; the previous release-surprise feature is `09a5f4b` with review fixes `4e2ba63`.
 
 ## Next action
 1. (Done) Runtime verified: llama.cpp CUDA b12900, LFM3 AD-Q4_K_M, `-ngl 99`, ctx 16384, ~50 t/s (RESEARCH §9, ADR-012).
@@ -23,8 +23,8 @@ The observed post-release move slice is implemented end-to-end. `gold_snapshot` 
 13. (Done) Multi-timeframe context: daily decision + weekly/4H context, 250 bars each; weekly strong-opposition veto, missing/incomplete weekly confidence cap at medium, 4H conflict warnings only; live `gold_snapshot_v2` verified; 158 tests pass.
 14. (Done) News context: RSS/Atom aggregation (Fed/BLS/BEA/CNBC/Forexlive), optional GDELT, deterministic relevance/categories, warning-only snapshot integration (`gold_snapshot_v3`), `news` tool/CLI; live verified; 177 tests pass; committed `9ff5d69`.
 15. (Done) Economic release surprises: keyless biquote provider, deterministic actual-vs-forecast context, `gold_snapshot_v4`, `surprises` CLI; live verified; 192 tests pass; committed `09a5f4b` with code-review fixes `4e2ba63`.
-16. (Done) Observed post-release moves: 15-minute completed bars, 30m/2h endpoints, pending/unavailable/overlap, `gold_snapshot_v5`, `surprises --with-reactions`; live verified; 208 tests pass; pending code review and commit.
-17. Next: code-review and commit this slice, then choose news verification/corroboration vs. release revisions/causal attribution.
+16. (Done) Observed post-release moves: 15-minute completed bars, first completed bar at/after each 30m/2h endpoint, pending/unavailable/overlap, `gold_snapshot_v5`, `surprises --with-reactions`; live verified; 208 tests pass; committed `e2b9097`.
+17. Next: choose news verification/corroboration vs. release revisions/causal attribution.
 
 ## Next slice brief (not started)
 - Release surprises and observed post-release moves are context only; do not infer gold direction or causality from a release. Observed moves are descriptive and may overlap other events.

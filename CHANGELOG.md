@@ -11,7 +11,7 @@ Append-only. Newest under "Unreleased".
 - `gold_snapshot` fetches one 15-minute series only when releases exist (one extra Twelve Data credit) and degrades cleanly on failure. Added `surprises --with-reactions` as an opt-in CLI path.
 - Added text/JSON rendering and tool metadata (`reaction_events`, `reactions_available`).
 - Added reaction evaluator, snapshot, tool, and CLI tests; 208 pytest tests pass. Live `surprises --limit 2 --with-reactions` and `snapshot --format text` returned complete observed moves with overlap labels and no warnings.
-- Added ADR-023 and updated architecture, research, roadmap, tasks, todo, project status, handoff, and open questions.
+- Added ADR-023 and updated architecture, research, roadmap, tasks, todo, project status, handoff, and open questions. Committed as `e2b9097`.
 
 ### 2026-12-04 — Phase 1: economic release surprises (context-only)
 - Added `jarvis_ext/data/releases.py`: provider-neutral `ReleaseProvider`/`ReleaseEvent`/`ReleaseResult` and keyless `BiquoteReleaseProvider` for high-impact USD releases. The provider validates currency/impact/lookback, requests exact-time indicator rows, normalizes UTC timestamps, requires numeric actuals, dedupes by event ID, and reports skipped approximate/malformed rows as warnings.
