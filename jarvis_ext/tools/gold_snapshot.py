@@ -15,6 +15,7 @@ from jarvis_ext.data import (
     get_macro_provider,
     get_news_provider,
     get_price_provider,
+    get_release_provider,
 )
 from jarvis_ext.data.calendar import CalendarError, CalendarProvider
 from jarvis_ext.data.macro import MacroProvider
@@ -32,6 +33,7 @@ from jarvis_ext.data.price import (
     validate_outputsize,
     validate_series,
 )
+from jarvis_ext.data.releases import ReleaseError, ReleaseProvider
 from jarvis_ext.snapshot import (
     FOUR_HOUR_CONTEXT_INTERVAL,
     MACRO_KEYS,
@@ -41,6 +43,7 @@ from jarvis_ext.snapshot import (
     NewsContextParameters,
     SnapshotError,
     SnapshotParameters,
+    SurpriseParameters,
     build_gold_snapshot,
 )
 from jarvis_ext.ta import TAParameters, TAError
@@ -66,19 +69,23 @@ class GoldSnapshotTool(BaseTool):
         macro_provider: MacroProvider | None = None,
         calendar_provider: CalendarProvider | None = None,
         news_provider: NewsProvider | None = None,
+        release_provider: ReleaseProvider | None = None,
         ta_params: TAParameters | None = None,
         snapshot_params: SnapshotParameters | None = None,
         event_params: EventRiskParameters | None = None,
         news_params: NewsContextParameters | None = None,
+        surprise_params: SurpriseParameters | None = None,
     ) -> None:
         self._price_provider = price_provider
         self._macro_provider = macro_provider
         self._calendar_provider = calendar_provider
         self._news_provider = news_provider
+        self._release_provider = release_provider
         self._ta_params = ta_params
         self._snapshot_params = snapshot_params
         self._event_params = event_params or EventRiskParameters()
         self._news_params = news_params or NewsContextParameters()
+        self._surprise_params = surprise_params or SurpriseParameters()
 
     def build(
         self,
@@ -109,6 +116,8 @@ class GoldSnapshotTool(BaseTool):
         owns_calendar = False
         news_provider: NewsProvider | None = None
         owns_news = False
+        release_provider: ReleaseProvider | None = None
+        owns_release = False
         try:
             macro_provider = self._macro_provider or get_macro_provider()
             owns_macro = self._macro_provider is None
@@ -118,6 +127,10 @@ class GoldSnapshotTool(BaseTool):
             owns_calendar = self._calendar_provider is None
             news_provider = self._news_provider or get_news_provider()
             owns_news = self._news_provider is None
+            release_provider = (
+                self._release_provider or get_release_provider()
+            )
+            owns_release = self._release_provider is None
             series = validate_series(
                 price_provider.time_series(
                     resolved_symbol,
@@ -172,6 +185,23 @@ class GoldSnapshotTool(BaseTool):
                 news_unavailable_reason = (
                     f"News context unavailable ({type(exc).__name__})."
                 )
+            releases = None
+            surprises_unavailable_reason = None
+            try:
+                releases = release_provider.releases(
+                    currency="USD",
+                    impact="high",
+                    lookback_hours=self._surprise_params.lookback_hours,
+                    as_of=resolved_generated_at,
+                )
+            except (ReleaseError, ValueError) as exc:
+                surprises_unavailable_reason = (
+                    f"Release surprises unavailable: {exc}"
+                )
+            except Exception as exc:
+                surprises_unavailable_reason = (
+                    f"Release surprises unavailable ({type(exc).__name__})."
+                )
             snapshot = build_gold_snapshot(
                 series,
                 macro,
@@ -184,6 +214,9 @@ class GoldSnapshotTool(BaseTool):
                 news=news_result,
                 news_params=self._news_params,
                 news_unavailable_reason=news_unavailable_reason,
+                releases=releases,
+                surprise_params=self._surprise_params,
+                surprises_unavailable_reason=surprises_unavailable_reason,
                 generated_at=resolved_generated_at,
             )
             if warnings:
@@ -202,6 +235,8 @@ class GoldSnapshotTool(BaseTool):
                 _close(calendar_provider)
             if owns_news and news_provider is not None:
                 _close(news_provider)
+            if owns_release and release_provider is not None:
+                _close(release_provider)
 
     @property
     def spec(self) -> ToolSpec:
@@ -210,10 +245,11 @@ class GoldSnapshotTool(BaseTool):
             description=(
                 "Build a deterministic Gold Snapshot from daily XAU/USD bars "
                 "with weekly and 4H context, the DXY proxy, US 2Y/10Y yields, "
-                "scheduled USD event risk, and recent news headlines as "
-                "context. Returns BUY BIAS, SELL BIAS, WAIT or NO CLEAR "
-                "DIRECTION with evidence, contradictions and confidence. "
-                "News is context only and never changes bias or confidence."
+                "scheduled USD event risk, recent news headlines, and recent "
+                "high-impact USD release surprises as context. Returns BUY "
+                "BIAS, SELL BIAS, WAIT or NO CLEAR DIRECTION with evidence, "
+                "contradictions and confidence. News and release surprises "
+                "are context only and never change bias or confidence."
             ),
             parameters={
                 "type": "object",
@@ -252,7 +288,8 @@ class GoldSnapshotTool(BaseTool):
             required_capabilities=["network:fetch"],
             metadata={
                 "provider": (
-                    "price_adapter+macro_adapter+calendar_adapter+news_adapter"
+                    "price_adapter+macro_adapter+calendar_adapter+"
+                    "news_adapter+release_adapter"
                 ),
                 "engine": "deterministic_gold_snapshot",
             },
@@ -330,6 +367,21 @@ class GoldSnapshotTool(BaseTool):
                 "news_provider": (
                     snapshot.news_context.provider
                     if snapshot.news_context is not None
+                    else None
+                ),
+                "surprises_available": (
+                    snapshot.surprise_context.available
+                    if snapshot.surprise_context is not None
+                    else False
+                ),
+                "surprise_events": (
+                    len(snapshot.surprise_context.events)
+                    if snapshot.surprise_context is not None
+                    else 0
+                ),
+                "surprise_provider": (
+                    snapshot.surprise_context.provider
+                    if snapshot.surprise_context is not None
                     else None
                 ),
             },

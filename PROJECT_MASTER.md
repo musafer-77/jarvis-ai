@@ -2,7 +2,7 @@
 
 Personal Intelligence System — dual-mode local-first assistant.
 
-Status: **Phase 1 — Gold Snapshot v3 with multi-timeframe and headline context** (engine, price/macro/FRED/calendar/news adapters, deterministic TA, and the daily Gold Snapshot pipeline with weekly/4H context and context-only headlines implemented; news verification/sentiment, release surprises, alerts, and review pending).
+Status: **Phase 1 — Gold Snapshot v4 with multi-timeframe, headline, and release-surprise context** (engine, price/macro/FRED/calendar/news/release adapters, deterministic TA, and the daily Gold Snapshot pipeline with weekly/4H, context-only headlines and actual-vs-forecast releases implemented; news verification/sentiment, release revisions/reaction, alerts, and review pending).
 
 ---
 
@@ -63,6 +63,7 @@ Gold, Forex, USD/DXY, News, Economic, Fed/Monetary-policy, Risk, Market Regime, 
 - Provider-independent data adapters with health checks and fallbacks.
 - Transparent, reproducible bias framework; confidence reflects evidence quality — never a profit probability.
 - Honest about offline gaps, stale/delayed data, and unverifiable events.
+- Third-party calendar, news, and release data is context, not official consensus or verified fact.
 - No forced signals; WAIT / NO CLEAR DIRECTION are valid outputs.
 
 ## 10. Explicit non-goals

@@ -10,6 +10,7 @@ from jarvis_ext.snapshot.engine import (
 from jarvis_ext.snapshot.events import evaluate_calendar_risk
 from jarvis_ext.snapshot.format import render_text
 from jarvis_ext.snapshot.news import build_news_context
+from jarvis_ext.snapshot.surprises import build_surprise_context
 from jarvis_ext.snapshot.types import (
     FOUR_HOUR_CONTEXT_INTERVAL,
     FOUR_HOUR_STALE_AFTER_BARS,
@@ -31,9 +32,13 @@ from jarvis_ext.snapshot.types import (
     NewsCategory,
     NewsContext,
     NewsContextParameters,
+    ReleaseSurprise,
     SnapshotError,
     SnapshotParameters,
     SnapshotQuality,
+    SurpriseContext,
+    SurpriseDirection,
+    SurpriseParameters,
     TimeframeAlignment,
     TimeframeContext,
     TimeframeRole,
@@ -61,15 +66,20 @@ __all__ = [
     "NewsContext",
     "NewsContextParameters",
     "REQUIRED_MACRO",
+    "ReleaseSurprise",
     "SnapshotError",
     "SnapshotParameters",
     "SnapshotQuality",
+    "SurpriseContext",
+    "SurpriseDirection",
+    "SurpriseParameters",
     "TimeframeAlignment",
     "TimeframeContext",
     "TimeframeRole",
     "WEEKLY_CONTEXT_INTERVAL",
     "build_gold_snapshot",
     "build_news_context",
+    "build_surprise_context",
     "evaluate_calendar_risk",
     "render_text",
 ]

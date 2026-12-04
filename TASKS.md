@@ -33,6 +33,7 @@ Phase-level view. Day-to-day actions live in `TODO.md`. Status: TODO / IN PROGRE
 - [x] Economic calendar adapters + `economic_calendar` tool + `calendar` CLI
 - [x] Deterministic scheduled-event risk integrated into the Gold Snapshot
 - [x] News context: RSS/Atom aggregation, optional GDELT, deterministic relevance/categories, context-only in the snapshot (`gold_snapshot_v3`)
+- [x] Economic release surprises: keyless biquote provider, actual-vs-forecast context, `surprises` CLI, context-only in `gold_snapshot_v4`
 - [x] Tests: stale/insufficient/gap/duplicate/provider outage
 - [x] Tests: conflicting signals and partial macro failure
 - [x] Tests: calendar fallback/validation and event-risk rules
@@ -56,7 +57,8 @@ Phase-level view. Day-to-day actions live in `TODO.md`. Status: TODO / IN PROGRE
 - [x] Deterministic event risk: missing calendar WAIT, ±30m blackout, 24h confidence cap
 - [x] Date-only/tentative and released-event handling
 - [x] `economic_calendar` tool + `calendar` CLI
-- [ ] Economic surprise/revisions/reaction analysis (deferred)
+- [x] biquote release provider + deterministic actual-vs-forecast context (`gold_snapshot_v4`, `surprises` CLI)
+- [ ] Release revisions/reaction analysis (deferred)
 - [ ] Resolve ShowMyTrades attribution and FXMacroData ToS (`OPEN_QUESTIONS` #13/#14)
 
 ## Phases 2–7 and 9–16

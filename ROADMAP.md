@@ -20,7 +20,7 @@ hardware/model loop → OpenJarvis config → data adapters → deterministic to
 | 5 | Gold intelligence (drivers, USD, yields, fundamentals, regime, bias) | PLANNED |
 | 6 | Forex intelligence (approved pairs, relative strength, cross-market) | PLANNED |
 | 7 | News intelligence (discovery, verification, dedup, classification) | **IN PROGRESS** (headline context + dedupe/categories; verification/sentiment PLANNED) |
-| 8 | Economic intelligence (calendar, releases, surprise, revisions, reaction) | **IN PROGRESS** (calendar + event-risk slice) |
+| 8 | Economic intelligence (calendar, releases, surprise, revisions, reaction) | **IN PROGRESS** (calendar + event-risk + actual-vs-forecast surprise context) |
 | 9 | Fed intelligence (events, speeches, FedWatch snapshots, repricing) | PLANNED |
 | 10 | Global intelligence (WorldMonitor integration, timelines, corroboration) | PLANNED |
 | 11 | Master orchestrator (agent selection, synthesis, confidence, alerts) | PLANNED |
@@ -35,6 +35,7 @@ hardware/model loop → OpenJarvis config → data adapters → deterministic to
 1. (Done) Economic calendar adapter + deterministic event risk in the Gold Snapshot.
 2. (Done) Multi-timeframe context: daily decision plus weekly/4h context, 250 bars each; weekly veto, missing-weekly confidence cap, 4h conflict warnings only.
 3. (Done) News context: RSS-first, optional GDELT, deterministic relevance/categories, never a hard veto; `gold_snapshot_v3`.
+4. (Done) Economic release surprises: keyless biquote actual-vs-forecast context, never a hard veto; `gold_snapshot_v4`.
 
 ## First milestone (v0) — why
 
@@ -46,6 +47,7 @@ Prove the three riskiest unknowns before scaling: (1) does LFM3 run acceptably o
 - FedWatch zero-cost derivation (fragile, short history).
 - ShowMyTrades calendar coverage/attribution and FXMacroData ToS review (HTTP 403 on terms page).
 - RSS feed health/encoding/redirects and per-feed terms; GDELT rate limits (live 429, optional only).
+- biquote release coverage/field stability/uptime and third-party consensus caveat (no SLA).
 - Per-timeframe TA calibration (Twelve Data 1week/4h 250-bar depth is verified).
 - Forex Factory excluded: terms prohibit copying/redistribution and it lacks actuals.
 - Small-model reasoning quality (mitigate with deterministic tools).

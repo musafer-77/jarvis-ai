@@ -8,6 +8,7 @@ from typing import Literal
 
 from jarvis_ext.data.calendar import CalendarEvent
 from jarvis_ext.data.news import NewsItem
+from jarvis_ext.data.releases import ReleaseEvent
 from jarvis_ext.ta.types import DataQuality, TechnicalAnalysis
 
 Bias = Literal["buy_bias", "sell_bias", "wait", "no_clear_direction"]
@@ -16,6 +17,7 @@ EvidenceStance = Literal["bullish", "bearish", "neutral", "unavailable"]
 EventRiskLevel = Literal["low", "elevated", "imminent", "unknown"]
 TimeframeRole = Literal["weekly", "four_hour"]
 TimeframeAlignment = Literal["confirms", "opposes", "neutral", "unavailable"]
+SurpriseDirection = Literal["above", "below", "in_line", "unknown"]
 NewsCategory = Literal[
     "gold",
     "monetary_policy",
@@ -60,6 +62,8 @@ LIMITATIONS: tuple[str, ...] = (
     "FedWatch and geopolitics are not assessed.",
     "News is headline context only; it is not sentiment-scored, verified, or "
     "used to change bias or confidence.",
+    "Release surprises are third-party context only; they are not used to "
+    "change bias or confidence, and they do not establish market direction.",
     "Calendar times, importance and releases can change; a valid empty calendar "
     "does not mean there is no catalyst.",
     "Alerts, history/outcome tracking and execution are not implemented in v0.",
@@ -78,7 +82,7 @@ class SnapshotParameters:
     yield_move_bps: float = 4.0
     gold_move_pct: float = 0.05
     min_technical_confirmations: int = 2
-    rules_version: str = "gold_snapshot_v3"
+    rules_version: str = "gold_snapshot_v4"
 
     def __post_init__(self) -> None:
         for name in ("dxy_move_pct", "yield_move_bps", "gold_move_pct"):
@@ -129,6 +133,25 @@ class NewsContextParameters:
         for name, minimum, maximum in (
             ("window_hours", 1, 24 * 30),
             ("max_items", 1, 20),
+        ):
+            value = getattr(self, name)
+            if isinstance(value, bool) or not isinstance(value, int):
+                raise ValueError(f"{name} must be an integer.")
+            if not minimum <= value <= maximum:
+                raise ValueError(
+                    f"{name} must be between {minimum} and {maximum}."
+                )
+
+
+@dataclass(frozen=True, slots=True)
+class SurpriseParameters:
+    lookback_hours: int = 72
+    max_events: int = 8
+
+    def __post_init__(self) -> None:
+        for name, minimum, maximum in (
+            ("lookback_hours", 1, 24 * 30),
+            ("max_events", 1, 20),
         ):
             value = getattr(self, name)
             if isinstance(value, bool) or not isinstance(value, int):
@@ -196,6 +219,7 @@ class SnapshotQuality:
     warnings: tuple[str, ...] = ()
     calendar_available: bool = True
     news_available: bool = False
+    surprises_available: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -275,6 +299,78 @@ class NewsContext:
 
 
 @dataclass(frozen=True, slots=True)
+class ReleaseSurprise:
+    event: ReleaseEvent
+    direction: SurpriseDirection
+    difference: float | None = None
+    difference_pct: float | None = None
+    previous_change: float | None = None
+    previous_revised: float | None = None
+    note: str | None = None
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.event, ReleaseEvent):
+            raise ValueError("release surprise event must be a ReleaseEvent.")
+        if self.direction not in ("above", "below", "in_line", "unknown"):
+            raise ValueError("release surprise direction is invalid.")
+        for name in (
+            "difference",
+            "difference_pct",
+            "previous_change",
+            "previous_revised",
+        ):
+            value = getattr(self, name)
+            if value is not None and (
+                isinstance(value, bool)
+                or not isinstance(value, (int, float))
+                or not math.isfinite(value)
+            ):
+                raise ValueError(
+                    f"release surprise {name} must be a finite number or null."
+                )
+        if self.note is not None and (
+            not isinstance(self.note, str) or not self.note.strip()
+        ):
+            raise ValueError("release surprise note must be text or null.")
+
+
+@dataclass(frozen=True, slots=True)
+class SurpriseContext:
+    available: bool
+    events: tuple[ReleaseSurprise, ...]
+    summary: str
+    lookback_hours: int
+    provider: str | None = None
+    warnings: tuple[str, ...] = ()
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.available, bool):
+            raise ValueError("surprise available must be a boolean.")
+        if not isinstance(self.events, tuple):
+            raise ValueError("surprise events must be a tuple.")
+        if any(
+            not isinstance(event, ReleaseSurprise) for event in self.events
+        ):
+            raise ValueError(
+                "surprise events must contain ReleaseSurprise values."
+            )
+        if not isinstance(self.summary, str) or not self.summary.strip():
+            raise ValueError("surprise summary must be a non-empty string.")
+        if (
+            isinstance(self.lookback_hours, bool)
+            or not isinstance(self.lookback_hours, int)
+            or self.lookback_hours <= 0
+        ):
+            raise ValueError("surprise lookback_hours must be a positive integer.")
+        if not self.available and self.events:
+            raise ValueError("unavailable surprise context cannot contain events.")
+        if self.provider is not None and not isinstance(self.provider, str):
+            raise ValueError("surprise provider must be text or null.")
+        if not isinstance(self.warnings, tuple):
+            raise ValueError("surprise warnings must be a tuple.")
+
+
+@dataclass(frozen=True, slots=True)
 class GoldSnapshot:
     symbol: str
     interval: str
@@ -296,6 +392,7 @@ class GoldSnapshot:
     weekly_context: TimeframeContext | None = None
     four_hour_context: TimeframeContext | None = None
     news_context: NewsContext | None = None
+    surprise_context: SurpriseContext | None = None
     disclaimer: str = DISCLAIMER
 
 
@@ -317,9 +414,13 @@ __all__ = [
     "NewsCategory",
     "NewsContext",
     "NewsContextParameters",
+    "ReleaseSurprise",
     "SnapshotError",
     "SnapshotParameters",
     "SnapshotQuality",
+    "SurpriseContext",
+    "SurpriseDirection",
+    "SurpriseParameters",
     "FOUR_HOUR_CONTEXT_INTERVAL",
     "FOUR_HOUR_STALE_AFTER_BARS",
     "WEEKLY_CONTEXT_INTERVAL",

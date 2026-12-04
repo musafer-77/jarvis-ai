@@ -1,4 +1,4 @@
-"""Price, macro, economic-calendar and news data adapters."""
+"""Price, macro, calendar, news and release data adapters."""
 
 from __future__ import annotations
 
@@ -15,6 +15,11 @@ from jarvis_ext.data.news import (
     RSSNewsProvider,
 )
 from jarvis_ext.data.price import PriceProvider
+from jarvis_ext.data.releases import (
+    BiquoteReleaseProvider,
+    ReleaseProvider,
+    ReleaseResult,
+)
 
 
 def get_price_provider() -> PriceProvider:
@@ -48,16 +53,26 @@ def get_news_provider() -> NewsProvider:
     return RSSNewsProvider()
 
 
+def get_release_provider() -> ReleaseProvider:
+    """Build the configured economic-release provider at the composition root."""
+
+    return BiquoteReleaseProvider()
+
+
 __all__ = [
+    "BiquoteReleaseProvider",
     "CalendarProvider",
     "FallbackCalendarProvider",
     "FXMacroDataCalendarProvider",
     "GDELTNewsProvider",
     "NewsProvider",
     "RSSNewsProvider",
+    "ReleaseProvider",
+    "ReleaseResult",
     "ShowMyTradesCalendarProvider",
     "get_calendar_provider",
     "get_macro_provider",
     "get_news_provider",
     "get_price_provider",
+    "get_release_provider",
 ]

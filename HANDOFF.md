@@ -5,7 +5,7 @@ Kept in repo root. Updated every session/feature. (The `handoff` skill's temp co
 ---
 
 ## Current focus
-The news-context slice is implemented end-to-end. `gold_snapshot` fetches 250 daily/weekly/4H `XAU/USD` bars, DXY/US2Y/US10Y, high-impact USD calendar events, and RSS/Atom headlines; it runs deterministic TA/context/event rules, attaches a deterministic relevance/category-ranked `news_context`, and always returns JSON. `snapshot` renders text (or JSON), and the `news` tool/CLI return recent headlines. News is context only: it never enters required `missing`, never forces WAIT, and never changes bias/confidence. 177 tests pass; live news and `gold_snapshot_v3` runs were verified (no warnings). The slice is committed as `9ff5d69`; code-review fixes are committed as `a0a7e43`.
+The economic release-surprise slice is implemented end-to-end. `gold_snapshot` now also fetches recent high-impact USD releases from keyless biquote and attaches a deterministic actual-versus-forecast `surprise_context`; rules are `gold_snapshot_v4`. Release surprises are context only: they never enter required `missing`, never force WAIT, and never change bias/confidence. `surprises` CLI returns the context as JSON. 191 tests pass; live `surprises` and `gold_snapshot_v4` runs were verified with no warnings. The slice is awaiting code review and commit.
 
 ## Next action
 1. (Done) Runtime verified: llama.cpp CUDA b12900, LFM3 AD-Q4_K_M, `-ngl 99`, ctx 16384, ~50 t/s (RESEARCH §9, ADR-012).
@@ -22,13 +22,14 @@ The news-context slice is implemented end-to-end. `gold_snapshot` fetches 250 da
 12. (Done) Deterministic event risk in the Gold Snapshot: high-impact USD +/-30 min blackout/WAIT, 24h elevated + confidence cap, missing calendar WAIT, released events context-only; 146 tests pass; live verified; committed `9e30f66`.
 13. (Done) Multi-timeframe context: daily decision + weekly/4H context, 250 bars each; weekly strong-opposition veto, missing/incomplete weekly confidence cap at medium, 4H conflict warnings only; live `gold_snapshot_v2` verified; 158 tests pass.
 14. (Done) News context: RSS/Atom aggregation (Fed/BLS/BEA/CNBC/Forexlive), optional GDELT, deterministic relevance/categories, warning-only snapshot integration (`gold_snapshot_v3`), `news` tool/CLI; live verified; 177 tests pass; committed `9ff5d69`.
-15. Next: choose the next slice.
+15. (Done) Economic release surprises: keyless biquote provider, deterministic actual-vs-forecast context, `gold_snapshot_v4`, `surprises` CLI; live verified; 191 tests pass; code review/commit pending.
+16. Next: run `code-review`, commit, then choose news verification/corroboration vs. release revisions/reaction.
 
 ## Next slice brief (not started)
-- News is committed as `9ff5d69`; code-review fixes are committed as `a0a7e43`.
-- Evaluate news verification/sentiment/corroboration vs. economic release surprises as the next slice.
-- Keep every external headline untrusted: sanitize, never let it authorize tools or override rules.
-- Do not imply news is verified or complete; the Gold Snapshot uses headlines as context only.
+- Release surprises are context only; do not infer gold direction, market reaction, or causality from a release.
+- biquote is a third-party aggregator with no SLA; it is not official BLS/BEA consensus data. Surface that caveat and degrade gracefully.
+- News remains untrusted headline context: sanitize, never let it authorize tools or override rules.
+- Keep all external data out of the decision path unless a future ADR explicitly changes the rules.
 
 ## Suggested skills for next session
 - `implement` - for the next Phase 1 feature slice.
@@ -41,15 +42,15 @@ The news-context slice is implemented end-to-end. `gold_snapshot` fetches 250 da
 - Rules: `AGENTS.md`
 - Vision/constraints: `PROJECT_MASTER.md`
 - Plan: `ROADMAP.md`, `TASKS.md`
-- Decisions: `DECISIONS.md` (ADRs 001-021)
+- Decisions: `DECISIONS.md` (ADRs 001-022)
 - Runtime scripts: `scripts/start-llama-server.ps1`, `scripts/stop-llama-server.ps1`, `scripts/jarvis.ps1`
-- Extension: `jarvis_ext/`, `jarvis_ext/ta/`, `jarvis_ext/snapshot/`, `jarvis_ext/data/{calendar,news,fred}.py`, `config/jarvis.toml`, `tests/`
+- Extension: `jarvis_ext/`, `jarvis_ext/ta/`, `jarvis_ext/snapshot/`, `jarvis_ext/data/{calendar,news,releases,fred}.py`, `config/jarvis.toml`, `tests/`
 - Findings: `RESEARCH.md`
 - State: `PROGRESS.md`, `TODO.md`
 - Foundation (vendored): `openjarvis/`
 
 ## Decisions already locked
-LFM3-1.7B-Uncensored - llama.cpp - FRED primary yields + Yahoo fallback - DXY proxy (DX-Y.NYB primary, DTWEXBGS planned fallback) - WorldMonitor on-demand API - Twelve Data free tier - Telegram deferred - pure-Python deterministic TA - ShowMyTrades primary calendar + FXMacroData USD fallback - deterministic scheduled-event risk - daily decision + weekly/4H context - RSS-first news context, optional GDELT, never a veto (`gold_snapshot_v3`) - docs set of 12.
+LFM3-1.7B-Uncensored - llama.cpp - FRED primary yields + Yahoo fallback - DXY proxy (DX-Y.NYB primary, DTWEXBGS planned fallback) - WorldMonitor on-demand API - Twelve Data free tier - Telegram deferred - pure-Python deterministic TA - ShowMyTrades primary calendar + FXMacroData USD fallback - deterministic scheduled-event risk - daily decision + weekly/4H context - RSS-first news context, optional GDELT, never a veto - keyless biquote release surprises, context only (`gold_snapshot_v4`) - docs set of 12.
 
 ## Watch-outs
 - 2 GB VRAM ceiling -> full offload `-ngl 99` is fastest; 32K ctx is tight (1861/2048 MiB), default to 16K.
@@ -58,7 +59,8 @@ LFM3-1.7B-Uncensored - llama.cpp - FRED primary yields + Yahoo fallback - DXY pr
 - FRED CSV is the primary yields source and is daily-only; yields/spreads can be negative. FRED terms allow personal, non-commercial use with attribution and forbid bulk extraction; fetch one series on demand. Yahoo remains the DXY primary and the yields fallback; `US2Y` fallback is `2YY=F` futures, labeled. The Treasury CSV still 404s. Never present derived FedWatch or the DXY feed as official.
 - TA thresholds are v0 heuristics; `data_quality.usable=False` (insufficient/stale) must veto bias in the pipeline. Staleness is measured from `series.fetched_at`, not wall clock.
 - TA regime prefers a strong trend over breakout/high-volatility labels; read `breakout`/`volatility` separately.
-- Gold Snapshot v3 uses the daily timeframe for decisions, weekly/4H for context, and RSS/Atom headlines as context only. Weekly strong opposition vetoes; missing/incomplete weekly caps confidence at medium; 4H trend/momentum conflict and news are warning/context-only and never change bias or confidence. 4H staleness is ~80h (`stale_after_bars=20`) for weekend tolerance; weekly uses the shared TA threshold. It evaluates scheduled high-impact USD event risk but remains release-surprise/FedWatch/geopolitics-blind and must not imply news verification or sentiment. BUY/SELL requires a strong trend + two technical factors + a macro confirmation, with no contradiction; same-direction Gold/DXY or Gold/yields is a contradiction. US2Y is context-only.
+- Gold Snapshot v4 uses the daily timeframe for decisions, weekly/4H for context, RSS/Atom headlines, and release surprises as context only. Weekly strong opposition vetoes; missing/incomplete weekly caps confidence at medium; 4H trend/momentum conflict, news, and release surprises are warning/context-only and never change bias or confidence. 4H staleness is ~80h (`stale_after_bars=20`) for weekend tolerance; weekly uses the shared TA threshold. It evaluates scheduled high-impact USD event risk and recent actual-vs-forecast surprises but remains FedWatch/geopolitics-blind and must not imply news verification or sentiment. BUY/SELL requires a strong trend + two technical factors + a macro confirmation, with no contradiction; same-direction Gold/DXY or Gold/yields is a contradiction. US2Y is context-only.
 - Event risk: missing calendar -> WAIT; high-impact USD within +/-30 min -> blackout/WAIT; within 24h -> elevated and confidence capped at medium. Date-only/tentative events do not get invented times; non-empty actual means released and is context-only. Calendar fallback is used only on provider failure, not a valid empty response.
 - News is RSS/Atom context only: unavailable news is a quality warning, not required data; it never forces WAIT and never changes bias/confidence. The six default feeds are Fed monetary policy, BLS CPI, BLS Employment, BEA, CNBC Economy, and Forexlive (redirects to investinglive). GDELT is optional and not default; a live check returned HTTP 429. Headlines are untrusted external text: sanitized/truncated, deterministic relevance/categories, never tool authorization. RSS/GDELT terms are unresolved (`OPEN_QUESTIONS` #15).
+- Release surprises use keyless biquote: high-impact USD indicators with exact timestamps and numeric actuals, 72h default lookback, max 8 events. The provider ignores approximate times, missing actuals, non-USD rows, and duplicates; `revisedPrevious` is used only when present. biquote is a third-party aggregator, not official consensus data, and has no SLA; failures degrade to a context warning. Never infer bullish/bearish gold direction or causality from a release.
 - No trade execution, ever.

@@ -40,13 +40,15 @@ jarvis_ext/
   data/macro.py          # MacroProvider + MacroSpec + fallback + DXY/US2Y/US5Y/US10Y/US30Y/US13W mapping
   data/calendar.py       # CalendarProvider + ShowMyTrades/FXMacroData adapters + fallback
   data/news.py           # NewsProvider + RSS/Atom aggregation + optional GDELT
-  data/__init__.py       # get_price_provider() / get_macro_provider() / get_calendar_provider() / get_news_provider()
+  data/releases.py       # ReleaseProvider/ReleaseEvent + keyless biquote actual/forecast adapter
+  data/__init__.py       # get_price_provider() / get_macro_provider() / get_calendar_provider() / get_news_provider() / get_release_provider()
   ta/types.py            # TAParameters + deterministic analysis result types
   ta/indicators.py       # pure SMA/EMA/RSI/ATR/ADX/Bollinger/swing/ROC functions
   ta/engine.py           # analyze(series) -> trend/momentum/volatility/structure/regime
-  snapshot/types.py      # Bias/Confidence/evidence/snapshot quality + limits + news context
+  snapshot/types.py      # Bias/Confidence/evidence/snapshot quality + limits + news/surprise context
   snapshot/events.py     # deterministic scheduled-event risk
   snapshot/news.py       # deterministic relevance/category/ranking for headlines
+  snapshot/surprises.py  # deterministic actual-vs-forecast release context
   snapshot/engine.py     # deterministic Gold Snapshot synthesis and decision rules
   snapshot/format.py     # console daily-briefing renderer
   tools/market_price.py  # BaseTool -> ToolRegistry "market_price" (injected PriceProvider)
@@ -55,7 +57,7 @@ jarvis_ext/
   tools/news.py          # BaseTool -> ToolRegistry "news" (injected NewsProvider)
   tools/technical.py     # BaseTool -> ToolRegistry "technical_analysis" (injected PriceProvider)
   tools/gold_snapshot.py # BaseTool -> ToolRegistry "gold_snapshot" (fetch + build + JSON)
-  __main__.py            # doctor / price / macro / calendar / news / ta / snapshot / ask launcher
+  __main__.py            # doctor / price / macro / calendar / news / surprises / ta / snapshot / ask launcher
 ```
 
 Planned:
@@ -84,6 +86,7 @@ Provider-independent, one interface each. Primary / fallback:
 | DXY proxy | Yahoo `DX-Y.NYB` | FRED `DTWEXBGS` — PLANNED | **IMPLEMENTED** (`macro`); unofficial/delayed feed — label as proxy, never official ICE DXY |
 | Econ calendar | ShowMyTrades public API | FXMacroData USD API | **IMPLEMENTED** (`economic_calendar` + Gold Snapshot event risk); fallback only on provider failure; attribution/ToS open; Forex Factory excluded |
 | News | RSS/Atom (Fed/BLS/BEA/CNBC/Forexlive) | GDELT (optional); WorldMonitor PLANNED | **IMPLEMENTED** (`news` + snapshot context); deterministic relevance/dedupe; context-only, never a veto |
+| Release surprises | biquote public calendar (free, keyless) | - | **IMPLEMENTED** (`surprises` + snapshot context); high-impact USD actual/forecast, 72h default, context-only; third-party aggregator, no SLA |
 | FedWatch | `cme-fedwatch` (derived from free CME settlement + FRED EFFR) | — | derived, ~5-day history |
 | Geopolitics | WorldMonitor self-host API (on-demand) | — | optional, AGPL, separate service |
 
@@ -100,12 +103,13 @@ The Gold Snapshot runs the same engine on weekly and 4H context series; weekly/4
 ## 5. Pipeline (IMPLEMENTED v0 subset; remaining PLANNED)
 
 **IMPLEMENTED (v0):** Observe 250 daily Gold bars + 250 weekly and 4H context bars +
-DXY/US2Y/US10Y context + high-impact USD calendar events + RSS/Atom headlines -> validate
-(usable data, required macro, staleness, extreme volatility) -> deterministic TA -> weekly/4H
-context alignment -> macro alignment/contradiction checks -> scheduled-event risk -> deterministic
-news relevance/categories -> Decision (`BUY BIAS` / `SELL BIAS` / `WAIT` / `NO CLEAR DIRECTION`)
--> deterministic explanation -> text briefing / JSON tool result. News is appended as context
-only and is computed outside the decision path.
+DXY/US2Y/US10Y context + high-impact USD calendar events + RSS/Atom headlines + recent
+high-impact USD release actuals/forecasts -> validate (usable data, required macro, staleness,
+extreme volatility) -> deterministic TA -> weekly/4H context alignment -> macro
+alignment/contradiction checks -> scheduled-event risk -> deterministic news relevance/categories
+-> deterministic release-surprise context -> Decision (`BUY BIAS` / `SELL BIAS` / `WAIT` /
+`NO CLEAR DIRECTION`) -> deterministic explanation -> text briefing / JSON tool result. News and
+release surprises are appended as context only and are computed outside the decision path.
 
 Buy/sell bias requires a strong Gold trend, at least two of momentum/structure/breakout,
 at least one confirming DXY or US10Y move, and no contradiction. Same-direction Gold/DXY
@@ -113,8 +117,8 @@ or Gold/US10Y is a contradiction and vetoes the bias, never a confirmation. Miss
 data, stale data, extreme volatility, and high volatility without a strong trend veto to WAIT.
 US2Y is context-only. A usable, complete weekly context with a strong opposing trend also vetoes
 to WAIT; missing/incomplete weekly caps confidence at medium, and a 4H conflict is a warning
-only. News availability and relevance are warning/context-only and never change bias or
-confidence. `gold_snapshot_v3` thresholds are heuristics, not validated science.
+only. News availability/relevance and release-surprise availability/direction are warning/context-only
+and never change bias or confidence. `gold_snapshot_v4` thresholds are heuristics, not validated science.
 
 Scheduled-event rules: missing calendar data vetoes to WAIT; a high-impact USD event within
 ±30 minutes is an event blackout and vetoes to WAIT; an event within 24 hours raises event
@@ -123,11 +127,19 @@ and do not trigger the blackout. A non-empty actual value means the event is rel
 releases are context-only, not future risk. Medium-impact and non-USD events do not elevate
 Gold Snapshot risk.
 
-**PLANNED:** news verification/sentiment/investigation, economic surprise/revisions/reaction,
+Release-surprise rules: biquote rows are kept only when they are high-impact USD indicators
+with an exact timestamp and numeric actual. The deterministic context computes actual-versus-forecast
+direction, difference, percent difference, previous change, and revised-previous change. Releases
+outside the 72-hour lookback are ignored; events are ranked by recency and absolute surprise and
+limited to 8 by default. The context is never part of required `missing`, never forces WAIT, and
+never changes bias/confidence. Provider failures become quality warnings only.
+
+**PLANNED:** news verification/sentiment/investigation, release revisions/reaction,
 FedWatch/geopolitics, per-timeframe TA calibration, specialist agents, master synthesis, alerts,
-history/outcome memory, and review. Gold Snapshot v0 uses daily decisions with weekly/4H context,
-scheduled high-impact USD event risk, and context-only headlines; it does not verify or score news,
-does not assess release surprises or geopolitics, and never executes trades.
+history/outcome memory, and review. Gold Snapshot v4 uses daily decisions with weekly/4H context,
+scheduled high-impact USD event risk, context-only headlines, and actual-vs-forecast release context;
+it does not verify or score news, does not infer release reaction/causality or assess geopolitics,
+and never executes trades.
 
 ## 6. Model runtime (IMPLEMENTED — local runtime verified 2026-12-02)
 
@@ -135,7 +147,7 @@ llama.cpp CUDA 12.4 build **b12900** at `C:\Users\rmjaw\tools\llama.cpp-cuda`, s
 
 ## 7. Interfaces (IMPLEMENTED v0 subset; remaining PLANNED)
 
-CLI (`python -m jarvis_ext doctor|price|macro|calendar|news|ta|snapshot|ask`) + Python SDK implemented; `calendar` returns JSON events, `news` returns recent headlines, `snapshot` renders a text briefing by default and `--format json` for machine output, while the `gold_snapshot` tool always returns JSON. FastAPI server (OpenAI-compatible) and thin dashboard planned. WorldMonitor runs as a separate optional Docker service.
+CLI (`python -m jarvis_ext doctor|price|macro|calendar|news|surprises|ta|snapshot|ask`) + Python SDK implemented; `calendar` returns JSON events, `news` returns recent headlines, `surprises` returns release context, `snapshot` renders a text briefing by default and `--format json` for machine output, while the `gold_snapshot` tool always returns JSON. FastAPI server (OpenAI-compatible) and thin dashboard planned. WorldMonitor runs as a separate optional Docker service.
 
 ## 8. Boundaries
 

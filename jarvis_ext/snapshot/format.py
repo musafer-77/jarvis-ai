@@ -8,6 +8,7 @@ from jarvis_ext.snapshot.types import (
     BIAS_LABELS,
     GoldSnapshot,
     MacroReading,
+    ReleaseSurprise,
     TimeframeContext,
 )
 
@@ -53,6 +54,16 @@ def render_text(snapshot: GoldSnapshot) -> str:
         lines.append(f"  {event_risk.summary}")
         for event in event_risk.events:
             lines.append(_event_line(event))
+
+    lines.extend(["", "Release surprises"])
+    surprises = snapshot.surprise_context
+    if surprises is None:
+        lines.append("  Not provided.")
+    else:
+        lines.append(f"  Available: {'yes' if surprises.available else 'no'}")
+        lines.append(f"  {surprises.summary}")
+        for item in surprises.events:
+            lines.append(_surprise_line(item))
 
     lines.extend(["", "Timeframe context"])
     for label, context in (
@@ -142,6 +153,40 @@ def _news_line(item: NewsItem) -> str:
         f"  - [{item.source}] {item.title} "
         f"({item.published_at})"
     )
+
+
+def _surprise_line(item: ReleaseSurprise) -> str:
+    event = item.event
+    hint = _unit_hint(event.unit, event.multiplier)
+    actual = f"{event.actual:g}{hint}"
+    forecast = (
+        f"{event.forecast:g}{hint}" if event.forecast is not None else "n/a"
+    )
+    detail = (
+        f"  - {event.scheduled_at} {event.currency} {event.impact}: "
+        f"{event.title}: actual {actual} vs forecast {forecast} "
+        f"({item.direction.replace('_', ' ')}"
+    )
+    if item.difference is not None:
+        detail += f", {item.difference:+g}"
+        if item.difference_pct is not None:
+            detail += f" / {item.difference_pct:+.2f}%"
+    detail += ")"
+    if item.previous_change is not None:
+        detail += f"; change vs previous {item.previous_change:+g}{hint}"
+    detail += "; context only"
+    if item.note:
+        detail += f". {item.note}"
+    return detail
+
+
+def _unit_hint(unit: str | None, multiplier: str | None) -> str:
+    parts = [
+        value
+        for value in (unit, multiplier)
+        if value and value.lower() != "none"
+    ]
+    return f" [{', '.join(parts)}]" if parts else ""
 
 
 def _event_line(event: CalendarEvent) -> str:

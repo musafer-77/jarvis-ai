@@ -4,6 +4,15 @@ Append-only. Newest under "Unreleased".
 
 ## Unreleased
 
+### 2026-12-04 — Phase 1: economic release surprises (context-only)
+- Added `jarvis_ext/data/releases.py`: provider-neutral `ReleaseProvider`/`ReleaseEvent`/`ReleaseResult` and keyless `BiquoteReleaseProvider` for high-impact USD releases. The provider validates currency/impact/lookback, requests exact-time indicator rows, normalizes UTC timestamps, requires numeric actuals, dedupes by event ID, and reports skipped approximate/malformed rows as warnings.
+- biquote is free and keyless with a reported 15,000 requests/minute per IP and roughly 90 days of history; it is a third-party aggregator with no SLA, not official consensus data. Responses use `eventId`/`id`, `time`, `name`, `importance`, `actual`, `forecast`, `previous`, `revisedPrevious`, `unit`, `multiplier`, `digits`, `timeMode`, and source fields. `revisedPrevious` is used only when present; the observed `revision` counter is ignored.
+- Added deterministic `jarvis_ext/snapshot/surprises.py` and `SurpriseContext`/`ReleaseSurprise`/`SurpriseParameters`: actual-versus-forecast direction (`above`/`below`/`in_line`/`unknown`), rounded difference and percent difference, previous change, revised-previous change, recency filtering, recency/absolute-surprise ranking, and a configurable max event count (default 8).
+- Gold Snapshot rules are now `gold_snapshot_v4`: recent high-impact USD release surprises are context only. They never enter required `missing`, never force WAIT, and never change bias or confidence. Provider failures add a quality warning only; a valid empty result remains available.
+- Added `surprise_context` to JSON/text output, `surprises_available` to quality, release sources to the snapshot source list, and `GoldSnapshotTool` release-provider injection/lifecycle. Added the `surprises` CLI (`--lookback-hours`, `--limit`).
+- Added release adapter, surprise evaluator, snapshot, tool, and CLI tests; 191 pytest tests pass. Live `surprises --lookback-hours 72 --limit 8` returned 8 releases from biquote; live `snapshot --format json` returned `gold_snapshot_v4` with 8 surprises and no warnings.
+- Added ADR-022 and updated architecture, research, progress, todo/tasks, handoff, roadmap, and open questions.
+
 ### 2026-12-04 — Phase 1: news context (RSS-first, context-only)
 - Added `jarvis_ext/data/news.py`: provider-neutral `NewsProvider` with `RSSNewsProvider` (RSS 2.0, RSS 1.0/RDF, Atom, BOM, RFC-822/ISO-8601 dates, HTML-to-text, URL canonicalization/tracking removal, dedupe, recency filtering, per-feed warnings) and optional `GDELTNewsProvider` with HTTP 429 handling.
 - Default RSS set is zero-cost and verified live: Federal Reserve monetary-policy releases, BLS CPI, BLS Employment Situation, BEA, CNBC Economy, and Forexlive (redirects to investinglive). GDELT remains optional and is not in the default composition.

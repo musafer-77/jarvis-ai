@@ -7,6 +7,7 @@ from datetime import datetime, timedelta, timezone
 from jarvis_ext.data.calendar import CalendarEvent
 from jarvis_ext.data.news import NewsItem, NewsResult
 from jarvis_ext.data.price import PriceBar, PriceQuote, PriceSeries
+from jarvis_ext.data.releases import ReleaseEvent, ReleaseResult
 from jarvis_ext.snapshot import (
     EventRiskParameters,
     SnapshotParameters,
@@ -616,7 +617,7 @@ def test_news_context_is_warning_only_and_preserves_decision() -> None:
 
     assert snapshot.bias == baseline.bias
     assert snapshot.confidence == baseline.confidence
-    assert snapshot.rules_version == "gold_snapshot_v3"
+    assert snapshot.rules_version == "gold_snapshot_v4"
     assert snapshot.quality.news_available is True
     assert snapshot.news_context is not None
     assert snapshot.news_context.available is True
@@ -647,3 +648,82 @@ def test_unavailable_news_adds_warning_without_changing_decision() -> None:
     assert snapshot.news_context is not None
     assert snapshot.news_context.available is False
     assert "News context unavailable: feed failed." in snapshot.quality.warnings
+
+
+def _release(
+    *,
+    event_id: str = "us-cpi",
+    actual: float = 3.2,
+    forecast: float | None = 3.0,
+) -> ReleaseEvent:
+    return ReleaseEvent(
+        event_id=event_id,
+        title="US CPI",
+        currency="USD",
+        impact="high",
+        scheduled_at="2026-12-02T12:30:00+00:00",
+        actual=actual,
+        forecast=forecast,
+        previous=2.9,
+        unit="percent",
+        source="fake_release",
+        source_url="https://example.com/cpi",
+    )
+
+
+def test_release_surprises_are_context_only_and_preserve_decision() -> None:
+    baseline = _build(
+        _series(BULL_CLOSES),
+        _macro(dxy_change=-0.5, yield_change=-0.05, two_year_change=-0.03),
+        weekly=_series(BULL_CLOSES, interval="1week"),
+        ta_params=TAParameters(rsi_overbought=100.0, rsi_oversold=0.0),
+        generated_at="2026-12-03T00:00:00+00:00",
+    )
+    snapshot = _build(
+        _series(BULL_CLOSES),
+        _macro(dxy_change=-0.5, yield_change=-0.05, two_year_change=-0.03),
+        weekly=_series(BULL_CLOSES, interval="1week"),
+        ta_params=TAParameters(rsi_overbought=100.0, rsi_oversold=0.0),
+        releases=ReleaseResult(
+            events=(_release(actual=9.9),),
+            provider="fake_release",
+        ),
+        generated_at="2026-12-03T00:00:00+00:00",
+    )
+
+    assert snapshot.bias == baseline.bias
+    assert snapshot.confidence == baseline.confidence
+    assert snapshot.rules_version == "gold_snapshot_v4"
+    assert snapshot.quality.surprises_available is True
+    assert snapshot.surprise_context is not None
+    assert snapshot.surprise_context.available is True
+    assert snapshot.surprise_context.events[0].direction == "above"
+    assert "fake_release" in snapshot.sources
+    text = render_text(snapshot)
+    assert "Release surprises" in text
+    assert "US CPI" in text
+    assert "(above" in text
+
+
+def test_unavailable_release_surprises_add_warning_without_changing_decision() -> None:
+    snapshot = _build(
+        _series(BULL_CLOSES),
+        _macro(dxy_change=-0.5, yield_change=-0.05, two_year_change=-0.03),
+        weekly=_series(BULL_CLOSES, interval="1week"),
+        ta_params=TAParameters(rsi_overbought=100.0, rsi_oversold=0.0),
+        releases=None,
+        surprises_unavailable_reason=(
+            "Release surprises unavailable: feed failed."
+        ),
+        generated_at="2026-12-03T00:00:00+00:00",
+    )
+
+    assert snapshot.bias == "buy_bias"
+    assert snapshot.confidence == "high"
+    assert snapshot.quality.surprises_available is False
+    assert snapshot.surprise_context is not None
+    assert snapshot.surprise_context.available is False
+    assert (
+        "Release surprises unavailable: feed failed."
+        in snapshot.quality.warnings
+    )

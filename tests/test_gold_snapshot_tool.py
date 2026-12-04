@@ -11,6 +11,11 @@ from jarvis_ext.__main__ import main
 from jarvis_ext.data.calendar import CalendarError, CalendarEvent
 from jarvis_ext.data.news import NewsError, NewsItem, NewsResult
 from jarvis_ext.data.price import PriceBar, PriceError, PriceQuote, PriceSeries
+from jarvis_ext.data.releases import (
+    ReleaseError,
+    ReleaseEvent,
+    ReleaseResult,
+)
 from jarvis_ext.snapshot import NewsContextParameters
 from jarvis_ext.tools.gold_snapshot import GoldSnapshotTool
 
@@ -160,6 +165,58 @@ class _FakeNewsProvider:
         self.closed = True
 
 
+class _FakeReleaseProvider:
+    name = "fake_release"
+
+    def __init__(
+        self,
+        *,
+        events: tuple[ReleaseEvent, ...] | None = None,
+        error: bool = False,
+    ) -> None:
+        self._events = events if events is not None else (_release_event(),)
+        self._error = error
+        self.calls: list[tuple[str, str, int, str | None]] = []
+        self.closed = False
+
+    def releases(
+        self,
+        *,
+        currency: str = "USD",
+        impact: str = "high",
+        lookback_hours: int = 72,
+        as_of: str | None = None,
+    ) -> ReleaseResult:
+        self.calls.append((currency, impact, lookback_hours, as_of))
+        if self._error:
+            raise ReleaseError("release feed unavailable")
+        return ReleaseResult(events=self._events, provider=self.name)
+
+    def health(self) -> bool:
+        return not self._error
+
+    def close(self) -> None:
+        self.closed = True
+
+
+def _release_event() -> ReleaseEvent:
+    return ReleaseEvent(
+        event_id="cpi",
+        title="US CPI",
+        currency="USD",
+        impact="high",
+        scheduled_at=(
+            datetime.now(timezone.utc) - timedelta(hours=1)
+        ).isoformat(timespec="seconds"),
+        actual=3.2,
+        forecast=3.0,
+        previous=2.9,
+        unit="percent",
+        source="BLSNEWS",
+        source_url="https://www.bls.gov/cpi/",
+    )
+
+
 def _news_item() -> NewsItem:
     return NewsItem(
         item_id="gold-fed",
@@ -179,6 +236,7 @@ def _tool(
     macro_fail: set[str] | None = None,
     calendar: _FakeCalendarProvider | None = None,
     news: _FakeNewsProvider | None = None,
+    release: _FakeReleaseProvider | None = None,
 ) -> GoldSnapshotTool:
     return GoldSnapshotTool(
         price_provider=_FakePriceProvider(
@@ -187,6 +245,7 @@ def _tool(
         macro_provider=_FakeMacroProvider(fail=macro_fail),
         calendar_provider=calendar or _FakeCalendarProvider(),
         news_provider=news or _FakeNewsProvider(),
+        release_provider=release or _FakeReleaseProvider(),
     )
 
 
@@ -202,7 +261,11 @@ def test_tool_builds_snapshot_and_returns_json() -> None:
     assert snapshot.four_hour_context.alignment == "confirms"
     assert snapshot.news_context is not None
     assert snapshot.news_context.available is True
+    assert snapshot.surprise_context is not None
+    assert snapshot.surprise_context.available is True
+    assert snapshot.surprise_context.events[0].event.event_id == "cpi"
     assert tool._news_provider.calls == [(24, 40)]
+    assert tool._release_provider.calls[0][:3] == ("USD", "high", 72)
     tool._price_provider.calls.clear()
     result = tool.execute(action="snapshot", symbol="GOLD", outputsize=260)
     assert result.success is True
@@ -217,6 +280,8 @@ def test_tool_builds_snapshot_and_returns_json() -> None:
         "monetary_policy",
         "dollar",
     ]
+    assert payload["surprise_context"]["available"] is True
+    assert payload["surprise_context"]["events"][0]["direction"] == "above"
     assert result.metadata["provider"] == "fake_price"
     assert "fake_macro" in result.metadata["sources"]
     assert result.metadata["missing"] == ()
@@ -230,6 +295,9 @@ def test_tool_builds_snapshot_and_returns_json() -> None:
         "dollar",
     ]
     assert result.metadata["news_provider"] == "fake_news"
+    assert result.metadata["surprises_available"] is True
+    assert result.metadata["surprise_events"] == 1
+    assert result.metadata["surprise_provider"] == "fake_release"
     assert tool._price_provider.calls == [
         ("XAU/USD", "1day", 260),
         ("XAU/USD", "1week", 250),
@@ -276,6 +344,7 @@ def test_tool_caps_news_fetch_limit_for_large_context() -> None:
         macro_provider=_FakeMacroProvider(),
         calendar_provider=_FakeCalendarProvider(),
         news_provider=news,
+        release_provider=_FakeReleaseProvider(),
         news_params=NewsContextParameters(window_hours=12, max_items=20),
     )
 
@@ -298,6 +367,22 @@ def test_tool_degrades_when_news_fails() -> None:
     )
     assert result.metadata["news_available"] is False
     assert result.metadata["news_items"] == 0
+
+
+def test_tool_degrades_when_release_feed_fails() -> None:
+    tool = _tool(release=_FakeReleaseProvider(error=True))
+    result = tool.execute(action="snapshot", symbol="GOLD")
+
+    assert result.success is True
+    payload = json.loads(result.content)
+    assert payload["bias"] == "buy_bias"
+    assert payload["surprise_context"]["available"] is False
+    assert any(
+        "Release surprises unavailable: release feed unavailable" in item
+        for item in payload["quality"]["warnings"]
+    )
+    assert result.metadata["surprises_available"] is False
+    assert result.metadata["surprise_events"] == 0
 
 
 def test_tool_degrades_cleanly_when_macro_quote_fails() -> None:
@@ -408,11 +493,31 @@ def test_news_cli_json(monkeypatch, capsys) -> None:
     assert provider.closed is True
 
 
+def test_surprises_cli_json(monkeypatch, capsys) -> None:
+    provider = _FakeReleaseProvider()
+    monkeypatch.setattr(
+        "jarvis_ext.data.get_release_provider", lambda: provider
+    )
+
+    code = main(["surprises", "--lookback-hours", "48", "--limit", "5"])
+
+    assert code == 0
+    payload = json.loads(capsys.readouterr().out)
+    assert payload["available"] is True
+    assert payload["provider"] == "fake_release"
+    assert payload["lookback_hours"] == 48
+    assert payload["events"][0]["event"]["title"] == "US CPI"
+    assert payload["events"][0]["direction"] == "above"
+    assert provider.calls[0][2] == 48
+    assert provider.closed is True
+
+
 def test_snapshot_cli_json(monkeypatch, capsys) -> None:
     price = _FakePriceProvider()
     macro = _FakeMacroProvider()
     calendar = _FakeCalendarProvider()
     news = _FakeNewsProvider()
+    release = _FakeReleaseProvider()
     monkeypatch.setattr(
         "jarvis_ext.data.get_price_provider", lambda: price
     )
@@ -425,6 +530,9 @@ def test_snapshot_cli_json(monkeypatch, capsys) -> None:
     monkeypatch.setattr(
         "jarvis_ext.data.get_news_provider", lambda: news
     )
+    monkeypatch.setattr(
+        "jarvis_ext.data.get_release_provider", lambda: release
+    )
 
     code = main(["snapshot", "GOLD", "--format", "json"])
 
@@ -432,10 +540,12 @@ def test_snapshot_cli_json(monkeypatch, capsys) -> None:
     payload = json.loads(capsys.readouterr().out)
     assert payload["bias"] == "buy_bias"
     assert payload["technical"]["symbol"] == "XAU/USD"
+    assert payload["surprise_context"]["available"] is True
     assert price.closed is True
     assert macro.closed is True
     assert calendar.closed is True
     assert news.closed is True
+    assert release.closed is True
 
 
 def test_snapshot_cli_text(monkeypatch, capsys) -> None:
@@ -451,6 +561,9 @@ def test_snapshot_cli_text(monkeypatch, capsys) -> None:
     monkeypatch.setattr(
         "jarvis_ext.data.get_news_provider", lambda: _FakeNewsProvider()
     )
+    monkeypatch.setattr(
+        "jarvis_ext.data.get_release_provider", lambda: _FakeReleaseProvider()
+    )
 
     code = main(["snapshot", "GOLD"])
 
@@ -459,4 +572,5 @@ def test_snapshot_cli_text(monkeypatch, capsys) -> None:
     assert "Gold Snapshot - XAU/USD (1day)" in output
     assert "Bias: BUY BIAS" in output
     assert "News context" in output
+    assert "Release surprises" in output
     assert "Supporting evidence" in output

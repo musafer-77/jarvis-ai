@@ -9,6 +9,7 @@ from typing import Iterable, Literal, Mapping, Sequence, cast
 from jarvis_ext.data.calendar import CalendarEvent
 from jarvis_ext.data.macro import normalize_macro
 from jarvis_ext.data.news import NewsResult
+from jarvis_ext.data.releases import ReleaseResult
 from jarvis_ext.data.price import (
     PriceError,
     PriceQuote,
@@ -20,6 +21,7 @@ from jarvis_ext.data.price import (
 )
 from jarvis_ext.snapshot.events import evaluate_calendar_risk
 from jarvis_ext.snapshot.news import build_news_context
+from jarvis_ext.snapshot.surprises import build_surprise_context
 from jarvis_ext.snapshot.types import (
     BIAS_LABELS,
     FOUR_HOUR_CONTEXT_INTERVAL,
@@ -40,6 +42,8 @@ from jarvis_ext.snapshot.types import (
     SnapshotError,
     SnapshotParameters,
     SnapshotQuality,
+    SurpriseContext,
+    SurpriseParameters,
     TimeframeAlignment,
     TimeframeContext,
     TimeframeRole,
@@ -104,6 +108,9 @@ def build_gold_snapshot(
     news: NewsResult | None = None,
     news_params: NewsContextParameters | None = None,
     news_unavailable_reason: str | None = None,
+    releases: ReleaseResult | None = None,
+    surprise_params: SurpriseParameters | None = None,
+    surprises_unavailable_reason: str | None = None,
     generated_at: str | None = None,
 ) -> GoldSnapshot:
     """Build a deterministic Gold Snapshot from validated-or-validatable inputs."""
@@ -111,6 +118,7 @@ def build_gold_snapshot(
     resolved_params = params or SnapshotParameters()
     resolved_event_params = event_params or EventRiskParameters()
     resolved_news_params = news_params or NewsContextParameters()
+    resolved_surprise_params = surprise_params or SurpriseParameters()
     resolved_ta_params = ta_params or TAParameters()
     resolved_generated_at = generated_at or utc_now()
     try:
@@ -138,6 +146,15 @@ def build_gold_snapshot(
             generated_at=resolved_generated_at,
             params=resolved_news_params,
             unavailable_reason=news_unavailable_reason,
+        )
+    except ValueError as exc:
+        raise SnapshotError(str(exc)) from exc
+    try:
+        surprise_context = build_surprise_context(
+            releases,
+            generated_at=resolved_generated_at,
+            params=resolved_surprise_params,
+            unavailable_reason=surprises_unavailable_reason,
         )
     except ValueError as exc:
         raise SnapshotError(str(exc)) from exc
@@ -181,9 +198,11 @@ def build_gold_snapshot(
             + event_risk.warnings
             + context_warnings
             + news_context.warnings
+            + surprise_context.warnings
         ),
         calendar_available=event_risk.available,
         news_available=news_context.available,
+        surprises_available=surprise_context.available,
     )
 
     evidence, contradictions, macro_conflict = _evidence(
@@ -207,7 +226,13 @@ def build_gold_snapshot(
         event_risk,
         weekly_context,
     )
-    sources = _sources(technical, macro_readings, event_risk, news_context)
+    sources = _sources(
+        technical,
+        macro_readings,
+        event_risk,
+        news_context,
+        surprise_context,
+    )
     explanation = _explanation(
         technical,
         evidence,
@@ -240,6 +265,7 @@ def build_gold_snapshot(
         weekly_context=weekly_context,
         four_hour_context=four_hour_context,
         news_context=news_context,
+        surprise_context=surprise_context,
     )
 
 
@@ -1145,6 +1171,7 @@ def _sources(
     macro: Sequence[MacroReading],
     event_risk: EventRisk,
     news: NewsContext,
+    surprises: SurpriseContext,
 ) -> tuple[str, ...]:
     values = [technical.source]
     values.extend(item.source for item in macro if item.source)
@@ -1154,6 +1181,13 @@ def _sources(
     values.extend(item.source for item in news.items if item.source)
     if news.provider:
         values.append(news.provider)
+    values.extend(
+        item.event.source
+        for item in surprises.events
+        if item.event.source
+    )
+    if surprises.provider:
+        values.append(surprises.provider)
     return _unique(values)
 
 

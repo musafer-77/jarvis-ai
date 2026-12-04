@@ -171,6 +171,49 @@ def _cmd_news(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_surprises(args: argparse.Namespace) -> int:
+    from jarvis_ext.data import get_release_provider
+    from jarvis_ext.data.price import utc_now
+    from jarvis_ext.data.releases import ReleaseError
+    from jarvis_ext.snapshot import (
+        SnapshotError,
+        SurpriseParameters,
+        build_surprise_context,
+    )
+
+    provider = get_release_provider()
+    try:
+        params = SurpriseParameters(
+            lookback_hours=args.lookback_hours,
+            max_events=args.limit,
+        )
+        generated_at = utc_now()
+        releases = provider.releases(
+            currency="USD",
+            impact="high",
+            lookback_hours=params.lookback_hours,
+            as_of=generated_at,
+        )
+        context = build_surprise_context(
+            releases,
+            generated_at=generated_at,
+            params=params,
+        )
+    except (ReleaseError, SnapshotError, ValueError) as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
+    finally:
+        close = getattr(provider, "close", None)
+        if callable(close):
+            close()
+    print(
+        json.dumps(
+            asdict(context), ensure_ascii=True, indent=2, default=str
+        )
+    )
+    return 0
+
+
 def _cmd_ta(args: argparse.Namespace) -> int:
     from jarvis_ext.data import get_price_provider
     from jarvis_ext.tools.technical import TechnicalAnalysisTool
@@ -202,6 +245,7 @@ def _cmd_snapshot(args: argparse.Namespace) -> int:
         get_macro_provider,
         get_news_provider,
         get_price_provider,
+        get_release_provider,
     )
     from jarvis_ext.data.price import PriceError
     from jarvis_ext.snapshot import SnapshotError, render_text
@@ -212,12 +256,14 @@ def _cmd_snapshot(args: argparse.Namespace) -> int:
     macro_provider = get_macro_provider()
     calendar_provider = get_calendar_provider()
     news_provider = get_news_provider()
+    release_provider = get_release_provider()
     try:
         tool = GoldSnapshotTool(
             price_provider=price_provider,
             macro_provider=macro_provider,
             calendar_provider=calendar_provider,
             news_provider=news_provider,
+            release_provider=release_provider,
         )
         snapshot = tool.build(
             symbol=args.symbol,
@@ -239,6 +285,7 @@ def _cmd_snapshot(args: argparse.Namespace) -> int:
             macro_provider,
             calendar_provider,
             news_provider,
+            release_provider,
         ):
             close = getattr(provider, "close", None)
             if callable(close):
@@ -308,6 +355,13 @@ def main(argv: list[str] | None = None) -> int:
     news.add_argument("--hours", type=int, default=24)
     news.add_argument("--limit", type=int, default=20)
     news.set_defaults(func=_cmd_news)
+
+    surprises = sub.add_parser(
+        "surprises", help="Fetch recent economic release surprises"
+    )
+    surprises.add_argument("--lookback-hours", type=int, default=72)
+    surprises.add_argument("--limit", type=int, default=8)
+    surprises.set_defaults(func=_cmd_surprises)
 
     ta = sub.add_parser("ta", help="Run deterministic technical analysis")
     ta.add_argument("symbol")
