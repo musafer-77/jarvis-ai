@@ -8,6 +8,7 @@ from jarvis_ext.data.calendar import CalendarEvent
 from jarvis_ext.data.news import NewsItem, NewsResult
 from jarvis_ext.data.price import PriceBar, PriceQuote, PriceSeries
 from jarvis_ext.data.releases import ReleaseEvent, ReleaseResult
+from jarvis_ext.history import payload_sha256, record_from_snapshot
 from jarvis_ext.snapshot import (
     EventRiskParameters,
     SnapshotParameters,
@@ -452,6 +453,29 @@ def test_snapshot_is_deterministic_for_same_inputs() -> None:
     )
 
     assert asdict(first) == asdict(second)
+
+
+def test_record_from_real_gold_snapshot_preserves_summary() -> None:
+    snapshot = _build(
+        _series(BULL_CLOSES),
+        _macro(dxy_change=-0.5, yield_change=-0.05, two_year_change=-0.03),
+        generated_at="2026-12-03T00:00:00+00:00",
+    )
+
+    record = record_from_snapshot(
+        snapshot, recorded_at="2026-12-03T01:00:00+00:00"
+    )
+
+    assert record.recorded_at == "2026-12-03T01:00:00+00:00"
+    assert record.generated_at == snapshot.generated_at
+    assert record.rules_version == snapshot.rules_version
+    assert record.symbol == snapshot.symbol
+    assert record.interval == snapshot.interval
+    assert record.bias == snapshot.bias
+    assert record.confidence == snapshot.confidence
+    assert record.regime == snapshot.technical.regime
+    assert record.close == snapshot.technical.close
+    assert record.payload_sha256 == payload_sha256(record.payload_json)
 
 
 def test_render_text_contains_briefing_sections() -> None:

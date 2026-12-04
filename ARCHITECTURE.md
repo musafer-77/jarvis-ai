@@ -155,10 +155,11 @@ attached to the release as `ReleaseReaction`, rendered as an observed move, and 
 
 Snapshot-history rules: `snapshot --save` writes an opt-in local SQLite record with summary columns
 plus canonical snapshot JSON and a SHA-256 hash. The default database is
-`get_data_dir()/snapshot_history.sqlite3`, overridable with `JARVIS_SNAPSHOT_DB`; it never lives in
-the repository. Schema `user_version=1` uses WAL, unique payload hashes, and 500-record retention.
-`history` reads offline and reports deterministic changes in rules version, symbol, interval, bias,
-confidence, regime, event risk/blackout, missing/warning counts, and surprise/reaction counts.
+`get_data_dir()/snapshot_history.sqlite3`, overridable with `JARVIS_SNAPSHOT_DB`; paths inside this
+repository are rejected. Schema `user_version=1` uses WAL, unique payload hashes, and 500-record
+retention. `history` reads offline without creating a database and reports deterministic changes in
+rules version, symbol, interval, bias, confidence, regime, event risk/blackout, missing/warning
+counts, and surprise/reaction counts.
 History is not an input to the decision path.
 
 **PLANNED:** news verification/sentiment/investigation, release revisions and causal attribution,

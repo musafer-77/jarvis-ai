@@ -75,7 +75,7 @@ class SnapshotStore:
         placeholders = ", ".join("?" for _ in _COLUMNS)
         columns = ", ".join(_COLUMNS)
         try:
-            with self._connection() as conn:
+            with self._connection(write=True) as conn:
                 try:
                     cursor = conn.execute(
                         f"INSERT INTO snapshots ({columns}) VALUES ({placeholders})",
@@ -161,36 +161,49 @@ class SnapshotStore:
             query += " WHERE " + " AND ".join(clauses)
         query += " ORDER BY id DESC LIMIT ?"
         params.append(limit)
-        try:
-            with self._connection() as conn:
-                rows = conn.execute(query, tuple(params)).fetchall()
-        except sqlite3.Error as exc:
-            raise HistoryError(
-                "snapshot history database could not be read."
-            ) from exc
+        rows = self._read_rows(query, tuple(params))
         return tuple(_row_to_record(row) for row in rows)
 
     def count(self) -> int:
-        try:
-            with self._connection() as conn:
-                row = conn.execute("SELECT COUNT(*) FROM snapshots").fetchone()
-        except sqlite3.Error as exc:
-            raise HistoryError(
-                "snapshot history database could not be read."
-            ) from exc
-        return int(row[0]) if row else 0
+        rows = self._read_rows("SELECT COUNT(*) FROM snapshots", ())
+        return int(rows[0][0]) if rows else 0
 
     def _fetch_one(
         self, query: str, params: tuple[object, ...]
     ) -> SnapshotHistoryRecord | None:
+        rows = self._read_rows(query, params)
+        return _row_to_record(rows[0]) if rows else None
+
+    def _read_rows(
+        self, query: str, params: tuple[object, ...]
+    ) -> list[sqlite3.Row]:
+        if not self._has_table():
+            return []
         try:
-            with self._connection() as conn:
-                row = conn.execute(query, params).fetchone()
+            with self._connection(write=False) as conn:
+                return conn.execute(query, params).fetchall()
         except sqlite3.Error as exc:
             raise HistoryError(
                 "snapshot history database could not be read."
             ) from exc
-        return _row_to_record(row) if row else None
+
+    def _has_table(self) -> bool:
+        if str(self.path) == ":memory:" or not self.path.exists():
+            return False
+        try:
+            conn = sqlite3.connect(str(self.path), timeout=5.0)
+            try:
+                row = conn.execute(
+                    "SELECT 1 FROM sqlite_master "
+                    "WHERE type = 'table' AND name = 'snapshots'"
+                ).fetchone()
+            finally:
+                conn.close()
+        except sqlite3.Error as exc:
+            raise HistoryError(
+                "snapshot history database could not be read."
+            ) from exc
+        return row is not None
 
     def _prune(self, conn: sqlite3.Connection) -> None:
         conn.execute(
@@ -204,8 +217,8 @@ class SnapshotStore:
         )
 
     @contextmanager
-    def _connection(self) -> Iterator[sqlite3.Connection]:
-        if str(self.path) != ":memory:":
+    def _connection(self, *, write: bool) -> Iterator[sqlite3.Connection]:
+        if write and str(self.path) != ":memory:":
             self.path.parent.mkdir(parents=True, exist_ok=True)
         try:
             conn = sqlite3.connect(str(self.path), timeout=5.0)
@@ -216,28 +229,39 @@ class SnapshotStore:
         conn.row_factory = sqlite3.Row
         try:
             conn.execute("PRAGMA busy_timeout = 5000")
-            if str(self.path) != ":memory:":
+            if write and str(self.path) != ":memory:":
                 conn.execute("PRAGMA journal_mode = WAL")
-            self._ensure_schema(conn)
+            self._ensure_schema(conn, write=write)
             yield conn
-            conn.commit()
+            if write:
+                conn.commit()
         except sqlite3.Error as exc:
-            conn.rollback()
+            if write:
+                conn.rollback()
             raise HistoryError(
                 "snapshot history database is unavailable."
             ) from exc
         except Exception:
-            conn.rollback()
+            if write:
+                conn.rollback()
             raise
         finally:
             conn.close()
 
-    def _ensure_schema(self, conn: sqlite3.Connection) -> None:
+    def _ensure_schema(
+        self, conn: sqlite3.Connection, *, write: bool
+    ) -> None:
         version = int(conn.execute("PRAGMA user_version").fetchone()[0])
         if version not in (0, SCHEMA_VERSION):
             raise HistoryError(
                 f"snapshot history schema version {version} is not supported."
             )
+        if not write:
+            if version != SCHEMA_VERSION:
+                raise HistoryError(
+                    "snapshot history schema is not initialized."
+                )
+            return
         conn.execute(_SCHEMA)
         conn.execute(
             "CREATE INDEX IF NOT EXISTS idx_snapshots_generated_at "

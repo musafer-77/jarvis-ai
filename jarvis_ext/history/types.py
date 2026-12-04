@@ -48,10 +48,9 @@ class SnapshotHistoryRecord:
     payload_sha256: str
     payload_json: str
 
-    def to_dict(self, *, include_payload: bool = False) -> dict[str, object]:
+    def to_dict(self) -> dict[str, object]:
         data = asdict(self)
-        if not include_payload:
-            data.pop("payload_json", None)
+        data.pop("payload_json", None)
         return data
 
 

@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import sqlite3
 from dataclasses import dataclass, replace
+from pathlib import Path
 
 import pytest
 
@@ -108,6 +109,24 @@ def test_store_filters_by_symbol_and_interval(tmp_path) -> None:
     assert store.previous(2, symbol="XAU/USD").id == 1
 
 
+def test_store_reads_missing_database_without_creating(tmp_path) -> None:
+    path = tmp_path / "history.sqlite3"
+    store = SnapshotStore(path)
+
+    assert store.list() == ()
+    assert store.latest() is None
+    assert store.count() == 0
+    assert path.exists() is False
+
+
+def test_store_rejects_corrupt_database(tmp_path) -> None:
+    path = tmp_path / "history.sqlite3"
+    path.write_bytes(b"not a sqlite database")
+
+    with pytest.raises(HistoryError):
+        SnapshotStore(path).list()
+
+
 def test_store_rejects_unknown_schema_version(tmp_path) -> None:
     path = tmp_path / "history.sqlite3"
     connection = sqlite3.connect(path)
@@ -115,7 +134,7 @@ def test_store_rejects_unknown_schema_version(tmp_path) -> None:
     connection.close()
 
     with pytest.raises(HistoryError, match="schema version 99"):
-        SnapshotStore(path).list()
+        SnapshotStore(path).save(_record())
 
 
 def test_store_rejects_invalid_limit(tmp_path) -> None:
@@ -177,6 +196,29 @@ def test_default_history_path_honors_override(monkeypatch, tmp_path) -> None:
     monkeypatch.setenv("JARVIS_SNAPSHOT_DB", str(path))
 
     assert default_history_path() == path
+
+
+def test_default_history_path_uses_openjarvis_data_dir(
+    monkeypatch, tmp_path
+) -> None:
+    monkeypatch.delenv("JARVIS_SNAPSHOT_DB", raising=False)
+    monkeypatch.setattr(
+        "openjarvis.core.paths.get_data_dir", lambda: tmp_path
+    )
+
+    assert default_history_path() == (
+        tmp_path / "snapshot_history.sqlite3"
+    ).resolve()
+
+
+def test_default_history_path_rejects_repository(monkeypatch) -> None:
+    monkeypatch.setenv(
+        "JARVIS_SNAPSHOT_DB",
+        str(Path.cwd() / "snapshot_history.sqlite3"),
+    )
+
+    with pytest.raises(HistoryError, match="inside the repository"):
+        default_history_path()
 
 
 @dataclass(frozen=True)

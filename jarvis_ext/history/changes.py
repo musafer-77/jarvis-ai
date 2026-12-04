@@ -9,21 +9,32 @@ from jarvis_ext.history.types import (
 )
 
 
+_FIELDS: tuple[tuple[str, str, ChangeSeverity], ...] = (
+    ("rules_version", "Rules version", "high"),
+    ("symbol", "Symbol", "high"),
+    ("interval", "Interval", "high"),
+    ("bias", "Bias", "high"),
+    ("confidence", "Confidence", "medium"),
+    ("regime", "Regime", "medium"),
+    ("event_risk_level", "Event risk", "high"),
+    ("event_blackout", "Event blackout", "high"),
+    ("missing_count", "Missing data count", "medium"),
+    ("warning_count", "Warning count", "low"),
+    ("surprise_events", "Surprise event count", "low"),
+    ("reaction_events", "Observed reaction count", "low"),
+)
+
+
 def detect_changes(
     previous: SnapshotHistoryRecord,
     current: SnapshotHistoryRecord,
 ) -> tuple[SnapshotChange, ...]:
     changes: list[SnapshotChange] = []
-
-    def add(
-        field: str,
-        label: str,
-        old: object,
-        new: object,
-        severity: ChangeSeverity,
-    ) -> None:
+    for field, label, severity in _FIELDS:
+        old = getattr(previous, field)
+        new = getattr(current, field)
         if old == new:
-            return
+            continue
         changes.append(
             SnapshotChange(
                 field=field,
@@ -33,67 +44,6 @@ def detect_changes(
                 detail=f"{label} changed from {_display(old)} to {_display(new)}.",
             )
         )
-
-    add(
-        "rules_version",
-        "Rules version",
-        previous.rules_version,
-        current.rules_version,
-        "high",
-    )
-    add("symbol", "Symbol", previous.symbol, current.symbol, "high")
-    add("interval", "Interval", previous.interval, current.interval, "high")
-    add("bias", "Bias", previous.bias, current.bias, "high")
-    add(
-        "confidence",
-        "Confidence",
-        previous.confidence,
-        current.confidence,
-        "medium",
-    )
-    add("regime", "Regime", previous.regime, current.regime, "medium")
-    add(
-        "event_risk_level",
-        "Event risk",
-        previous.event_risk_level,
-        current.event_risk_level,
-        "high",
-    )
-    add(
-        "event_blackout",
-        "Event blackout",
-        previous.event_blackout,
-        current.event_blackout,
-        "high",
-    )
-    add(
-        "missing_count",
-        "Missing data count",
-        previous.missing_count,
-        current.missing_count,
-        "medium",
-    )
-    add(
-        "warning_count",
-        "Warning count",
-        previous.warning_count,
-        current.warning_count,
-        "low",
-    )
-    add(
-        "surprise_events",
-        "Surprise event count",
-        previous.surprise_events,
-        current.surprise_events,
-        "low",
-    )
-    add(
-        "reaction_events",
-        "Observed reaction count",
-        previous.reaction_events,
-        current.reaction_events,
-        "low",
-    )
     return tuple(changes)
 
 

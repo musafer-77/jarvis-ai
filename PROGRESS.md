@@ -6,8 +6,8 @@ Updated every feature.
 
 ## Snapshot (2026-12-04)
 - **Phase:** Phase 1 snapshot history and deterministic change detection are implemented and tested.
-- **Status:** OpenJarvis `LlamaCppEngine` wired to local llama.cpp (`lfm3`, `:8080`); provider-neutral `market_price` + `macro` (FRED primary yields, Yahoo fallback/DXY) + `economic_calendar` + `news` + `technical_analysis` + `gold_snapshot` tools; local SQLite snapshot history; 219 pytest tests pass; live 250-bar weekly/4H depth, live `news`, live `gold_snapshot_v5`, live `surprises --with-reactions` verified; `doctor`/`price`/`macro`/`calendar`/`news`/`surprises`/`ta`/`snapshot`/`history`/`ask` available.
-- **Last committed feature:** `e2b9097` observed post-release moves; prior release surprises `09a5f4b` with review fixes `4e2ba63`.
+- **Status:** OpenJarvis `LlamaCppEngine` wired to local llama.cpp (`lfm3`, `:8080`); provider-neutral `market_price` + `macro` (FRED primary yields, Yahoo fallback/DXY) + `economic_calendar` + `news` + `technical_analysis` + `gold_snapshot` tools; local SQLite snapshot history; 224 pytest tests pass; live 250-bar weekly/4H depth, live `news`, live `gold_snapshot_v5`, live `surprises --with-reactions` verified; `doctor`/`price`/`macro`/`calendar`/`news`/`surprises`/`ta`/`snapshot`/`history`/`ask` available.
+- **Last committed feature:** `0944a90` local snapshot history; prior observed post-release moves `e2b9097`, release surprises `09a5f4b` with review fixes `4e2ba63`.
 - **Next step:** scheduler-driven snapshot runs and alert evaluation on top of saved history.
 
 ## Done
@@ -78,10 +78,10 @@ Updated every feature.
 - Added `surprises --with-reactions` (opt-in extra credit), text/JSON rendering, tool metadata, and 16 reaction tests; 208 pytest tests pass. Live `surprises --limit 2 --with-reactions` and `snapshot --format text` returned complete observed moves with overlap labels; no warnings.
 - Added ADR-023 and updated architecture, research, roadmap, tasks, todo, project status, and handoff.
 - Added local SQLite snapshot history (`jarvis_ext/history/`): summary records plus canonical JSON/hash, `snapshot --save`, `history` text/JSON, retention, deduplication, and deterministic change detection. The database defaults to the OpenJarvis data directory and never feeds the decision path.
-- Added history store/change/record/CLI tests; 219 pytest tests pass. Live temp-DB `snapshot --save` plus `history`/`history --json` verified one `gold_snapshot_v5` record with no warnings. Added ADR-024 and updated architecture, roadmap, tasks, todo, project status, and handoff.
+- Added history store/change/record/CLI tests; 224 pytest tests pass. Live temp-DB `snapshot --save` plus `history`/`history --json` verified one `gold_snapshot_v5` record with no warnings. Review fixes reject repo-local DB paths and keep read-only history reads from creating a database. Added ADR-024 and updated architecture, roadmap, tasks, todo, project status, and handoff.
 
 ## In progress
-- Snapshot history is implemented, tested, and ready for commit; scheduler/alert evaluation is the next slice.
+- Snapshot history is committed as `0944a90`; review fixes are in progress. Scheduler/alert evaluation is the next slice.
 - News verification/corroboration and release revisions/causal attribution remain deferred.
 
 ## Blockers
