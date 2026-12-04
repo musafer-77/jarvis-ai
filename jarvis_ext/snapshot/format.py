@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from jarvis_ext.data.calendar import CalendarEvent
+from jarvis_ext.data.news import NewsItem
 from jarvis_ext.snapshot.types import (
     BIAS_LABELS,
     GoldSnapshot,
@@ -59,6 +60,18 @@ def render_text(snapshot: GoldSnapshot) -> str:
         ("4H", snapshot.four_hour_context),
     ):
         lines.append(f"  {label}: {_context_line(context)}")
+
+    lines.extend(["", "News context"])
+    news = snapshot.news_context
+    if news is None:
+        lines.append("  Not provided.")
+    else:
+        lines.append(f"  Available: {'yes' if news.available else 'no'}")
+        lines.append(f"  {news.summary}")
+        if news.categories:
+            lines.append(f"  Categories: {', '.join(news.categories)}")
+        for item in news.items[:5]:
+            lines.append(_news_line(item))
 
     lines.extend(
         [
@@ -122,6 +135,13 @@ def _context_line(context: TimeframeContext | None) -> str:
         return "not provided"
     availability = "available" if context.available else "unavailable"
     return f"{context.alignment} ({availability}); {context.note}"
+
+
+def _news_line(item: NewsItem) -> str:
+    return (
+        f"  - [{item.source}] {item.title} "
+        f"({item.published_at})"
+    )
 
 
 def _event_line(event: CalendarEvent) -> str:

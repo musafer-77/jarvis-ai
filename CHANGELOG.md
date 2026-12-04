@@ -4,6 +4,16 @@ Append-only. Newest under "Unreleased".
 
 ## Unreleased
 
+### 2026-12-04 — Phase 1: news context (RSS-first, context-only)
+- Added `jarvis_ext/data/news.py`: provider-neutral `NewsProvider` with `RSSNewsProvider` (RSS 2.0, RSS 1.0/RDF, Atom, BOM, RFC-822/ISO-8601 dates, HTML-to-text, URL canonicalization/tracking removal, dedupe, recency filtering, per-feed warnings) and optional `GDELTNewsProvider` with HTTP 429 handling.
+- Default RSS set is zero-cost and verified live: Federal Reserve monetary-policy releases, BLS CPI, BLS Employment Situation, BEA, CNBC Economy, and Forexlive (redirects to investinglive). GDELT remains optional and is not in the default composition.
+- Added `jarvis_ext/snapshot/news.py`: deterministic relevance scoring, eight keyword categories, dedupe, ranking, recency filtering, and an available-empty/unavailable distinction.
+- Gold Snapshot rules are now `gold_snapshot_v3`: news is headline context only. News warnings are quality warnings; unavailable news never enters required `missing`, never forces WAIT, and never changes bias or confidence.
+- Added `news_context` to JSON/text output, `news_available` to quality, and news sources to the snapshot source list. Added the `news` tool (`headlines`) and `news` CLI (`--hours`, `--limit`); doctor/config wiring updated.
+- CLI JSON output is ASCII-escaped so redirected output remains valid JSON on Windows despite curly quotes and other feed Unicode.
+- Added provider/context/snapshot/tool/CLI/config tests; 175 pytest tests pass. Live `news --hours 24 --limit 5` returned 5 headlines with no feed warnings; live `snapshot --format json` returned `gold_snapshot_v3` with news context and no warnings.
+- Added ADR-021 and updated architecture, research, progress, todo/tasks, handoff, project status, roadmap, and open questions.
+
 ### 2026-12-04 — Phase 1: multi-timeframe context
 - Added `TimeframeContext` and weekly/4H context to the Gold Snapshot; bumped rules to `gold_snapshot_v2`. Daily remains the decision timeframe.
 - Weekly context: a usable, complete strong opposing trend vetoes to WAIT; missing/incomplete weekly caps confidence at medium without forcing WAIT; weak/neutral weekly has no effect.

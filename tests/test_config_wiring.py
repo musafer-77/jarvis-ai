@@ -21,10 +21,12 @@ def test_config_selects_llamacpp(tmp_path: Path, monkeypatch) -> None:
     assert config.intelligence.default_model == "lfm3"
     assert config.intelligence.provider == "local"
     assert config.agent.tools == (
-        "market_price,macro,economic_calendar,technical_analysis,gold_snapshot"
+        "market_price,macro,economic_calendar,news,"
+        "technical_analysis,gold_snapshot"
     )
     assert config.tools.enabled == (
-        "market_price,macro,economic_calendar,technical_analysis,gold_snapshot"
+        "market_price,macro,economic_calendar,news,"
+        "technical_analysis,gold_snapshot"
     )
 
 
@@ -49,6 +51,14 @@ def test_economic_calendar_tool_is_registered() -> None:
     assert ToolRegistry.contains("economic_calendar")
     spec = ToolRegistry.get("economic_calendar")().spec
     assert spec.name == "economic_calendar"
+    assert spec.category == "finance"
+    assert "network:fetch" in spec.required_capabilities
+
+
+def test_news_tool_is_registered() -> None:
+    assert ToolRegistry.contains("news")
+    spec = ToolRegistry.get("news")().spec
+    assert spec.name == "news"
     assert spec.category == "finance"
     assert "network:fetch" in spec.required_capabilities
 

@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from typing import Literal
 
 from jarvis_ext.data.calendar import CalendarEvent
+from jarvis_ext.data.news import NewsItem
 from jarvis_ext.ta.types import DataQuality, TechnicalAnalysis
 
 Bias = Literal["buy_bias", "sell_bias", "wait", "no_clear_direction"]
@@ -15,6 +16,26 @@ EvidenceStance = Literal["bullish", "bearish", "neutral", "unavailable"]
 EventRiskLevel = Literal["low", "elevated", "imminent", "unknown"]
 TimeframeRole = Literal["weekly", "four_hour"]
 TimeframeAlignment = Literal["confirms", "opposes", "neutral", "unavailable"]
+NewsCategory = Literal[
+    "gold",
+    "monetary_policy",
+    "inflation",
+    "labor",
+    "growth",
+    "dollar",
+    "yields",
+    "geopolitics",
+]
+NEWS_CATEGORIES: tuple[NewsCategory, ...] = (
+    "gold",
+    "monetary_policy",
+    "inflation",
+    "labor",
+    "growth",
+    "dollar",
+    "yields",
+    "geopolitics",
+)
 WEEKLY_CONTEXT_INTERVAL = "1week"
 FOUR_HOUR_CONTEXT_INTERVAL = "4h"
 FOUR_HOUR_STALE_AFTER_BARS = 20.0
@@ -36,7 +57,9 @@ LIMITATIONS: tuple[str, ...] = (
     "Weekly and 4H use the same v0 TA thresholds as daily; per-timeframe "
     "calibration is deferred.",
     "Economic-calendar risk is assessed only from scheduled third-party events; "
-    "news, FedWatch and geopolitics are not assessed.",
+    "FedWatch and geopolitics are not assessed.",
+    "News is headline context only; it is not sentiment-scored, verified, or "
+    "used to change bias or confidence.",
     "Calendar times, importance and releases can change; a valid empty calendar "
     "does not mean there is no catalyst.",
     "Alerts, history/outcome tracking and execution are not implemented in v0.",
@@ -55,7 +78,7 @@ class SnapshotParameters:
     yield_move_bps: float = 4.0
     gold_move_pct: float = 0.05
     min_technical_confirmations: int = 2
-    rules_version: str = "gold_snapshot_v2"
+    rules_version: str = "gold_snapshot_v3"
 
     def __post_init__(self) -> None:
         for name in ("dxy_move_pct", "yield_move_bps", "gold_move_pct"):
@@ -87,6 +110,25 @@ class EventRiskParameters:
             ("window_hours", 1, 24 * 30),
             ("blackout_minutes", 0, 24 * 60),
             ("lookback_hours", 0, 24 * 30),
+        ):
+            value = getattr(self, name)
+            if isinstance(value, bool) or not isinstance(value, int):
+                raise ValueError(f"{name} must be an integer.")
+            if not minimum <= value <= maximum:
+                raise ValueError(
+                    f"{name} must be between {minimum} and {maximum}."
+                )
+
+
+@dataclass(frozen=True, slots=True)
+class NewsContextParameters:
+    window_hours: int = 24
+    max_items: int = 8
+
+    def __post_init__(self) -> None:
+        for name, minimum, maximum in (
+            ("window_hours", 1, 24 * 30),
+            ("max_items", 1, 20),
         ):
             value = getattr(self, name)
             if isinstance(value, bool) or not isinstance(value, int):
@@ -153,6 +195,7 @@ class SnapshotQuality:
     macro_complete: bool
     warnings: tuple[str, ...] = ()
     calendar_available: bool = True
+    news_available: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -197,6 +240,41 @@ class TimeframeContext:
 
 
 @dataclass(frozen=True, slots=True)
+class NewsContext:
+    available: bool
+    items: tuple[NewsItem, ...]
+    categories: tuple[NewsCategory, ...]
+    summary: str
+    window_hours: int
+    provider: str | None = None
+    warnings: tuple[str, ...] = ()
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.available, bool):
+            raise ValueError("news available must be a boolean.")
+        if not isinstance(self.items, tuple):
+            raise ValueError("news items must be a tuple.")
+        if not isinstance(self.categories, tuple):
+            raise ValueError("news categories must be a tuple.")
+        if any(category not in NEWS_CATEGORIES for category in self.categories):
+            raise ValueError("news category is invalid.")
+        if not isinstance(self.summary, str) or not self.summary.strip():
+            raise ValueError("news summary must be a non-empty string.")
+        if (
+            isinstance(self.window_hours, bool)
+            or not isinstance(self.window_hours, int)
+            or self.window_hours <= 0
+        ):
+            raise ValueError("news window_hours must be a positive integer.")
+        if not self.available and self.items:
+            raise ValueError("unavailable news context cannot contain items.")
+        if self.provider is not None and not isinstance(self.provider, str):
+            raise ValueError("news provider must be text or null.")
+        if not isinstance(self.warnings, tuple):
+            raise ValueError("news warnings must be a tuple.")
+
+
+@dataclass(frozen=True, slots=True)
 class GoldSnapshot:
     symbol: str
     interval: str
@@ -217,6 +295,7 @@ class GoldSnapshot:
     event_risk: EventRisk | None = None
     weekly_context: TimeframeContext | None = None
     four_hour_context: TimeframeContext | None = None
+    news_context: NewsContext | None = None
     disclaimer: str = DISCLAIMER
 
 
@@ -234,6 +313,10 @@ __all__ = [
     "GoldSnapshot",
     "LIMITATIONS",
     "MacroReading",
+    "NEWS_CATEGORIES",
+    "NewsCategory",
+    "NewsContext",
+    "NewsContextParameters",
     "SnapshotError",
     "SnapshotParameters",
     "SnapshotQuality",

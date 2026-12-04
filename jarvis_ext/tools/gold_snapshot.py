@@ -13,10 +13,12 @@ from openjarvis.tools import BaseTool, ToolSpec
 from jarvis_ext.data import (
     get_calendar_provider,
     get_macro_provider,
+    get_news_provider,
     get_price_provider,
 )
 from jarvis_ext.data.calendar import CalendarError, CalendarProvider
 from jarvis_ext.data.macro import MacroProvider
+from jarvis_ext.data.news import NewsError, NewsProvider
 from jarvis_ext.data.price import (
     DEFAULT_INTERVAL,
     PriceError,
@@ -36,6 +38,7 @@ from jarvis_ext.snapshot import (
     WEEKLY_CONTEXT_INTERVAL,
     EventRiskParameters,
     GoldSnapshot,
+    NewsContextParameters,
     SnapshotError,
     SnapshotParameters,
     build_gold_snapshot,
@@ -62,16 +65,20 @@ class GoldSnapshotTool(BaseTool):
         price_provider: PriceProvider | None = None,
         macro_provider: MacroProvider | None = None,
         calendar_provider: CalendarProvider | None = None,
+        news_provider: NewsProvider | None = None,
         ta_params: TAParameters | None = None,
         snapshot_params: SnapshotParameters | None = None,
         event_params: EventRiskParameters | None = None,
+        news_params: NewsContextParameters | None = None,
     ) -> None:
         self._price_provider = price_provider
         self._macro_provider = macro_provider
         self._calendar_provider = calendar_provider
+        self._news_provider = news_provider
         self._ta_params = ta_params
         self._snapshot_params = snapshot_params
         self._event_params = event_params or EventRiskParameters()
+        self._news_params = news_params or NewsContextParameters()
 
     def build(
         self,
@@ -100,6 +107,8 @@ class GoldSnapshotTool(BaseTool):
         owns_macro = False
         calendar_provider: CalendarProvider | None = None
         owns_calendar = False
+        news_provider: NewsProvider | None = None
+        owns_news = False
         try:
             macro_provider = self._macro_provider or get_macro_provider()
             owns_macro = self._macro_provider is None
@@ -107,6 +116,8 @@ class GoldSnapshotTool(BaseTool):
                 self._calendar_provider or get_calendar_provider()
             )
             owns_calendar = self._calendar_provider is None
+            news_provider = self._news_provider or get_news_provider()
+            owns_news = self._news_provider is None
             series = validate_series(
                 price_provider.time_series(
                     resolved_symbol,
@@ -148,6 +159,19 @@ class GoldSnapshotTool(BaseTool):
                 )
             except (CalendarError, ValueError) as exc:
                 warnings.append(f"Economic calendar unavailable: {exc}")
+            news_result = None
+            news_unavailable_reason = None
+            try:
+                news_result = news_provider.headlines(
+                    hours=self._news_params.window_hours,
+                    limit=min(max(self._news_params.max_items * 5, 20), 50),
+                )
+            except (NewsError, ValueError) as exc:
+                news_unavailable_reason = f"News context unavailable: {exc}"
+            except Exception as exc:
+                news_unavailable_reason = (
+                    f"News context unavailable ({type(exc).__name__})."
+                )
             snapshot = build_gold_snapshot(
                 series,
                 macro,
@@ -157,6 +181,9 @@ class GoldSnapshotTool(BaseTool):
                 params=self._snapshot_params,
                 event_params=self._event_params,
                 calendar_events=calendar_events,
+                news=news_result,
+                news_params=self._news_params,
+                news_unavailable_reason=news_unavailable_reason,
                 generated_at=resolved_generated_at,
             )
             if warnings:
@@ -173,6 +200,8 @@ class GoldSnapshotTool(BaseTool):
                 _close(macro_provider)
             if owns_calendar and calendar_provider is not None:
                 _close(calendar_provider)
+            if owns_news and news_provider is not None:
+                _close(news_provider)
 
     @property
     def spec(self) -> ToolSpec:
@@ -180,10 +209,11 @@ class GoldSnapshotTool(BaseTool):
             name=_TOOL_NAME,
             description=(
                 "Build a deterministic Gold Snapshot from daily XAU/USD bars "
-                "with weekly and 4H context, the DXY proxy, US 2Y/10Y yields "
-                "and scheduled USD event risk. Returns BUY BIAS, SELL BIAS, "
-                "WAIT or NO CLEAR DIRECTION with evidence, contradictions and "
-                "confidence. Analysis only; news is not assessed."
+                "with weekly and 4H context, the DXY proxy, US 2Y/10Y yields, "
+                "scheduled USD event risk, and recent news headlines as "
+                "context. Returns BUY BIAS, SELL BIAS, WAIT or NO CLEAR "
+                "DIRECTION with evidence, contradictions and confidence. "
+                "News is context only and never changes bias or confidence."
             ),
             parameters={
                 "type": "object",
@@ -217,11 +247,13 @@ class GoldSnapshotTool(BaseTool):
                 "additionalProperties": False,
             },
             category="finance",
-            latency_estimate=3.0,
-            timeout_seconds=45.0,
+            latency_estimate=5.0,
+            timeout_seconds=75.0,
             required_capabilities=["network:fetch"],
             metadata={
-                "provider": "price_adapter+macro_adapter+calendar_adapter",
+                "provider": (
+                    "price_adapter+macro_adapter+calendar_adapter+news_adapter"
+                ),
                 "engine": "deterministic_gold_snapshot",
             },
         )
@@ -279,6 +311,26 @@ class GoldSnapshotTool(BaseTool):
                     snapshot.four_hour_context.alignment
                     if snapshot.four_hour_context is not None
                     else "not_provided"
+                ),
+                "news_available": (
+                    snapshot.news_context.available
+                    if snapshot.news_context is not None
+                    else False
+                ),
+                "news_items": (
+                    len(snapshot.news_context.items)
+                    if snapshot.news_context is not None
+                    else 0
+                ),
+                "news_categories": (
+                    list(snapshot.news_context.categories)
+                    if snapshot.news_context is not None
+                    else []
+                ),
+                "news_provider": (
+                    snapshot.news_context.provider
+                    if snapshot.news_context is not None
+                    else None
                 ),
             },
         )

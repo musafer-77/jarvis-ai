@@ -7,7 +7,15 @@ from jarvis_ext.tools import (
     gold_snapshot,
     macro,
     market_price,
+    news,
     technical,
 )
 
-__all__ = ["calendar", "gold_snapshot", "macro", "market_price", "technical"]
+__all__ = [
+    "calendar",
+    "gold_snapshot",
+    "macro",
+    "market_price",
+    "news",
+    "technical",
+]

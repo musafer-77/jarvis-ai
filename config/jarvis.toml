@@ -15,8 +15,8 @@ host = "http://127.0.0.1:8080"
 
 [agent]
 default_agent = "simple"
-tools = "market_price,macro,economic_calendar,technical_analysis,gold_snapshot"
+tools = "market_price,macro,economic_calendar,news,technical_analysis,gold_snapshot"
 max_turns = 6
 
 [tools]
-enabled = "market_price,macro,economic_calendar,technical_analysis,gold_snapshot"
+enabled = "market_price,macro,economic_calendar,news,technical_analysis,gold_snapshot"

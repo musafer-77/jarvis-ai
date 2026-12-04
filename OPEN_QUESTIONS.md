@@ -18,3 +18,4 @@ Unresolved items requiring research or user input.
 12. **Yahoo Finance ToS / automated access.** Confirm the chart endpoint's terms permit automated polling and the required attribution; the endpoint is undocumented. (Owner: Phase 1.)
 13. **ShowMyTrades calendar attribution/redistribution.** Confirm the exact attribution, caching, and redistribution requirements for the public calendar endpoint, and whether automated polling is permitted at our request rate. (Owner: Phase 8.)
 14. **FXMacroData calendar ToS / free-tier limits.** The terms page returned HTTP 403 on 2026-12-03; verify automated access, attribution, daily limits, and the 15-minute delay before relying on it as a fallback. (Owner: Phase 8.)
+15. **RSS/GDELT terms and attribution.** Verify automated polling, attribution, caching, and redistribution terms for the six default RSS feeds and GDELT; the feeds are third-party content and may change or block automated access. (Owner: Phase 7.)

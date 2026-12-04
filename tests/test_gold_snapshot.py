@@ -5,6 +5,7 @@ from dataclasses import asdict
 from datetime import datetime, timedelta, timezone
 
 from jarvis_ext.data.calendar import CalendarEvent
+from jarvis_ext.data.news import NewsItem, NewsResult
 from jarvis_ext.data.price import PriceBar, PriceQuote, PriceSeries
 from jarvis_ext.snapshot import (
     EventRiskParameters,
@@ -581,3 +582,68 @@ def test_snapshot_parameters_reject_invalid_thresholds() -> None:
         SnapshotParameters(min_technical_confirmations=4)
     with pytest.raises(ValueError):
         SnapshotParameters(min_technical_confirmations=0)
+
+def test_news_context_is_warning_only_and_preserves_decision() -> None:
+    baseline = _build(
+        _series(BULL_CLOSES),
+        _macro(dxy_change=-0.5, yield_change=-0.05, two_year_change=-0.03),
+        weekly=_series(BULL_CLOSES, interval="1week"),
+        ta_params=TAParameters(rsi_overbought=100.0, rsi_oversold=0.0),
+        generated_at="2026-12-03T00:00:00+00:00",
+    )
+    news = NewsResult(
+        items=(
+            NewsItem(
+                item_id="gold-fed",
+                title="Gold rallies as Fed signals rate cut",
+                url="https://example.com/gold-fed",
+                source="Fake News",
+                published_at="2026-12-02T23:00:00+00:00",
+                summary="Bullion and the dollar react.",
+                fetched_at="2026-12-03T00:00:00+00:00",
+            ),
+        ),
+        provider="fake_news",
+    )
+    snapshot = _build(
+        _series(BULL_CLOSES),
+        _macro(dxy_change=-0.5, yield_change=-0.05, two_year_change=-0.03),
+        weekly=_series(BULL_CLOSES, interval="1week"),
+        ta_params=TAParameters(rsi_overbought=100.0, rsi_oversold=0.0),
+        news=news,
+        generated_at="2026-12-03T00:00:00+00:00",
+    )
+
+    assert snapshot.bias == baseline.bias
+    assert snapshot.confidence == baseline.confidence
+    assert snapshot.rules_version == "gold_snapshot_v3"
+    assert snapshot.quality.news_available is True
+    assert snapshot.news_context is not None
+    assert snapshot.news_context.available is True
+    assert snapshot.news_context.categories == (
+        "gold",
+        "monetary_policy",
+        "dollar",
+    )
+    text = render_text(snapshot)
+    assert "News context" in text
+    assert "Gold rallies as Fed signals rate cut" in text
+
+
+def test_unavailable_news_adds_warning_without_changing_decision() -> None:
+    snapshot = _build(
+        _series(BULL_CLOSES),
+        _macro(dxy_change=-0.5, yield_change=-0.05, two_year_change=-0.03),
+        weekly=_series(BULL_CLOSES, interval="1week"),
+        ta_params=TAParameters(rsi_overbought=100.0, rsi_oversold=0.0),
+        news=None,
+        news_unavailable_reason="News context unavailable: feed failed.",
+        generated_at="2026-12-03T00:00:00+00:00",
+    )
+
+    assert snapshot.bias == "buy_bias"
+    assert snapshot.confidence == "high"
+    assert snapshot.quality.news_available is False
+    assert snapshot.news_context is not None
+    assert snapshot.news_context.available is False
+    assert "News context unavailable: feed failed." in snapshot.quality.warnings

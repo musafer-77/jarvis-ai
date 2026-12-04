@@ -32,11 +32,22 @@ Phase-level view. Day-to-day actions live in `TODO.md`. Status: TODO / IN PROGRE
 - [x] CLI/SDK query + console daily briefing (`snapshot`; text default, JSON option)
 - [x] Economic calendar adapters + `economic_calendar` tool + `calendar` CLI
 - [x] Deterministic scheduled-event risk integrated into the Gold Snapshot
+- [x] News context: RSS/Atom aggregation, optional GDELT, deterministic relevance/categories, context-only in the snapshot (`gold_snapshot_v3`)
 - [x] Tests: stale/insufficient/gap/duplicate/provider outage
 - [x] Tests: conflicting signals and partial macro failure
 - [x] Tests: calendar fallback/validation and event-risk rules
 - [ ] Tests: end-to-end network timeouts (adapter-level HTTP error tests exist)
 - [ ] Add a lint/typecheck command (none configured yet)
+
+## Phase 7 — News intelligence (IN PROGRESS)
+- [x] Provider-neutral RSS/Atom adapter with six verified default feeds
+- [x] Optional GDELT provider with explicit 429 handling (not default)
+- [x] HTML sanitization, URL canonicalization/tracking removal, dedupe, recency filtering
+- [x] Deterministic relevance scoring and eight news categories
+- [x] Gold Snapshot news context (`gold_snapshot_v3`): warning-only, never changes bias/confidence
+- [x] `news` tool + `news` CLI + doctor/config wiring
+- [ ] News verification, sentiment, corroboration, and investigation (deferred)
+- [ ] Resolve RSS/GDELT terms, automated access, and attribution (`OPEN_QUESTIONS` #15)
 
 ## Phase 8 — Economic intelligence (IN PROGRESS)
 - [x] ShowMyTrades calendar adapter (primary)

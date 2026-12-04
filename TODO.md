@@ -34,10 +34,13 @@ Granular, current work. Phase-level view in `TASKS.md`. Updated every feature.
 - [ ] Live/network timeout tests for Gold Snapshot (mocked timeouts exist in adapter tests)
 - [ ] Add a lint/typecheck command (none configured yet)
 - [x] Multi-timeframe context (daily decision + weekly/4h, 250 bars each; weekly veto, missing-weekly cap, 4h warnings)
+- [x] News context: RSS/Atom + optional GDELT, deterministic relevance/categories, context-only (`gold_snapshot_v3`), `news` tool/CLI
 - [ ] Resolve ShowMyTrades attribution and FXMacroData ToS questions (`OPEN_QUESTIONS` #13/#14)
+- [ ] Resolve RSS/GDELT terms, automated access, and attribution (`OPEN_QUESTIONS` #15)
 
 ## Backlog (captured, not now)
 - [ ] Per-asset/timeframe TA threshold calibration (weekly/4H currently reuse daily `TAParameters`)
+- [ ] News verification, sentiment, corroboration, and investigation
 - [ ] Economic surprise/revisions/reaction analysis
 - [ ] Specialist agents (Gold/Forex/USD/News/Econ/Fed/Risk/Regime/Global)
 - [ ] Scheduler-driven adaptive monitoring

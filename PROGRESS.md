@@ -5,10 +5,10 @@ Updated every feature.
 ---
 
 ## Snapshot (2026-12-04)
-- **Phase:** Phase 1 multi-timeframe context slice implemented within the Gold Snapshot effort; news is next.
-- **Status:** OpenJarvis `LlamaCppEngine` wired to local llama.cpp (`lfm3`, `:8080`); provider-neutral `market_price` + `macro` (FRED primary yields, Yahoo fallback/DXY) + `economic_calendar` + `technical_analysis` + `gold_snapshot` tools; 158 pytest tests pass; live 250-bar weekly/4H depth and live `gold_snapshot_v2` verified; `doctor`/`price`/`macro`/`calendar`/`ta`/`snapshot`/`ask` available.
-- **Last feature commit:** multi-timeframe context (this slice; see git log).
-- **Next step:** implement news context: RSS-first, optional GDELT, never a hard veto; verify feed health/encoding/ToS and dedup first.
+- **Phase:** Phase 1 news-context slice implemented within the Gold Snapshot effort; code review + commit pending.
+- **Status:** OpenJarvis `LlamaCppEngine` wired to local llama.cpp (`lfm3`, `:8080`); provider-neutral `market_price` + `macro` (FRED primary yields, Yahoo fallback/DXY) + `economic_calendar` + `news` + `technical_analysis` + `gold_snapshot` tools; 175 pytest tests pass; live 250-bar weekly/4H depth, live `gold_snapshot_v3`, and live `news` verified; `doctor`/`price`/`macro`/`calendar`/`news`/`ta`/`snapshot`/`ask` available.
+- **Last feature commit:** `bfdfae3` multi-timeframe context; the news slice is implemented and ready to commit.
+- **Next step:** run `code-review` on the news slice, fix findings, update state docs, then commit. After that, decide the next Phase 1 slice (news verification/sentiment or release surprises).
 
 ## Done
 - Hardware/environment detected and recorded.
@@ -64,18 +64,23 @@ Updated every feature.
 - Updated text/JSON rendering, tool metadata, config-free defaults, and tests; 158 pytest tests pass.
 - Live `snapshot --format json` returned `gold_snapshot_v2` with 250-bar weekly/4H contexts and no warnings.
 - Added ADR-020 and updated architecture, research, progress, todo/tasks, handoff, project status, roadmap, and changelog.
+- Added `jarvis_ext/data/news.py` (RSS 2.0/RDF/Atom, BOM, date formats, HTML stripping, URL canonicalization/tracking removal, dedupe, recency, per-feed warnings, optional GDELT 429 handling) with six verified default feeds.
+- Added deterministic `jarvis_ext/snapshot/news.py` relevance/category/ranking context and `NewsContext`/`NewsContextParameters`; bumped rules to `gold_snapshot_v3`.
+- News is context only: unavailable news is a quality warning, never required `missing`, never forces WAIT, and never changes bias/confidence. Added `news` tool/CLI and doctor/config wiring; live news returned 5 headlines with no warnings after redirect support.
+- Added news adapter/context/snapshot/tool/CLI/config tests; CLI JSON is ASCII-escaped for Windows-safe redirection; 175 pytest tests pass. Added ADR-021 and updated architecture, research, progress, todo/tasks, handoff, project status, roadmap, open questions, and changelog.
 
 ## In progress
-- Multi-timeframe context is implemented, tested, live-verified, and documented; commit pending.
-- Next feature: news context (RSS-first, optional GDELT, never a hard veto). Research feed health/encoding/ToS before coding.
+- News context is implemented, tested, live-verified, and documented; `code-review` and commit pending.
+- Next decision: news verification/sentiment/corroboration vs. economic release surprises.
 
 ## Blockers
 - FXMacroData terms page returned HTTP 403; ToS/free-tier verification remains open (`OPEN_QUESTIONS` #14).
 - ShowMyTrades calendar attribution/redistribution terms remain ambiguous (`OPEN_QUESTIONS` #13).
-- GDELT returned HTTP 429 in a live check; news is not on the critical path yet.
+- GDELT returned HTTP 429 in a live check; it remains optional and is not in the default feed set.
+- RSS/GDELT automated-access, attribution, and caching terms remain unverified (`OPEN_QUESTIONS` #15).
 - Per-timeframe TA calibration remains unverified; weekly/4H currently reuse daily `TAParameters`.
 - No lint/typecheck command is configured; root `pytest` is unusable because the vendored `openjarvis` clone lacks installed dependencies. Use `python -m pytest tests -q`.
 
 ## Not implemented
-- Most of `ARCHITECTURE.md` is still PLANNED; engine wiring, the price/macro/FRED/calendar adapters, deterministic TA, Gold Snapshot v0 with weekly/4H context, and scheduled-event risk are IMPLEMENTED.
-- News, economic surprise/revisions/reaction, FedWatch, geopolitics, specialist agents, alerts, memory/review, and the dashboard remain PLANNED.
+- Most of `ARCHITECTURE.md` is still PLANNED; engine wiring, the price/macro/FRED/calendar/news adapters, deterministic TA, Gold Snapshot v3 with weekly/4H context and headline context, and scheduled-event risk are IMPLEMENTED.
+- News verification/sentiment/corroboration, economic surprise/revisions/reaction, FedWatch, geopolitics, specialist agents, alerts, memory/review, and the dashboard remain PLANNED.

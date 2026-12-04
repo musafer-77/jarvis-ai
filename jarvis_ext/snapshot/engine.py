@@ -8,6 +8,7 @@ from typing import Iterable, Literal, Mapping, Sequence, cast
 
 from jarvis_ext.data.calendar import CalendarEvent
 from jarvis_ext.data.macro import normalize_macro
+from jarvis_ext.data.news import NewsResult
 from jarvis_ext.data.price import (
     PriceError,
     PriceQuote,
@@ -18,6 +19,7 @@ from jarvis_ext.data.price import (
     validate_series,
 )
 from jarvis_ext.snapshot.events import evaluate_calendar_risk
+from jarvis_ext.snapshot.news import build_news_context
 from jarvis_ext.snapshot.types import (
     BIAS_LABELS,
     FOUR_HOUR_CONTEXT_INTERVAL,
@@ -33,6 +35,8 @@ from jarvis_ext.snapshot.types import (
     Explanation,
     GoldSnapshot,
     MacroReading,
+    NewsContext,
+    NewsContextParameters,
     SnapshotError,
     SnapshotParameters,
     SnapshotQuality,
@@ -97,12 +101,16 @@ def build_gold_snapshot(
     params: SnapshotParameters | None = None,
     event_params: EventRiskParameters | None = None,
     calendar_events: Sequence[CalendarEvent] | None = None,
+    news: NewsResult | None = None,
+    news_params: NewsContextParameters | None = None,
+    news_unavailable_reason: str | None = None,
     generated_at: str | None = None,
 ) -> GoldSnapshot:
     """Build a deterministic Gold Snapshot from validated-or-validatable inputs."""
 
     resolved_params = params or SnapshotParameters()
     resolved_event_params = event_params or EventRiskParameters()
+    resolved_news_params = news_params or NewsContextParameters()
     resolved_ta_params = ta_params or TAParameters()
     resolved_generated_at = generated_at or utc_now()
     try:
@@ -121,6 +129,15 @@ def build_gold_snapshot(
             calendar_events,
             generated_at=resolved_generated_at,
             params=resolved_event_params,
+        )
+    except ValueError as exc:
+        raise SnapshotError(str(exc)) from exc
+    try:
+        news_context = build_news_context(
+            news,
+            generated_at=resolved_generated_at,
+            params=resolved_news_params,
+            unavailable_reason=news_unavailable_reason,
         )
     except ValueError as exc:
         raise SnapshotError(str(exc)) from exc
@@ -159,8 +176,14 @@ def build_gold_snapshot(
     quality = SnapshotQuality(
         gold=technical.data_quality,
         macro_complete=not missing_macro,
-        warnings=warnings + event_risk.warnings + context_warnings,
+        warnings=(
+            warnings
+            + event_risk.warnings
+            + context_warnings
+            + news_context.warnings
+        ),
         calendar_available=event_risk.available,
+        news_available=news_context.available,
     )
 
     evidence, contradictions, macro_conflict = _evidence(
@@ -184,7 +207,7 @@ def build_gold_snapshot(
         event_risk,
         weekly_context,
     )
-    sources = _sources(technical, macro_readings, event_risk)
+    sources = _sources(technical, macro_readings, event_risk, news_context)
     explanation = _explanation(
         technical,
         evidence,
@@ -216,6 +239,7 @@ def build_gold_snapshot(
         event_risk=event_risk,
         weekly_context=weekly_context,
         four_hour_context=four_hour_context,
+        news_context=news_context,
     )
 
 
@@ -970,8 +994,9 @@ def _explanation(
         f"{technical.regime} regime.{context_text}"
     )
     why = (
-        f"Calendar risk: {event_risk.summary} News, FedWatch and geopolitics "
-        "are not assessed."
+        f"Calendar risk: {event_risk.summary} News is headline context only, "
+        "not scored or used in the decision; FedWatch and geopolitics are not "
+        "assessed."
     )
     matters = (
         f"{BIAS_LABELS[decision.bias]} with {decision.confidence} confidence. "
@@ -1049,7 +1074,8 @@ def _explanation(
     watch_next.append("DXY direction and US2Y/US10Y yield changes.")
     watch_next.append("Weekly trend and 4H trend/momentum alignment.")
     watch_next.append(
-        "Economic-calendar releases and revisions; news is not yet assessed."
+        "Economic-calendar releases and revisions; monitor headlines as "
+        "context only."
     )
 
     return Explanation(
@@ -1116,14 +1142,18 @@ def _level(value: float | None) -> str:
 
 def _sources(
     technical: TechnicalAnalysis,
-    macro: tuple[MacroReading, ...],
+    macro: Sequence[MacroReading],
     event_risk: EventRisk,
+    news: NewsContext,
 ) -> tuple[str, ...]:
     values = [technical.source]
     values.extend(item.source for item in macro if item.source)
     values.extend(
         event.source for event in event_risk.events if event.source
     )
+    values.extend(item.source for item in news.items if item.source)
+    if news.provider:
+        values.append(news.provider)
     return _unique(values)
 
 

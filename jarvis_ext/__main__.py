@@ -31,6 +31,7 @@ def _cmd_doctor(args: argparse.Namespace) -> int:
         "market_price",
         "macro",
         "economic_calendar",
+        "news",
         "technical_analysis",
         "gold_snapshot",
     ):
@@ -82,7 +83,7 @@ def _cmd_price(args: argparse.Namespace) -> int:
         close = getattr(provider, "close", None)
         if callable(close):
             close()
-    print(json.dumps(payload, ensure_ascii=False, indent=2, default=str))
+    print(json.dumps(payload, ensure_ascii=True, indent=2, default=str))
     return 0
 
 
@@ -116,7 +117,7 @@ def _cmd_macro(args: argparse.Namespace) -> int:
         close = getattr(provider, "close", None)
         if callable(close):
             close()
-    print(json.dumps(payload, ensure_ascii=False, indent=2, default=str))
+    print(json.dumps(payload, ensure_ascii=True, indent=2, default=str))
     return 0
 
 
@@ -142,7 +143,31 @@ def _cmd_calendar(args: argparse.Namespace) -> int:
         print(f"error: {result.content}", file=sys.stderr)
         return 1
     payload = json.loads(result.content)
-    print(json.dumps(payload, ensure_ascii=False, indent=2, default=str))
+    print(json.dumps(payload, ensure_ascii=True, indent=2, default=str))
+    return 0
+
+
+def _cmd_news(args: argparse.Namespace) -> int:
+    from jarvis_ext.data import get_news_provider
+    from jarvis_ext.tools.news import NewsTool
+
+    provider = get_news_provider()
+    try:
+        tool = NewsTool(provider=provider)
+        result = tool.execute(
+            action=args.action,
+            hours=args.hours,
+            limit=args.limit,
+        )
+    finally:
+        close = getattr(provider, "close", None)
+        if callable(close):
+            close()
+    if not result.success:
+        print(f"error: {result.content}", file=sys.stderr)
+        return 1
+    payload = json.loads(result.content)
+    print(json.dumps(payload, ensure_ascii=True, indent=2, default=str))
     return 0
 
 
@@ -167,7 +192,7 @@ def _cmd_ta(args: argparse.Namespace) -> int:
         print(f"error: {result.content}", file=sys.stderr)
         return 1
     payload = json.loads(result.content)
-    print(json.dumps(payload, ensure_ascii=False, indent=2, default=str))
+    print(json.dumps(payload, ensure_ascii=True, indent=2, default=str))
     return 0
 
 
@@ -175,6 +200,7 @@ def _cmd_snapshot(args: argparse.Namespace) -> int:
     from jarvis_ext.data import (
         get_calendar_provider,
         get_macro_provider,
+        get_news_provider,
         get_price_provider,
     )
     from jarvis_ext.data.price import PriceError
@@ -185,11 +211,13 @@ def _cmd_snapshot(args: argparse.Namespace) -> int:
     price_provider = get_price_provider()
     macro_provider = get_macro_provider()
     calendar_provider = get_calendar_provider()
+    news_provider = get_news_provider()
     try:
         tool = GoldSnapshotTool(
             price_provider=price_provider,
             macro_provider=macro_provider,
             calendar_provider=calendar_provider,
+            news_provider=news_provider,
         )
         snapshot = tool.build(
             symbol=args.symbol,
@@ -206,7 +234,12 @@ def _cmd_snapshot(args: argparse.Namespace) -> int:
         )
         return 1
     finally:
-        for provider in (price_provider, macro_provider, calendar_provider):
+        for provider in (
+            price_provider,
+            macro_provider,
+            calendar_provider,
+            news_provider,
+        ):
             close = getattr(provider, "close", None)
             if callable(close):
                 close()
@@ -215,7 +248,7 @@ def _cmd_snapshot(args: argparse.Namespace) -> int:
         print(render_text(snapshot), end="")
     else:
         payload = asdict(snapshot)
-        print(json.dumps(payload, ensure_ascii=False, indent=2, default=str))
+        print(json.dumps(payload, ensure_ascii=True, indent=2, default=str))
     return 0
 
 
@@ -269,6 +302,12 @@ def main(argv: list[str] | None = None) -> int:
     calendar.add_argument("--hours", type=int, default=24)
     calendar.add_argument("--lookback-hours", type=int, default=6)
     calendar.set_defaults(func=_cmd_calendar)
+
+    news = sub.add_parser("news", help="Fetch recent news headlines")
+    news.add_argument("--action", choices=["headlines"], default="headlines")
+    news.add_argument("--hours", type=int, default=24)
+    news.add_argument("--limit", type=int, default=20)
+    news.set_defaults(func=_cmd_news)
 
     ta = sub.add_parser("ta", help="Run deterministic technical analysis")
     ta.add_argument("symbol")
