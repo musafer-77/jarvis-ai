@@ -158,7 +158,7 @@ class MonitorRunner:
 
         previous = latest
         saved, created = store.save(record_from_snapshot(snapshot))
-        credits = _estimate_credits(snapshot)
+        credits = policy.params.credits_per_run
         state_store.record_success(now, decision.reason, credits)
         changes = (
             detect_changes(previous, saved)
@@ -195,19 +195,6 @@ class MonitorRunner:
                 telegram_enabled=self._config.alerts.telegram_enabled
             ),
         )
-
-
-def _estimate_credits(snapshot: GoldSnapshot) -> int:
-    credits = 3
-    surprise_context = getattr(snapshot, "surprise_context", None)
-    events = (
-        getattr(surprise_context, "events", ())
-        if surprise_context is not None
-        else ()
-    )
-    if events:
-        credits += 1
-    return credits
 
 
 __all__ = ["MonitorResult", "MonitorRunner"]

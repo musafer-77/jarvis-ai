@@ -303,6 +303,90 @@ def test_policy_force() -> None:
     assert decision.reason == "forced"
 
 
+def test_policy_first_run_precedes_budget() -> None:
+    state = MonitorState(
+        day=_NOW.date().isoformat(),
+        credits_today=700,
+    )
+    decision = SchedulingPolicy().evaluate(
+        now=_NOW,
+        state=state,
+        latest=None,
+    )
+    assert decision.due is True
+    assert decision.reason == "first_run"
+
+
+def test_policy_hot_precedes_budget() -> None:
+    record = _record([_event(_NOW + timedelta(minutes=60))])
+    state = MonitorState(
+        day=_NOW.date().isoformat(),
+        credits_today=700,
+        last_success_at=_NOW - timedelta(minutes=20),
+    )
+    decision = SchedulingPolicy().evaluate(
+        now=_NOW,
+        state=state,
+        latest=record,
+    )
+    assert decision.due is True
+    assert decision.reason == "hot_event"
+
+
+def test_policy_closed_precedes_budget() -> None:
+    saturday = datetime(2026, 12, 5, 12, 0, tzinfo=_UTC)
+    state = MonitorState(
+        day=saturday.date().isoformat(),
+        credits_today=700,
+        last_success_at=saturday - timedelta(hours=10),
+    )
+    decision = SchedulingPolicy().evaluate(
+        now=saturday,
+        state=state,
+        latest=None,
+    )
+    assert decision.due is False
+    assert decision.reason == "market_closed"
+
+
+def test_policy_hot_precedes_error_backoff() -> None:
+    record = _record([_event(_NOW + timedelta(minutes=60))])
+    state = MonitorState(
+        last_success_at=_NOW - timedelta(hours=1),
+        last_error_at=_NOW - timedelta(minutes=5),
+    )
+    decision = SchedulingPolicy().evaluate(
+        now=_NOW,
+        state=state,
+        latest=record,
+    )
+    assert decision.due is True
+    assert decision.reason == "hot_event"
+
+
+def test_policy_force_respects_error_backoff() -> None:
+    state = MonitorState(
+        last_success_at=_NOW - timedelta(hours=1),
+        last_error_at=_NOW - timedelta(minutes=5),
+    )
+    decision = SchedulingPolicy().evaluate(
+        now=_NOW,
+        state=state,
+        latest=None,
+        force=True,
+    )
+    assert decision.due is False
+    assert decision.reason == "error_backoff"
+
+
+def test_market_session_fallback_handles_dst(monkeypatch) -> None:
+    monkeypatch.setattr("jarvis_ext.monitor.schedule.ZoneInfo", None)
+    assert market_session(datetime(2026, 7, 1, 12, 0, tzinfo=_UTC)) == "open"
+    assert market_session(datetime(2026, 7, 1, 21, 0, tzinfo=_UTC)) == "closed"
+    assert market_session(datetime(2026, 12, 2, 12, 0, tzinfo=_UTC)) == "open"
+    assert market_session(datetime(2026, 12, 2, 22, 0, tzinfo=_UTC)) == "closed"
+
+
 def test_policy_hot_event_window() -> None:
     record = _record([_event(_NOW + timedelta(minutes=60))])
     state = MonitorState(last_success_at=_NOW - timedelta(minutes=20))
@@ -373,7 +457,7 @@ def test_policy_ignores_unconfirmed_or_non_usd_events() -> None:
     assert decision.interval_minutes == 30
 
 
-def test_policy_blackout_without_events_marks_hot() -> None:
+def test_policy_blackout_without_event_details_uses_base_interval() -> None:
     record = _record([], blackout=True)
     state = MonitorState(last_success_at=_NOW - timedelta(minutes=20))
     decision = SchedulingPolicy().evaluate(
@@ -381,8 +465,9 @@ def test_policy_blackout_without_events_marks_hot() -> None:
         state=state,
         latest=record,
     )
-    assert decision.due is True
-    assert decision.reason == "hot_event"
+    assert decision.due is False
+    assert decision.reason == "interval"
+    assert decision.interval_minutes == 30
 
 
 def test_policy_handles_invalid_payload() -> None:

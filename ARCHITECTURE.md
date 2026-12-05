@@ -1,7 +1,7 @@
 # ARCHITECTURE — JARVIS AI
 
 > **Status legend:** `PLANNED` = designed, not built. `IMPLEMENTED` = built and verified.
-> As of the adaptive-monitoring slice, engine wiring, the price/macro/calendar/news/release adapters, the deterministic TA core, **Gold Snapshot v5**, **scheduled-event risk**, **news context**, **release-surprise context**, **observed post-release moves**, **local snapshot history**, **scheduled monitor runs**, **local-first alerts**, and **adaptive session-aware scheduling** are **IMPLEMENTED**; every item marked **PLANNED** is not built.
+> As of the adaptive-monitoring slice, engine wiring, the price/macro/calendar/news/release adapters, the deterministic TA core, **Gold Snapshot v5**, **scheduled-event risk**, **news context**, **release-surprise context**, **observed post-release moves**, **local snapshot history**, **scheduled monitor runs**, **local-first alerts**, and **adaptive session-aware scheduling** are **IMPLEMENTED** (the installer defaults to a 15-minute heartbeat; the registered task is still 30 minutes until it is re-registered elevated); every item marked **PLANNED** is not built.
 
 ---
 
@@ -180,8 +180,8 @@ snapshot through the shared composition root, saves it to history, and compares 
 previous record. The gate uses a 15-minute Windows Task Scheduler heartbeat but normally skips the
 fetch: first run is due; confirmed high-impact USD events create a 120-minute before/after hot
 window at 15-minute cadence; Friday 17:00 ET through Sunday 18:00 ET and the daily 17:00-18:00 ET
-break are closed; the base cadence is 30 minutes; stale data (6h), transient errors (15-minute
-retry), and a 700-credit daily budget are enforced. State is local SQLite
+break are closed; the base cadence is 30 minutes; stale data (6h) and transient errors (15-minute
+retry) are handled; a 700-credit daily budget gates the remaining open-market runs. State is local SQLite
 (`monitor_state.sqlite3`) with runs, credits, and last attempt/success/error. `--check` reports
 without fetching; `--force` ignores interval/session; `--ignore-budget` bypasses the cap;
 `--dry-run`/`--check` never write state. `monitor status` is offline and reports configuration,

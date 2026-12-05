@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import json
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import pytest
@@ -203,6 +203,30 @@ def test_monitor_runner_dry_run_writes_nothing(tmp_path) -> None:
     assert len(sink.sent) == 0
 
 
+def test_monitor_runner_skips_when_market_closed(tmp_path) -> None:
+    store = SnapshotStore(tmp_path / "history.sqlite3")
+    state_store = MonitorStateStore(tmp_path / "monitor_state.sqlite3")
+    now = datetime(2026, 12, 5, 12, 0, tzinfo=timezone.utc)
+    state_store.record_success(now - timedelta(hours=1), "seed", 4)
+    builder = _SnapshotBuilder(_Snapshot())
+    runner = MonitorRunner(
+        MonitorConfig(monitor=MonitorParameters()),
+        snapshot_builder=builder,
+        history_store=store,
+        state_store=state_store,
+        now=lambda: now,
+    )
+
+    result = runner.run()
+
+    assert result.skipped is True
+    assert result.snapshot is None
+    assert result.decision is not None
+    assert result.decision.reason == "market_closed"
+    assert not builder.calls
+    assert state_store.load().last_skip_at == now
+
+
 def test_monitor_cli_json(monkeypatch, capsys, tmp_path) -> None:
     monkeypatch.setenv(
         "JARVIS_SNAPSHOT_DB", str(tmp_path / "history.sqlite3")
@@ -255,6 +279,71 @@ def test_monitor_cli_dry_run_writes_nothing(monkeypatch, capsys, tmp_path) -> No
     assert not state.exists()
     assert not log.exists()
     assert not monitor_state.exists()
+
+
+def test_monitor_cli_check_does_not_fetch(monkeypatch, capsys, tmp_path) -> None:
+    history = tmp_path / "history.sqlite3"
+    state = tmp_path / "state.sqlite3"
+    log = tmp_path / "alerts.log"
+    monitor_state = tmp_path / "monitor_state.sqlite3"
+    monkeypatch.setenv("JARVIS_SNAPSHOT_DB", str(history))
+    monkeypatch.setenv("JARVIS_ALERT_STATE_DB", str(state))
+    monkeypatch.setenv("JARVIS_ALERT_LOG", str(log))
+    monkeypatch.setenv("JARVIS_MONITOR_STATE_DB", str(monitor_state))
+
+    def fail(**kwargs: object) -> None:
+        raise AssertionError("check must not fetch")
+
+    monkeypatch.setattr("jarvis_ext.monitor.runner.build_snapshot", fail)
+
+    code = main(["monitor", "run", "--check", "--format", "json"])
+
+    assert code == 0
+    payload = json.loads(capsys.readouterr().out)
+    assert payload["snapshot"] is None
+    assert payload["decision"]["due"] is True
+    assert payload["decision"]["reason"] == "first_run"
+    assert not history.exists()
+    assert not monitor_state.exists()
+
+
+def test_monitor_cli_force_respects_budget(monkeypatch, capsys, tmp_path) -> None:
+    history = tmp_path / "history.sqlite3"
+    state = tmp_path / "state.sqlite3"
+    log = tmp_path / "alerts.log"
+    monitor_state = tmp_path / "monitor_state.sqlite3"
+    monkeypatch.setenv("JARVIS_SNAPSHOT_DB", str(history))
+    monkeypatch.setenv("JARVIS_ALERT_STATE_DB", str(state))
+    monkeypatch.setenv("JARVIS_ALERT_LOG", str(log))
+    monkeypatch.setenv("JARVIS_MONITOR_STATE_DB", str(monitor_state))
+    MonitorStateStore(monitor_state).record_success(
+        datetime.now(timezone.utc), "seed", 700
+    )
+    builder = _SnapshotBuilder(_Snapshot())
+    monkeypatch.setattr("jarvis_ext.monitor.runner.build_snapshot", builder)
+
+    code = main(["monitor", "run", "--force", "--format", "json"])
+    assert code == 0
+    payload = json.loads(capsys.readouterr().out)
+    assert payload["skipped"] is True
+    assert payload["decision"]["reason"] == "budget"
+    assert not builder.calls
+
+    code = main(
+        [
+            "monitor",
+            "run",
+            "--force",
+            "--ignore-budget",
+            "--format",
+            "json",
+        ]
+    )
+    assert code == 0
+    payload = json.loads(capsys.readouterr().out)
+    assert payload["created"] is True
+    assert payload["decision"]["reason"] == "forced"
+    assert builder.calls
 
 
 def test_monitor_cli_status_after_run(monkeypatch, capsys, tmp_path) -> None:

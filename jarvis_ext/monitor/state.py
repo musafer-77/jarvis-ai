@@ -9,6 +9,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Iterator
 
+from jarvis_ext.monitor._time import as_utc as _as_utc
+from jarvis_ext.monitor._time import iso_utc as _iso
 from jarvis_ext.monitor.errors import MonitorError
 
 SCHEMA_VERSION = 1
@@ -273,18 +275,6 @@ def _rollover(state: MonitorState, day: str) -> tuple[int, int]:
     if state.day == day:
         return state.runs_today, state.credits_today
     return 0, 0
-
-
-def _as_utc(value: datetime) -> datetime:
-    if value.tzinfo is None:
-        return value.replace(tzinfo=timezone.utc)
-    return value.astimezone(timezone.utc)
-
-
-def _iso(value: datetime | None) -> str | None:
-    if value is None:
-        return None
-    return _as_utc(value).isoformat(timespec="seconds")
 
 
 def _parse_optional(value: object) -> datetime | None:

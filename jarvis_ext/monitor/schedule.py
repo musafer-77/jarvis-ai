@@ -5,18 +5,16 @@ from __future__ import annotations
 import json
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
+from zoneinfo import ZoneInfo
 
 from jarvis_ext.history.types import SnapshotHistoryRecord
+from jarvis_ext.monitor._time import UTC
+from jarvis_ext.monitor._time import as_utc as _as_utc
+from jarvis_ext.monitor._time import iso_utc as _iso
+from jarvis_ext.monitor._time import parse_iso as _parse_iso
 from jarvis_ext.monitor.state import MonitorState
 
-try:
-    from zoneinfo import ZoneInfo
-except ImportError:  # pragma: no cover - Python < 3.9 fallback
-    ZoneInfo = None  # type: ignore[assignment]
-
 _MARKET_TZ = "America/New_York"
-_EST = timezone(timedelta(hours=-5))
-_UTC = timezone.utc
 
 
 @dataclass(frozen=True, slots=True)
@@ -129,9 +127,7 @@ class SchedulingPolicy:
         moment = _as_utc(now)
         session = market_session(moment) if params.session_aware else "open"
         today = moment.date().isoformat()
-        credits_today = (
-            state.credits_today if state.day == today else 0
-        )
+        credits_today = state.credits_today if state.day == today else 0
         credits_remaining = max(
             0, params.max_credits_per_day - credits_today
         )
@@ -162,21 +158,33 @@ class SchedulingPolicy:
         if not params.enabled:
             return decision(True, "schedule_disabled")
 
-        budget_ok = ignore_budget or (
-            credits_today + params.credits_per_run
-            <= params.max_credits_per_day
-        )
-        if force:
-            return decision(True, "forced") if budget_ok else decision(
-                False, "budget"
-            )
-        if not budget_ok:
-            return decision(False, "budget")
-
         last_success = state.last_success_at
         if last_success is None:
             return decision(True, "first_run")
         last_success = _as_utc(last_success)
+
+        if in_hot and not force:
+            hot_due = (moment - last_success) >= timedelta(
+                minutes=params.hot_interval_minutes
+            )
+            return decision(
+                hot_due,
+                "hot_event" if hot_due else "interval",
+                None
+                if hot_due
+                else last_success
+                + timedelta(minutes=params.hot_interval_minutes),
+            )
+
+        if params.session_aware and session == "closed" and not force:
+            return decision(False, "market_closed")
+
+        budget_ok = ignore_budget or (
+            credits_today + params.credits_per_run
+            <= params.max_credits_per_day
+        )
+        if not budget_ok:
+            return decision(False, "budget")
 
         last_error = (
             _as_utc(state.last_error_at)
@@ -193,21 +201,8 @@ class SchedulingPolicy:
                     + timedelta(minutes=params.error_retry_minutes),
                 )
 
-        if in_hot:
-            hot_due = (moment - last_success) >= timedelta(
-                minutes=params.hot_interval_minutes
-            )
-            return decision(
-                hot_due,
-                "hot_event" if hot_due else "interval",
-                None
-                if hot_due
-                else last_success
-                + timedelta(minutes=params.hot_interval_minutes),
-            )
-
-        if params.session_aware and session == "closed":
-            return decision(False, "market_closed")
+        if force:
+            return decision(True, "forced")
 
         if (moment - last_success) >= timedelta(hours=params.stale_after_hours):
             return decision(True, "stale")
@@ -240,12 +235,28 @@ def market_session(now: datetime) -> str:
 
 def _market_local(now: datetime) -> datetime:
     moment = _as_utc(now)
-    if ZoneInfo is not None:
-        try:
-            return moment.astimezone(ZoneInfo(_MARKET_TZ))
-        except Exception:
-            pass
-    return moment.astimezone(_EST)
+    try:
+        return moment.astimezone(ZoneInfo(_MARKET_TZ))
+    except Exception:
+        return _fallback_market_local(moment)
+
+
+def _fallback_market_local(moment: datetime) -> datetime:
+    year = moment.year
+    dst_start = _nth_sunday(year, 3, 2) + timedelta(hours=7)
+    dst_end = _nth_sunday(year, 11, 1) + timedelta(hours=6)
+    offset = (
+        timedelta(hours=-4)
+        if dst_start <= moment < dst_end
+        else timedelta(hours=-5)
+    )
+    return moment.astimezone(timezone(offset))
+
+
+def _nth_sunday(year: int, month: int, nth: int) -> datetime:
+    first = datetime(year, month, 1, tzinfo=UTC)
+    days = (6 - first.weekday()) % 7
+    return first + timedelta(days=days + 7 * (nth - 1))
 
 
 def _event_window(
@@ -256,9 +267,8 @@ def _event_window(
     if latest is None:
         return None, False
     events = _events_from_record(latest)
-    blackout = bool(getattr(latest, "event_blackout", False))
     if not events:
-        return None, blackout
+        return None, False
     before = timedelta(minutes=params.event_hot_before_minutes)
     after = timedelta(minutes=params.event_hot_after_minutes)
     next_event: datetime | None = None
@@ -304,29 +314,6 @@ def _events_from_record(
         if moment is not None:
             result.append(moment)
     return result
-
-
-def _as_utc(value: datetime) -> datetime:
-    if value.tzinfo is None:
-        return value.replace(tzinfo=_UTC)
-    return value.astimezone(_UTC)
-
-
-def _iso(value: datetime | None) -> str | None:
-    if value is None:
-        return None
-    return _as_utc(value).isoformat(timespec="seconds")
-
-
-def _parse_iso(value: str) -> datetime | None:
-    text = value.strip()
-    if not text:
-        return None
-    try:
-        parsed = datetime.fromisoformat(text.replace("Z", "+00:00"))
-    except ValueError:
-        return None
-    return _as_utc(parsed)
 
 
 __all__ = [

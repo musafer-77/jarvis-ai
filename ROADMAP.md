@@ -39,7 +39,7 @@ hardware/model loop → OpenJarvis config → data adapters → deterministic to
 5. (Done) Observed post-release moves: 15-minute completed bars, 30m/2h windows, overlap detection, context-only; `gold_snapshot_v5`.
 6. (Done) Local snapshot history: SQLite store, opt-in `snapshot --save`, `history` text/JSON, deterministic changes.
 7. (Done) Scheduled monitor + local-first alerts: Windows Task Scheduler script, `monitor run`/`status`, high-only policy, cooldown/dedupe, SQLite delivery state/retries, JSONL log, optional Telegram (ADR-025).
-8. (Done) Adaptive session-aware monitoring: 15-minute heartbeat plus due gate, America/New_York session gating, high-impact event hot windows, daily credit budget, local monitor state, `--check`/`--force`/`--ignore-budget` (ADR-026). Task re-registration at 15 minutes is pending elevation.
+8. (Done) Adaptive session-aware monitoring: due gate, America/New_York session gating, high-impact event hot windows, daily credit budget, local monitor state, `--check`/`--force`/`--ignore-budget` (ADR-026). The installer defaults to a 15-minute heartbeat; the registered task is still 30 minutes until re-registered elevated.
 
 ## First milestone (v0) — why
 
