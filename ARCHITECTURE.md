@@ -1,7 +1,7 @@
 # ARCHITECTURE — JARVIS AI
 
 > **Status legend:** `PLANNED` = designed, not built. `IMPLEMENTED` = built and verified.
-> As of the scheduled-monitoring slice, engine wiring, the price/macro/calendar/news/release adapters, the deterministic TA core, **Gold Snapshot v5**, **scheduled-event risk**, **news context**, **release-surprise context**, **observed post-release moves**, **local snapshot history**, **scheduled monitor runs**, and **local-first alerts** are **IMPLEMENTED**; every item marked **PLANNED** is not built.
+> As of the adaptive-monitoring slice, engine wiring, the price/macro/calendar/news/release adapters, the deterministic TA core, **Gold Snapshot v5**, **scheduled-event risk**, **news context**, **release-surprise context**, **observed post-release moves**, **local snapshot history**, **scheduled monitor runs**, **local-first alerts**, and **adaptive session-aware scheduling** are **IMPLEMENTED**; every item marked **PLANNED** is not built.
 
 ---
 
@@ -15,7 +15,7 @@ OpenJarvis is the upstream framework (Apache-2.0). Its primitives we intend to r
 | Memory | `MemoryBackend` ABC → SQLite/FTS5 (default), FAISS, BM25, Hybrid | Trading + companion memory |
 | Agentic Logic | `BaseAgent` ABC; Orchestrator, Operative, MonitorOperative | Specialist agents + master |
 | Tools | `BaseTool` ABC; MCP layer | Deterministic TA/data tools |
-| Scheduler | `TaskScheduler` (cron/interval/once), SQLite run logs, MCP tools | Adaptive monitoring |
+| Scheduler | `TaskScheduler` (cron/interval/once), SQLite run logs, MCP tools | Adaptive monitoring via external Windows Task Scheduler + local due gate |
 | EventBus | pub/sub | Pipeline signalling |
 | SDK / API | `Jarvis` Python SDK, FastAPI + SSE | Interface + alerts |
 
@@ -64,8 +64,12 @@ jarvis_ext/
   alerts/sinks.py        # JSONL log sink + optional Telegram sink
   alerts/paths.py        # default state/log paths + env overrides + repo guard
   alerts/service.py      # evaluate, deliver, and retry pending alerts
-  monitor/config.py      # [monitor]/[alerts] TOML parsing + validation
-  monitor/runner.py      # MonitorRunner: build, save, detect, alert
+  monitor/config.py      # [monitor]/[schedule]/[alerts] TOML parsing + validation
+  monitor/runner.py      # MonitorRunner: due gate, build, save, detect, alert
+  monitor/schedule.py    # deterministic session/event/budget due policy
+  monitor/state.py       # SQLite monitor state (runs/credits/last success/error)
+  monitor/paths.py       # default monitor-state DB path + env override + repo guard
+  monitor/errors.py      # MonitorError
   tools/market_price.py  # BaseTool -> ToolRegistry "market_price" (injected PriceProvider)
   tools/macro.py         # BaseTool -> ToolRegistry "macro" (injected MacroProvider)
   tools/calendar.py      # BaseTool -> ToolRegistry "economic_calendar" (injected CalendarProvider)
@@ -85,7 +89,7 @@ jarvis_ext/
   agents/      Gold, Forex, USD/DXY, News, Economic, Fed, Risk, Regime, Global, Master
   pipeline/    Observe→Validate→Detect→Classify→Investigate→Analyze→Synthesize→Decide→Explain→Alert→Record→Review
   alerts/      escalation + richer priority tiers + desktop delivery (local log, dedup, cooldown, retry, Telegram IMPLEMENTED)
-  monitor/     adaptive/session-aware polling via TaskScheduler + EventBus (fixed 30-minute Windows task IMPLEMENTED)
+  monitor/     calendar-polled event refresh and richer adaptive policy (15-minute heartbeat + due gate IMPLEMENTED)
   memory/      separate trading vs companion collections; event/outcome tables
   ui/          thin dashboard on FastAPI (later)
 ```
@@ -171,11 +175,20 @@ rules version, symbol, interval, bias, confidence, regime, event risk/blackout, 
 counts, and surprise/reaction counts.
 History is not an input to the decision path.
 
-Scheduled-monitor rules: `monitor run` builds one snapshot through the shared composition root,
-saves it to history, and compares it with the previous record. `monitor status` is offline and
-reports configuration, history, pending deliveries, and the last send. The Windows Task Scheduler
-script registers `jarvis monitor run` at logon and every 30 minutes with `StartWhenAvailable` and
-`IgnoreNew`; catch-up after sleep is delegated to Task Scheduler.
+Scheduled-monitor rules: `monitor run` first evaluates a deterministic due gate, then builds one
+snapshot through the shared composition root, saves it to history, and compares it with the
+previous record. The gate uses a 15-minute Windows Task Scheduler heartbeat but normally skips the
+fetch: first run is due; confirmed high-impact USD events create a 120-minute before/after hot
+window at 15-minute cadence; Friday 17:00 ET through Sunday 18:00 ET and the daily 17:00-18:00 ET
+break are closed; the base cadence is 30 minutes; stale data (6h), transient errors (15-minute
+retry), and a 700-credit daily budget are enforced. State is local SQLite
+(`monitor_state.sqlite3`) with runs, credits, and last attempt/success/error. `--check` reports
+without fetching; `--force` ignores interval/session; `--ignore-budget` bypasses the cap;
+`--dry-run`/`--check` never write state. `monitor status` is offline and reports configuration,
+session/due/next due, runs, credits, last attempt/success/error, history, pending deliveries, and
+the last send. The Windows Task Scheduler script registers `jarvis monitor run` at logon and every
+15 minutes with `StartWhenAvailable` and `IgnoreNew`; catch-up after sleep is delegated to Task
+Scheduler. The currently registered task still uses 30 minutes until it is re-registered elevated.
 
 Alert rules: an alert is created only for a newly saved snapshot with at least one high-severity
 change. Medium/low changes are ignored by default. Each alert gets a deterministic fingerprint,
@@ -187,7 +200,7 @@ or changes a snapshot decision. Alerts are notification-only: they never change 
 
 **PLANNED:** news verification/sentiment/investigation, release revisions and causal attribution,
 DXY/yield intraday reactions, FedWatch/geopolitics, per-timeframe TA calibration, specialist
-agents, master synthesis, adaptive scheduling, alert escalation/priority tiers, outcome
+agents, master synthesis, calendar-polled event refresh, alert escalation/priority tiers, outcome
 memory/review, and the dashboard. Gold Snapshot v5 uses daily decisions with weekly/4H context,
 scheduled high-impact USD event risk, context-only headlines, actual-vs-forecast release context,
 and observed post-release moves; it does not verify or score news, does not infer release causality
@@ -199,7 +212,7 @@ llama.cpp CUDA 12.4 build **b12900** at `C:\Users\rmjaw\tools\llama.cpp-cuda`, s
 
 ## 7. Interfaces (IMPLEMENTED v0 subset; remaining PLANNED)
 
-CLI (`python -m jarvis_ext doctor|price|macro|calendar|news|surprises|ta|snapshot|history|monitor|ask`) + Python SDK implemented; `calendar` returns JSON events, `news` returns recent headlines, `surprises` returns release context, `snapshot` renders a text briefing by default and `--format json` for machine output, `surprises --with-reactions` adds observed 15-minute moves, `monitor run` builds/saves/alerts once, `monitor status` reports local state, while the `gold_snapshot` tool always returns JSON. FastAPI server (OpenAI-compatible) and thin dashboard planned. WorldMonitor runs as a separate optional Docker service.
+CLI (`python -m jarvis_ext doctor|price|macro|calendar|news|surprises|ta|snapshot|history|monitor|ask`) + Python SDK implemented; `calendar` returns JSON events, `news` returns recent headlines, `surprises` returns release context, `snapshot` renders a text briefing by default and `--format json` for machine output, `surprises --with-reactions` adds observed 15-minute moves, `monitor run` applies the due gate and builds/saves/alerts once (`--check`, `--force`, `--ignore-budget`), `monitor status` reports schedule/session/due/credit state, while the `gold_snapshot` tool always returns JSON. FastAPI server (OpenAI-compatible) and thin dashboard planned. WorldMonitor runs as a separate optional Docker service.
 
 ## 8. Boundaries
 

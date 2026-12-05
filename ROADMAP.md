@@ -24,7 +24,7 @@ hardware/model loop → OpenJarvis config → data adapters → deterministic to
 | 9 | Fed intelligence (events, speeches, FedWatch snapshots, repricing) | PLANNED |
 | 10 | Global intelligence (WorldMonitor integration, timelines, corroboration) | PLANNED |
 | 11 | Master orchestrator (agent selection, synthesis, confidence, alerts) | PLANNED |
-| 12 | Alerting (Telegram, priorities, dedup, cooldowns, escalation, history) | **IN PROGRESS** (local JSONL log + optional Telegram, high-only, dedup/cooldown/retry; escalation/priority tiers PLANNED) |
+| 12 | Alerting (Telegram, priorities, dedup, cooldowns, escalation, history) | **IN PROGRESS** (local JSONL log + optional Telegram, high-only, dedup/cooldown/retry, adaptive session-aware scheduling; escalation/priority tiers PLANNED) |
 | 13 | Dashboard (market, news, events, FedWatch, alerts, chat, health) | PLANNED |
 | 14 | Companion mode (personality, tools, research, planning, memory) | PLANNED |
 | 15 | Memory & intelligence review (history, outcomes, pattern eval) | **IN PROGRESS** (local snapshot history; outcome scoring/review PLANNED) |
@@ -39,6 +39,7 @@ hardware/model loop → OpenJarvis config → data adapters → deterministic to
 5. (Done) Observed post-release moves: 15-minute completed bars, 30m/2h windows, overlap detection, context-only; `gold_snapshot_v5`.
 6. (Done) Local snapshot history: SQLite store, opt-in `snapshot --save`, `history` text/JSON, deterministic changes.
 7. (Done) Scheduled monitor + local-first alerts: Windows Task Scheduler script, `monitor run`/`status`, high-only policy, cooldown/dedupe, SQLite delivery state/retries, JSONL log, optional Telegram (ADR-025).
+8. (Done) Adaptive session-aware monitoring: 15-minute heartbeat plus due gate, America/New_York session gating, high-impact event hot windows, daily credit budget, local monitor state, `--check`/`--force`/`--ignore-budget` (ADR-026). Task re-registration at 15 minutes is pending elevation.
 
 ## First milestone (v0) — why
 
@@ -54,4 +55,7 @@ Prove the three riskiest unknowns before scaling: (1) does LFM3 run acceptably o
 - Post-release moves depend on third-party 15-minute bars, can overlap other events, and are descriptive only; 500 bars cover roughly five days.
 - Per-timeframe TA calibration (Twelve Data 1week/4h 250-bar depth is verified).
 - Forex Factory excluded: terms prohibit copying/redistribution and it lacks actuals.
+- Adaptive event windows read the latest saved snapshot payload, so a newly announced event may not trigger hot cadence until the next run; a dedicated calendar poll is future work.
+- The daily credit budget uses an estimated 3-4 credits per snapshot; the cap is approximate.
+- The 15-minute heartbeat requires an elevated Task Scheduler re-registration; the currently registered task is still 30 minutes.
 - Small-model reasoning quality (mitigate with deterministic tools).

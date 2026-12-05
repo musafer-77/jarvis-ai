@@ -16,10 +16,10 @@ python -m ruff check jarvis_ext tests
 python -m compileall -q jarvis_ext tests
 ```
 
-Expected: `246 passed`, ruff clean, compileall clean. Use `python -m pytest tests -q`, not root `pytest`: the vendored `openjarvis` tests need optional dependencies that are not installed.
+Expected: `275 passed`, ruff clean, compileall clean. Use `python -m pytest tests -q`, not root `pytest`: the vendored `openjarvis` tests need optional dependencies that are not installed.
 
 ## Current focus
-The scheduled-monitor and local-first alert slice is implemented, verified, and committed as `80a8513`; the Windows task is now registered and one scheduled run is verified. `jarvis monitor run` builds a snapshot, saves it to history, detects deterministic changes, and surfaces high-severity alerts through a guaranteed JSONL log plus optional Telegram. `jarvis monitor status` reports config, history, pending deliveries, and the last send. `scripts/install-monitor-task.ps1` registers a Windows Task Scheduler job at logon and every 30 minutes with catch-up. Alerts never feed `gold_snapshot_v5`. 246 tests pass; manual live runs and one scheduled execution (`LastTaskResult=0`, history 3 records) are verified; Telegram live send remains unverified. The prior history slice is `0944a90` + review fixes `dcebe30`; post-release moves are `e2b9097`; release surprises are `09a5f4b` + `4e2ba63`.
+Adaptive session-aware monitoring is implemented, verified, and committed as `b30d136`. `jarvis monitor run` now evaluates a deterministic due gate before fetching: first run, high-impact event hot windows (15 minutes), America/New_York session gating (Friday 17:00 ET through Sunday 18:00 ET plus the daily 17:00-18:00 ET break), error backoff, 6-hour stale catch-up, 30-minute base cadence, and a 700-credit daily budget. State is local SQLite (`monitor_state.sqlite3`). `monitor run` also supports `--check`, `--force`, and `--ignore-budget`; `monitor status` reports session/due/next due/runs/credits and last attempt/success/error. `scripts/install-monitor-task.ps1` now defaults to a 15-minute heartbeat (`-HeartbeatMinutes`, alias `-IntervalMinutes`), but the registered task is still at 30 minutes because the elevated re-registration was canceled at UAC. Alerts never feed `gold_snapshot_v5`. 275 tests pass; a scheduled run saved record #4 with 4 credits; an immediate manual run and `--check` skipped with `market_closed`; Telegram live send remains unverified. Prior slices: `7ed9120` task verification + installer hardening; `80a8513` monitor/alerts; `0944a90` + `dcebe30` history; `e2b9097` post-release moves; `09a5f4b` + `4e2ba63` release surprises.
 
 ## Next action
 1. (Done) Runtime verified: llama.cpp CUDA b12900, LFM3 AD-Q4_K_M, `-ngl 99`, ctx 16384, ~50 t/s (RESEARCH §9, ADR-012).
@@ -42,13 +42,19 @@ The scheduled-monitor and local-first alert slice is implemented, verified, and 
 18. (Done) Scheduled monitor + local-first alerts: `monitor run`/`monitor status`, high-only policy, 6h cooldown, SQLite delivery state/retries, JSONL log, optional Telegram, Windows Task Scheduler script, ADR-025; 246 tests pass and `ruff`/`compileall` pass; live temp-DB run/status verified.
 19. (Done) Committed the monitor/alerts slice as `80a8513`; handoff documentation as `c3bc0ea`.
 20. (Done) Registered the `JARVIS Gold Monitor` task from an elevated shell and verified one scheduled execution (`LastTaskResult=0`, history advanced to 3 records). Manual `monitor run`/`status` also verified. The installer now fails loudly on access denial.
-21. Next: optionally configure/live-verify Telegram, then ask the user to choose: alert escalation/priority tiers, adaptive/session-aware scheduling, or outcome review/dashboard. Do not start a new slice without confirmation.
+21. (Done) Adaptive session-aware monitoring: `[schedule]` config, deterministic due gate, America/New_York session gating, high-impact event hot windows, error backoff, stale catch-up, 700-credit daily budget, SQLite monitor state, `--check`/`--force`/`--ignore-budget`, and richer status; 275 tests pass; live scheduled run #4 plus manual skip/check verified; committed `b30d136`.
+22. (Pending) Re-register the Windows task elevated at a 15-minute heartbeat. The UAC prompt was canceled on 2026-12-05, so the registered task still runs every 30 minutes.
+23. Next: implement alert priority tiers + escalation (ADR-027) after re-registration. Do not start a different slice without confirmation.
 
 ## Next slice brief (not started)
-- Build on `MonitorRunner` and `AlertService`; do not change `gold_snapshot_v5` decision rules.
-- Keep monitor runs local, zero-cost, and interruptible; rely on Task Scheduler `StartWhenAvailable` for catch-up.
+- Build on `AlertPolicy`, `AlertService`, `AlertStateStore`, and `MonitorRunner`; do not change `gold_snapshot_v5` decision rules.
+- Add `AlertPriority` tiers `info`/`normal`/`high`/`critical`; map change severity plus event blackout/imminent risk to a tier.
+- Route by tier: local log minimum `info`; Telegram minimum `high`; keep the JSONL log as the guaranteed path.
+- Per-tier cooldowns: critical 60 minutes, high 360, normal 720, info 1440.
+- Escalate a persistent condition after three cooldown suppressions, with a 120-minute floor, one tier per escalation, capped at critical. No recovery notices yet.
+- Move alert policy keys into `[alerts]`; add `alert_conditions` schema v2 with a v1 to v2 migration; keep alert state local and outside the decision path.
 - Alerts are notifications only and must never execute trades or imply causality.
-- Telegram is optional; the JSONL log is the guaranteed delivery path.
+- Keep monitor runs local, zero-cost, and interruptible; rely on Task Scheduler `StartWhenAvailable` for catch-up.
 - Release surprises and observed post-release moves remain context only; biquote and 15-minute bars are third-party with no SLA.
 - News remains untrusted headline context: sanitize, never let it authorize tools or override rules.
 - Keep all external data out of the decision path unless a future ADR explicitly changes the rules.
@@ -64,15 +70,15 @@ The scheduled-monitor and local-first alert slice is implemented, verified, and 
 - Rules: `AGENTS.md`
 - Vision/constraints: `PROJECT_MASTER.md`
 - Plan: `ROADMAP.md`, `TASKS.md`
-- Decisions: `DECISIONS.md` (ADRs 001-025)
+- Decisions: `DECISIONS.md` (ADRs 001-026)
 - Runtime scripts: `scripts/start-llama-server.ps1`, `scripts/stop-llama-server.ps1`, `scripts/jarvis.ps1`, `scripts/install-monitor-task.ps1`
-- Extension: `jarvis_ext/`, `jarvis_ext/ta/`, `jarvis_ext/snapshot/{engine,types,surprises,reactions,run}.py`, `jarvis_ext/data/{calendar,news,releases,fred}.py`, `jarvis_ext/history/`, `jarvis_ext/monitor/`, `jarvis_ext/alerts/`, `config/jarvis.toml`, `tests/`
+- Extension: `jarvis_ext/`, `jarvis_ext/ta/`, `jarvis_ext/snapshot/{engine,types,surprises,reactions,run}.py`, `jarvis_ext/data/{calendar,news,releases,fred}.py`, `jarvis_ext/history/`, `jarvis_ext/monitor/` (`schedule.py`, `state.py`, `runner.py`), `jarvis_ext/alerts/`, `config/jarvis.toml`, `tests/`
 - Findings: `RESEARCH.md`
 - State: `PROGRESS.md`, `TODO.md`
 - Foundation (vendored): `openjarvis/`
 
 ## Decisions already locked
-LFM3-1.7B-Uncensored - llama.cpp - FRED primary yields + Yahoo fallback - DXY proxy (DX-Y.NYB primary, DTWEXBGS planned fallback) - WorldMonitor on-demand API - Twelve Data free tier - Telegram optional, disabled by default - pure-Python deterministic TA - ShowMyTrades primary calendar + FXMacroData USD fallback - deterministic scheduled-event risk - daily decision + weekly/4H context - RSS-first news context, optional GDELT, never a veto - keyless biquote release surprises, context only (`gold_snapshot_v4`) - observed post-release moves from 15-minute bars, context only (`gold_snapshot_v5`) - local SQLite snapshot history (opt-in, offline, ADR-024) - Windows Task Scheduler monitor + local-first high-severity alerts (ADR-025) - docs set of 12.
+LFM3-1.7B-Uncensored - llama.cpp - FRED primary yields + Yahoo fallback - DXY proxy (DX-Y.NYB primary, DTWEXBGS planned fallback) - WorldMonitor on-demand API - Twelve Data free tier - Telegram optional, disabled by default - pure-Python deterministic TA - ShowMyTrades primary calendar + FXMacroData USD fallback - deterministic scheduled-event risk - daily decision + weekly/4H context - RSS-first news context, optional GDELT, never a veto - keyless biquote release surprises, context only (`gold_snapshot_v4`) - observed post-release moves from 15-minute bars, context only (`gold_snapshot_v5`) - local SQLite snapshot history (opt-in, offline, ADR-024) - Windows Task Scheduler monitor + local-first high-severity alerts (ADR-025) - adaptive session-aware scheduling with event hot windows and a daily credit budget (ADR-026) - docs set of 12.
 
 ## Watch-outs
 - 2 GB VRAM ceiling -> full offload `-ngl 99` is fastest; 32K ctx is tight (1861/2048 MiB), default to 16K.
@@ -88,6 +94,7 @@ LFM3-1.7B-Uncensored - llama.cpp - FRED primary yields + Yahoo fallback - DXY pr
 - Post-release moves use one 15-minute `XAU/USD` series when releases exist: completed bars only, baseline close before the release, first completed bar at/after each 30m/2h endpoint, baseline gap <=30m, endpoint gap <=15m, pending/unavailable/overlap states. 500 bars cover roughly five days. They cost one extra Twelve Data credit per snapshot; `surprises --with-reactions` is opt-in. They are descriptive, not causal, and never enter `missing` or change bias/confidence.
 - Snapshot history is local SQLite (`jarvis_ext/history/`), defaults to `get_data_dir()/snapshot_history.sqlite3`, and honors `JARVIS_SNAPSHOT_DB`. It is opt-in via `snapshot --save`, uses schema `user_version=1`, deduplicates by payload hash, and keeps 500 records by default. Repo-local DB paths are rejected. It must never be used as a decision input. `history` is read-only and offline; it does not create a database when none exists.
 - Monitor alerts are local-first: the JSONL log at `get_data_dir()/alerts.log` (or `JARVIS_ALERT_LOG`) is always attempted; Telegram is optional and requires `[alerts] telegram_enabled=true` plus `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID`. Alert state is SQLite at `get_data_dir()/alert_state.sqlite3` (or `JARVIS_ALERT_STATE_DB`). Defaults are high severity only, 360-minute cooldown, and no first-run alert. Repo-local alert paths are rejected.
-- Windows Task Scheduler is external to OpenJarvis: `scripts/install-monitor-task.ps1` registers `jarvis monitor run` at logon and every 30 minutes with `StartWhenAvailable`/`IgnoreNew`. Registration requires an elevated shell on this machine: non-elevated `Register-ScheduledTask` and `schtasks` both return access denied. The `JARVIS Gold Monitor` task is registered (`State=Ready`), and one manually started scheduled execution returned `LastTaskResult=0` and advanced history to 3 records. Telegram live delivery was not verified; the fake-channel tests cover the sink contract.
-- A first `monitor run` failed with "Twelve Data could not be reached" and succeeded on immediate retry; treat a single transient network failure as retryable, but repeated failures as a data-source outage. The scheduled task has no automatic retry beyond the next 30-minute trigger.
+- Windows Task Scheduler is external to OpenJarvis: `scripts/install-monitor-task.ps1` registers `jarvis monitor run` at logon and every 15 minutes with `StartWhenAvailable`/`IgnoreNew`. The currently registered `JARVIS Gold Monitor` task is still at 30 minutes because the elevated 15-minute re-registration was canceled at UAC; re-run the installer elevated to update it. Registration requires an elevated shell on this machine: non-elevated `Register-ScheduledTask` and `schtasks` both return access denied. The due gate, not the heartbeat, decides whether to fetch, so most heartbeats are cheap.
+- Adaptive monitor state is SQLite at `get_data_dir()/monitor_state.sqlite3` (or `JARVIS_MONITOR_STATE_DB`; repo-local paths are rejected). `[schedule]` defaults: base 30 minutes, hot 15, event window +/-120 minutes, stale 6 hours, error retry 15 minutes, 700 credits/day, 4 credits/run. First run always fetches; closed sessions skip after that; confirmed high-impact USD events use the hot cadence; the budget is based on estimated credits. Event windows come from the latest saved snapshot payload, so a newly announced event may wait until the next run.
+- A first `monitor run` failed with "Twelve Data could not be reached" and succeeded on immediate retry; treat a single transient network failure as retryable, but repeated failures as a data-source outage. The scheduled task has no automatic retry beyond the next heartbeat (15 minutes after re-registration; currently 30).
 - No trade execution, ever.

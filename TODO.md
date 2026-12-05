@@ -40,6 +40,9 @@ Granular, current work. Phase-level view in `TASKS.md`. Updated every feature.
 - [x] Local snapshot history: SQLite store, opt-in `snapshot --save`, `history` text/JSON, retention/deduplication, deterministic changes (ADR-024)
 - [x] Scheduler-driven snapshot runs and alert evaluation (Task Scheduler script + `monitor run`/`status`)
 - [x] Register the Windows scheduled task (elevated) and verify one scheduled run: `State=Ready`, `LastTaskResult=0`, history advanced to 3 records
+- [x] Adaptive session-aware monitoring: 15-minute heartbeat + due gate, session gating, event hot windows, 700-credit daily budget, monitor state (ADR-026)
+- [ ] Re-register the Windows task at a 15-minute heartbeat (elevated; UAC canceled 2026-12-05; currently 30 minutes)
+- [ ] Alert priority tiers + escalation (ADR-027): info/normal/high/critical, routing, per-tier cooldowns, escalate after 3 suppressions, `alert_conditions` schema v2
 - [ ] Live Telegram send verification (optional; sink contract tested with a fake channel)
 - [ ] Release revisions and causal reaction attribution (deferred)
 - [ ] Resolve ShowMyTrades attribution and FXMacroData ToS questions (`OPEN_QUESTIONS` #13/#14)
@@ -50,8 +53,6 @@ Granular, current work. Phase-level view in `TASKS.md`. Updated every feature.
 - [ ] News verification, sentiment, corroboration, and investigation
 - [ ] Release revisions and causal reaction attribution (actual-vs-forecast and observed moves are implemented)
 - [ ] Specialist agents (Gold/Forex/USD/News/Econ/Fed/Risk/Regime/Global)
-- [ ] Adaptive monitoring (session-aware polling; fixed 30-minute schedule exists)
-- [ ] Alert escalation and richer priority tiers (high-only local log + optional Telegram exists)
 - [ ] Dashboard
 - [ ] Companion mode
 - [ ] WorldMonitor integration

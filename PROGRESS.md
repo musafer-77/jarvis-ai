@@ -5,10 +5,10 @@ Updated every feature.
 ---
 
 ## Snapshot (2026-12-05)
-- **Phase:** Phase 1 scheduled monitoring and local-first alerts are implemented, tested, committed as `80a8513`, and the Windows scheduled task is registered with one verified scheduled run.
-- **Status:** OpenJarvis `LlamaCppEngine` wired to local llama.cpp (`lfm3`, `:8080`); provider-neutral `market_price` + `macro` (FRED primary yields, Yahoo fallback/DXY) + `economic_calendar` + `news` + `technical_analysis` + `gold_snapshot` tools; local SQLite snapshot history; scheduled `monitor run` orchestration, high-severity alert policy, cooldown/dedupe, SQLite delivery state/retries, JSONL log, and optional Telegram; 246 pytest tests pass; live `monitor run`/`monitor status` verified; the `JARVIS Gold Monitor` task is registered (at logon + 30 minutes) and one scheduled execution returned `LastTaskResult=0` and advanced history to 3 records; live `gold_snapshot_v5` and `surprises --with-reactions` previously verified.
-- **Last committed feature:** `80a8513` scheduled monitor + local-first alerts; prior local snapshot history `0944a90` with review fixes `dcebe30`; observed post-release moves `e2b9097`; release surprises `09a5f4b` with review fixes `4e2ba63`. The task-verification docs and installer fix are pending commit.
-- **Next step:** optionally live-verify Telegram, then ask the user to choose the next Phase 1 slice. No next feature is selected yet.
+- **Phase:** Phase 1 adaptive session-aware monitoring is implemented, tested, and committed as `b30d136`; alert priority tiers/escalation are next.
+- **Status:** OpenJarvis `LlamaCppEngine` wired to local llama.cpp (`lfm3`, `:8080`); provider-neutral `market_price` + `macro` (FRED primary yields, Yahoo fallback/DXY) + `economic_calendar` + `news` + `technical_analysis` + `gold_snapshot` tools; local SQLite snapshot history; scheduled `monitor run` orchestration with a session-aware due gate, high-impact event hot windows, error backoff, stale catch-up, and a 700-credit daily budget; local monitor state; high-severity alert policy, cooldown/dedupe, SQLite delivery state/retries, JSONL log, and optional Telegram; 275 pytest tests pass; live `monitor run`/`monitor status` verified; a scheduled run saved record #4 with 4 credits, and an immediate manual run plus `monitor run --check` skipped with `market_closed`; the `JARVIS Gold Monitor` task is still registered at 30 minutes (the elevated 15-minute re-registration was canceled at UAC); live `gold_snapshot_v5` and `surprises --with-reactions` previously verified.
+- **Last committed feature:** `b30d136` adaptive session-aware scheduling; prior `7ed9120` scheduled-task verification + installer hardening; `80a8513` scheduled monitor + local-first alerts; local snapshot history `0944a90` with review fixes `dcebe30`; observed post-release moves `e2b9097`; release surprises `09a5f4b` with review fixes `4e2ba63`.
+- **Next step:** re-register the Windows task elevated at a 15-minute heartbeat, then implement alert priority tiers + escalation (ADR-027).
 
 ## Done
 - Hardware/environment detected and recorded.
@@ -91,10 +91,15 @@ Updated every feature.
 - Manual live verification: `monitor run --dry-run` wrote nothing; `monitor run --no-alert` saved record #1 and `monitor run` saved #2 with 0 changes and no alert (low severity, first-run disabled). One first-attempt Twelve Data fetch failed transiently and succeeded on retry.
 - Registered the `JARVIS Gold Monitor` Windows task from an elevated shell (at logon + 30-minute repetition); `State=Ready`, correct action/triggers. Triggered one scheduled execution: `LastTaskResult=0`, history advanced to 3 records, `monitor status` showed the new snapshot and 0 pending alerts.
 - Fixed `scripts/install-monitor-task.ps1` to use `-ErrorAction Stop` and verify the task exists before printing success, so an `Access is denied` no longer reports a false registration.
+- Added `jarvis_ext/monitor/{schedule,state,paths,errors}.py`: deterministic due gate (first run, hot event, market closed, budget, error backoff, stale, base interval), America/New_York session with a fixed UTC-5 fallback, SQLite monitor state (schema `user_version=1`), and a repository-path guard.
+- Added `[schedule]` defaults and `MonitorConfig.schedule`; `MonitorRunner` records success/skip/error and returns decision/skipped/credits; `monitor run` gained `--check`/`--force`/`--ignore-budget`; `monitor status` reports session/due/next due/runs/credits/last attempt/success/error.
+- Updated `scripts/install-monitor-task.ps1` to a 15-minute heartbeat default (`-HeartbeatMinutes`, alias `-IntervalMinutes`).
+- Added `tests/test_schedule.py` and updated monitor/CLI tests; 275 pytest tests pass; `ruff check jarvis_ext tests` and `compileall` are clean. A scheduled run saved record #4 with 4 credits; an immediate manual run and `monitor run --check` skipped with `market_closed`.
+- Committed the adaptive monitoring slice as `b30d136`.
 
 ## In progress
-- Monitor/alerts slice is committed and verified; the scheduled task is registered and one run is verified. Live Telegram delivery remains an optional manual follow-up (disabled/not configured).
-- News verification/corroboration, release revisions/causal attribution, adaptive scheduling, and alert escalation remain deferred.
+- Alert priority tiers/escalation (ADR-027) are next. The 15-minute task re-registration is pending an elevated run; the task still runs every 30 minutes.
+- News verification/corroboration, release revisions/causal attribution, and alert escalation remain deferred.
 
 ## Blockers
 - FXMacroData terms page returned HTTP 403; ToS/free-tier verification remains open (`OPEN_QUESTIONS` #14).
@@ -103,8 +108,8 @@ Updated every feature.
 - RSS/GDELT automated-access, attribution, and caching terms remain unverified (`OPEN_QUESTIONS` #15).
 - Per-timeframe TA calibration remains unverified; weekly/4H currently reuse daily `TAParameters`.
 - No project lint/typecheck config is committed; `ruff check jarvis_ext tests` passes in the current environment, and mypy is not adopted. Root `pytest` is unusable because the vendored `openjarvis` clone lacks installed dependencies; use `python -m pytest tests -q`.
-- Registering a Windows scheduled task requires an elevated shell on this machine; non-elevated `Register-ScheduledTask` and `schtasks` both return access denied.
+- Registering a Windows scheduled task requires an elevated shell on this machine; non-elevated `Register-ScheduledTask` and `schtasks` both return access denied. The 15-minute re-registration was canceled at the UAC prompt on 2026-12-05, so the task still runs every 30 minutes.
 
 ## Not implemented
-- Most of `ARCHITECTURE.md` is still PLANNED; engine wiring, the price/macro/FRED/calendar/news/release adapters, deterministic TA, Gold Snapshot v5 with weekly/4H, headline and release-surprise context, observed post-release moves, scheduled-event risk, local snapshot history, scheduled monitor runs, and local-first alert delivery are IMPLEMENTED.
-- News verification/sentiment/corroboration, release revisions/causal attribution, DXY/yield intraday reactions, FedWatch, geopolitics, specialist agents, adaptive scheduling, alert escalation, outcome memory/review, and the dashboard remain PLANNED.
+- Most of `ARCHITECTURE.md` is still PLANNED; engine wiring, the price/macro/FRED/calendar/news/release adapters, deterministic TA, Gold Snapshot v5 with weekly/4H, headline and release-surprise context, observed post-release moves, scheduled-event risk, local snapshot history, scheduled monitor runs, local-first alert delivery, and adaptive session-aware scheduling are IMPLEMENTED.
+- News verification/sentiment/corroboration, release revisions/causal attribution, DXY/yield intraday reactions, FedWatch, geopolitics, specialist agents, alert priority tiers/escalation, outcome memory/review, and the dashboard remain PLANNED.
