@@ -5,7 +5,7 @@ Kept in repo root. Updated every session/feature. (The `handoff` skill's temp co
 ---
 
 ## Session bootstrap
-Read in this order: `AGENTS.md` -> `PROJECT_MASTER.md` -> `PROGRESS.md` -> `HANDOFF.md` -> `TODO.md` -> `ARCHITECTURE.md` -> `DECISIONS.md`.
+Read in this order: `AGENTS.md` -> `PROJECT_MASTER.md` -> `PROGRESS.md` -> `HANDOFF.md` -> `TODO.md` -> `ARCHITECTURE.md` -> `DECISIONS.md` -> `OPEN_QUESTIONS.md`.
 
 Before changing code, verify the current state:
 
@@ -40,8 +40,9 @@ The scheduled-monitor and local-first alert slice is implemented, verified, and 
 16. (Done) Observed post-release moves: 15-minute completed bars, first completed bar at/after each 30m/2h endpoint, pending/unavailable/overlap, `gold_snapshot_v5`, `surprises --with-reactions`; live verified; 208 tests pass; committed `e2b9097`.
 17. (Done) Local snapshot history: SQLite store, opt-in `snapshot --save`, `history` text/JSON, retention/deduplication, deterministic changes, repo-path guard, read-only history reads, ADR-024; 224 tests pass; committed `0944a90` with review fixes `dcebe30`.
 18. (Done) Scheduled monitor + local-first alerts: `monitor run`/`monitor status`, high-only policy, 6h cooldown, SQLite delivery state/retries, JSONL log, optional Telegram, Windows Task Scheduler script, ADR-025; 246 tests pass and `ruff`/`compileall` pass; live temp-DB run/status verified; Telegram live send and task registration pending.
-19. (Done) Committed the monitor/alerts slice as `80a8513`; final handoff documentation is committed immediately after this file is updated.
+19. (Done) Committed the monitor/alerts slice as `80a8513`; handoff documentation as `c3bc0ea`.
 20. Next: register the task manually if approved, verify one scheduled run through `monitor status`, and optionally configure/live-verify Telegram.
+21. No next feature is selected. After the manual checks, ask the user to choose: alert escalation/priority tiers, adaptive/session-aware scheduling, or outcome review/dashboard. Do not start a new slice without confirmation.
 
 ## Next slice brief (not started)
 - Build on `MonitorRunner` and `AlertService`; do not change `gold_snapshot_v5` decision rules.

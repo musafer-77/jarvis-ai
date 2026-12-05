@@ -12,7 +12,7 @@ Append-only. Newest under "Unreleased".
 - Added `scripts/install-monitor-task.ps1` for Windows Task Scheduler: at-logon plus 30-minute repetition, `StartWhenAvailable`, `IgnoreNew`, limited interactive principal, `-WhatIf`, and `-Uninstall`.
 - Alerts are notification-only and outside `gold_snapshot_v5`; defaults are high severity only, 360-minute cooldown, no first-run alert, local log always attempted, Telegram opt-in and disabled by default.
 - Added policy/state/sink/service/config/runner/CLI tests; 246 pytest tests pass; `ruff check jarvis_ext tests` and `compileall` pass. Live temp-DB `monitor run` saved history and `monitor status` read it back; dry run wrote nothing; duplicate/no-change runs produced no alert. Telegram live send and actual task registration were not verified.
-- Added ADR-025 and updated architecture, roadmap, tasks, todo, project status, and handoff. Committed as `80a8513`; final handoff documentation committed separately.
+- Added ADR-025 and updated architecture, roadmap, tasks, todo, project status, and handoff. Committed as `80a8513`; handoff documentation as `c3bc0ea`.
 
 ### 2026-12-04 - Phase 1: local snapshot history (opt-in, offline)
 - Added `jarvis_ext/history/`: SQLite-backed `SnapshotStore`, `SnapshotHistoryRecord`, `SnapshotChange`, path resolution, record conversion, and deterministic change detection.
