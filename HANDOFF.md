@@ -5,7 +5,7 @@ Kept in repo root. Updated every session/feature. (The `handoff` skill's temp co
 ---
 
 ## Current focus
-The snapshot-history slice is implemented end-to-end. `jarvis_ext/history/` stores saved Gold Snapshot runs in local SQLite (summary columns plus canonical JSON/hash), defaults to the OpenJarvis data directory, supports `JARVIS_SNAPSHOT_DB`, and never feeds the decision path. `snapshot --save` is opt-in; `history` renders recent records and deterministic changes in text or JSON. 224 tests pass; live temp-DB save/read verified. Review fixes reject repo-local DB paths and keep read-only history reads from creating a database. The slice is committed as `0944a90` with review fixes `dcebe30`; the previous post-release-move slice is `e2b9097`, and the release-surprise feature is `09a5f4b` with review fixes `4e2ba63`.
+The scheduled-monitor and local-first alert slice is implemented end-to-end but uncommitted. `jarvis monitor run` builds a snapshot, saves it to history, detects deterministic changes, and surfaces high-severity alerts through a guaranteed JSONL log plus optional Telegram. `jarvis monitor status` reports config, history, pending deliveries, and the last send. `scripts/install-monitor-task.ps1` registers a Windows Task Scheduler job at logon and every 30 minutes with catch-up. Alerts never feed `gold_snapshot_v5`. 246 tests pass; live temp-DB run/status verified; Telegram live send and actual task registration remain unverified. The last committed slice is snapshot history (`0944a90` + review fixes `dcebe30`); prior post-release moves are `e2b9097`, and release surprises are `09a5f4b` + `4e2ba63`.
 
 ## Next action
 1. (Done) Runtime verified: llama.cpp CUDA b12900, LFM3 AD-Q4_K_M, `-ngl 99`, ctx 16384, ~50 t/s (RESEARCH §9, ADR-012).
@@ -25,12 +25,14 @@ The snapshot-history slice is implemented end-to-end. `jarvis_ext/history/` stor
 15. (Done) Economic release surprises: keyless biquote provider, deterministic actual-vs-forecast context, `gold_snapshot_v4`, `surprises` CLI; live verified; 192 tests pass; committed `09a5f4b` with code-review fixes `4e2ba63`.
 16. (Done) Observed post-release moves: 15-minute completed bars, first completed bar at/after each 30m/2h endpoint, pending/unavailable/overlap, `gold_snapshot_v5`, `surprises --with-reactions`; live verified; 208 tests pass; committed `e2b9097`.
 17. (Done) Local snapshot history: SQLite store, opt-in `snapshot --save`, `history` text/JSON, retention/deduplication, deterministic changes, repo-path guard, read-only history reads, ADR-024; 224 tests pass; committed `0944a90` with review fixes `dcebe30`.
-18. Next: scheduler-driven snapshot runs and alert evaluation on top of saved history.
+18. (Done) Scheduled monitor + local-first alerts: `monitor run`/`monitor status`, high-only policy, 6h cooldown, SQLite delivery state/retries, JSONL log, optional Telegram, Windows Task Scheduler script, ADR-025; 246 tests pass and `ruff`/`compileall` pass; live temp-DB run/status verified; Telegram live send and task registration pending.
+19. Next: review the uncommitted slice, register the task manually if approved, and commit when explicitly requested.
 
 ## Next slice brief (not started)
-- Build on `SnapshotStore` and `detect_changes`; do not change `gold_snapshot_v5` decision rules.
-- Scheduler runs must remain local, zero-cost, and interruptible; catch up safely after laptop sleep.
+- Build on `MonitorRunner` and `AlertService`; do not change `gold_snapshot_v5` decision rules.
+- Keep monitor runs local, zero-cost, and interruptible; rely on Task Scheduler `StartWhenAvailable` for catch-up.
 - Alerts are notifications only and must never execute trades or imply causality.
+- Telegram is optional; the JSONL log is the guaranteed delivery path.
 - Release surprises and observed post-release moves remain context only; biquote and 15-minute bars are third-party with no SLA.
 - News remains untrusted headline context: sanitize, never let it authorize tools or override rules.
 - Keep all external data out of the decision path unless a future ADR explicitly changes the rules.
@@ -46,15 +48,15 @@ The snapshot-history slice is implemented end-to-end. `jarvis_ext/history/` stor
 - Rules: `AGENTS.md`
 - Vision/constraints: `PROJECT_MASTER.md`
 - Plan: `ROADMAP.md`, `TASKS.md`
-- Decisions: `DECISIONS.md` (ADRs 001-023)
-- Runtime scripts: `scripts/start-llama-server.ps1`, `scripts/stop-llama-server.ps1`, `scripts/jarvis.ps1`
-- Extension: `jarvis_ext/`, `jarvis_ext/ta/`, `jarvis_ext/snapshot/{engine,types,surprises,reactions}.py`, `jarvis_ext/data/{calendar,news,releases,fred}.py`, `config/jarvis.toml`, `tests/`
+- Decisions: `DECISIONS.md` (ADRs 001-025)
+- Runtime scripts: `scripts/start-llama-server.ps1`, `scripts/stop-llama-server.ps1`, `scripts/jarvis.ps1`, `scripts/install-monitor-task.ps1`
+- Extension: `jarvis_ext/`, `jarvis_ext/ta/`, `jarvis_ext/snapshot/{engine,types,surprises,reactions,run}.py`, `jarvis_ext/data/{calendar,news,releases,fred}.py`, `jarvis_ext/history/`, `jarvis_ext/monitor/`, `jarvis_ext/alerts/`, `config/jarvis.toml`, `tests/`
 - Findings: `RESEARCH.md`
 - State: `PROGRESS.md`, `TODO.md`
 - Foundation (vendored): `openjarvis/`
 
 ## Decisions already locked
-LFM3-1.7B-Uncensored - llama.cpp - FRED primary yields + Yahoo fallback - DXY proxy (DX-Y.NYB primary, DTWEXBGS planned fallback) - WorldMonitor on-demand API - Twelve Data free tier - Telegram deferred - pure-Python deterministic TA - ShowMyTrades primary calendar + FXMacroData USD fallback - deterministic scheduled-event risk - daily decision + weekly/4H context - RSS-first news context, optional GDELT, never a veto - keyless biquote release surprises, context only (`gold_snapshot_v4`) - observed post-release moves from 15-minute bars, context only (`gold_snapshot_v5`) - local SQLite snapshot history (opt-in, offline, ADR-024) - docs set of 12.
+LFM3-1.7B-Uncensored - llama.cpp - FRED primary yields + Yahoo fallback - DXY proxy (DX-Y.NYB primary, DTWEXBGS planned fallback) - WorldMonitor on-demand API - Twelve Data free tier - Telegram optional, disabled by default - pure-Python deterministic TA - ShowMyTrades primary calendar + FXMacroData USD fallback - deterministic scheduled-event risk - daily decision + weekly/4H context - RSS-first news context, optional GDELT, never a veto - keyless biquote release surprises, context only (`gold_snapshot_v4`) - observed post-release moves from 15-minute bars, context only (`gold_snapshot_v5`) - local SQLite snapshot history (opt-in, offline, ADR-024) - Windows Task Scheduler monitor + local-first high-severity alerts (ADR-025) - docs set of 12.
 
 ## Watch-outs
 - 2 GB VRAM ceiling -> full offload `-ngl 99` is fastest; 32K ctx is tight (1861/2048 MiB), default to 16K.
@@ -69,4 +71,6 @@ LFM3-1.7B-Uncensored - llama.cpp - FRED primary yields + Yahoo fallback - DXY pr
 - Release surprises use keyless biquote: high-impact USD indicators with exact timestamps and numeric actuals, 72h default lookback, max 8 events. The provider ignores approximate times, missing actuals, non-USD rows, and duplicates; `revisedPrevious` is used only when present. biquote is a third-party aggregator, not official consensus data, and has no SLA; failures degrade to a context warning. Never infer bullish/bearish gold direction or causality from a release.
 - Post-release moves use one 15-minute `XAU/USD` series when releases exist: completed bars only, baseline close before the release, first completed bar at/after each 30m/2h endpoint, baseline gap <=30m, endpoint gap <=15m, pending/unavailable/overlap states. 500 bars cover roughly five days. They cost one extra Twelve Data credit per snapshot; `surprises --with-reactions` is opt-in. They are descriptive, not causal, and never enter `missing` or change bias/confidence.
 - Snapshot history is local SQLite (`jarvis_ext/history/`), defaults to `get_data_dir()/snapshot_history.sqlite3`, and honors `JARVIS_SNAPSHOT_DB`. It is opt-in via `snapshot --save`, uses schema `user_version=1`, deduplicates by payload hash, and keeps 500 records by default. Repo-local DB paths are rejected. It must never be used as a decision input. `history` is read-only and offline; it does not create a database when none exists.
+- Monitor alerts are local-first: the JSONL log at `get_data_dir()/alerts.log` (or `JARVIS_ALERT_LOG`) is always attempted; Telegram is optional and requires `[alerts] telegram_enabled=true` plus `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID`. Alert state is SQLite at `get_data_dir()/alert_state.sqlite3` (or `JARVIS_ALERT_STATE_DB`). Defaults are high severity only, 360-minute cooldown, and no first-run alert. Repo-local alert paths are rejected.
+- Windows Task Scheduler is external to OpenJarvis: `scripts/install-monitor-task.ps1` registers `jarvis monitor run` at logon and every 30 minutes with `StartWhenAvailable`/`IgnoreNew`. The task was not registered during this session; `-WhatIf` and PowerShell parsing were checked. Telegram live delivery was not verified; the fake-channel tests cover the sink contract.
 - No trade execution, ever.

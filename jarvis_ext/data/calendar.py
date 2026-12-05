@@ -9,8 +9,6 @@ from typing import Any, Protocol, Sequence
 
 import httpx
 
-from jarvis_ext.data.price import utc_now
-
 _IMPACTS = frozenset({"high", "medium", "low", "holiday"})
 _MAX_HOURS = 24 * 30
 _USER_AGENT = "JARVIS/0.1 (local research)"

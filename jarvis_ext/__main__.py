@@ -261,32 +261,13 @@ def _cmd_ta(args: argparse.Namespace) -> int:
 
 
 def _cmd_snapshot(args: argparse.Namespace) -> int:
-    from jarvis_ext.data import (
-        get_calendar_provider,
-        get_macro_provider,
-        get_news_provider,
-        get_price_provider,
-        get_release_provider,
-    )
     from jarvis_ext.data.price import PriceError
     from jarvis_ext.snapshot import SnapshotError, render_text
+    from jarvis_ext.snapshot.run import build_snapshot
     from jarvis_ext.ta import TAError
-    from jarvis_ext.tools.gold_snapshot import GoldSnapshotTool
 
-    price_provider = get_price_provider()
-    macro_provider = get_macro_provider()
-    calendar_provider = get_calendar_provider()
-    news_provider = get_news_provider()
-    release_provider = get_release_provider()
     try:
-        tool = GoldSnapshotTool(
-            price_provider=price_provider,
-            macro_provider=macro_provider,
-            calendar_provider=calendar_provider,
-            news_provider=news_provider,
-            release_provider=release_provider,
-        )
-        snapshot = tool.build(
+        snapshot = build_snapshot(
             symbol=args.symbol,
             interval=args.interval,
             outputsize=args.outputsize,
@@ -300,17 +281,6 @@ def _cmd_snapshot(args: argparse.Namespace) -> int:
             file=sys.stderr,
         )
         return 1
-    finally:
-        for provider in (
-            price_provider,
-            macro_provider,
-            calendar_provider,
-            news_provider,
-            release_provider,
-        ):
-            close = getattr(provider, "close", None)
-            if callable(close):
-                close()
 
     save_failed = False
     if args.save:
@@ -417,6 +387,162 @@ def _cmd_history(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_monitor_run(args: argparse.Namespace) -> int:
+    from jarvis_ext.alerts import AlertError
+    from jarvis_ext.data.price import PriceError
+    from jarvis_ext.history import HistoryError
+    from jarvis_ext.monitor import MonitorRunner, load_monitor_config
+    from jarvis_ext.snapshot import SnapshotError, render_text
+    from jarvis_ext.ta import TAError
+
+    try:
+        config = load_monitor_config(_CONFIG_PATH)
+        result = MonitorRunner(config).run(
+            dry_run=args.dry_run,
+            notify=not args.no_alert,
+        )
+    except (
+        AlertError,
+        HistoryError,
+        PriceError,
+        SnapshotError,
+        TAError,
+        ValueError,
+    ) as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
+    except Exception as exc:
+        print(
+            f"error: monitor run failed unexpectedly ({type(exc).__name__}).",
+            file=sys.stderr,
+        )
+        return 1
+
+    if args.format == "json":
+        print(
+            json.dumps(
+                result.to_dict(),
+                ensure_ascii=True,
+                indent=2,
+                default=str,
+            )
+        )
+        return 0 if _monitor_ok(result) else 1
+
+    print(render_text(result.snapshot), end="")
+    if result.saved is None:
+        print("dry run: snapshot was not saved.", file=sys.stderr)
+    elif result.created:
+        print(f"saved snapshot #{result.saved.id}", file=sys.stderr)
+        if result.previous is not None:
+            print(
+                f"changes since #{result.previous.id}: "
+                f"{len(result.changes)}",
+                file=sys.stderr,
+            )
+    else:
+        print(
+            f"snapshot already saved as #{result.saved.id}",
+            file=sys.stderr,
+        )
+    _report_alerts(result.alerts)
+    return 0 if _monitor_ok(result) else 1
+
+
+def _cmd_monitor_status(args: argparse.Namespace) -> int:
+    from jarvis_ext.alerts import (
+        AlertError,
+        AlertStateStore,
+        default_alert_state_path,
+        telegram_configured,
+    )
+    from jarvis_ext.history import (
+        HistoryError,
+        SnapshotStore,
+        default_history_path,
+    )
+    from jarvis_ext.monitor import load_monitor_config
+
+    try:
+        config = load_monitor_config(_CONFIG_PATH)
+        history = SnapshotStore(default_history_path())
+        latest = history.latest()
+        count = history.count()
+        state = AlertStateStore(default_alert_state_path())
+        pending = state.pending_count()
+        last_sent = state.latest_sent_at()
+    except (AlertError, HistoryError, ValueError) as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
+
+    payload = {
+        "config": config.to_dict(),
+        "telegram_configured": telegram_configured(),
+        "history": {
+            "count": count,
+            "latest": latest.to_dict() if latest else None,
+        },
+        "alerts": {
+            "pending": pending,
+            "last_sent_at": last_sent.isoformat() if last_sent else None,
+        },
+    }
+    if args.format == "json":
+        print(json.dumps(payload, ensure_ascii=True, indent=2, default=str))
+        return 0
+
+    monitor = config.monitor
+    print(
+        f"Monitor: {monitor.symbol} {monitor.interval} "
+        f"min={monitor.min_severity} "
+        f"cooldown={monitor.cooldown_minutes}m"
+    )
+    print(
+        f"Telegram: "
+        f"{'enabled' if config.alerts.telegram_enabled else 'disabled'} "
+        f"({'configured' if telegram_configured() else 'not configured'})"
+    )
+    print(f"History: {count} record{'s' if count != 1 else ''}")
+    if latest is not None:
+        print(
+            f"Latest: #{latest.id} {latest.generated_at} "
+            f"{latest.bias}/{latest.confidence} {latest.regime}"
+        )
+    else:
+        print("Latest: none")
+    print(f"Pending alerts: {pending}")
+    print(
+        "Last alert sent: "
+        + (last_sent.isoformat() if last_sent else "never")
+    )
+    return 0
+
+
+def _monitor_ok(result: object) -> bool:
+    alerts = getattr(result, "alerts", None)
+    if alerts is None:
+        return True
+    deliveries = getattr(alerts, "deliveries", ()) + getattr(
+        alerts, "retried", ()
+    )
+    return not any(not item.ok for item in deliveries)
+
+
+def _report_alerts(alerts: object | None) -> None:
+    if alerts is None:
+        return
+    suppressed = getattr(alerts, "suppressed", None)
+    if suppressed:
+        print(f"alert suppressed: {suppressed}", file=sys.stderr)
+        return
+    deliveries = getattr(alerts, "deliveries", ())
+    retried = getattr(alerts, "retried", ())
+    for label, items in (("alert", deliveries), ("retried", retried)):
+        for item in items:
+            state = "ok" if item.ok else f"failed: {item.error}"
+            print(f"{label} {item.sink}: {state}", file=sys.stderr)
+
+
 def _cmd_ask(args: argparse.Namespace) -> int:
     from openjarvis import Jarvis
 
@@ -515,6 +641,38 @@ def main(argv: list[str] | None = None) -> int:
         help="Alias for --format json.",
     )
     history.set_defaults(func=_cmd_history)
+
+    monitor = sub.add_parser(
+        "monitor", help="Run scheduled Gold Snapshot monitoring and alerts"
+    )
+    monitor_sub = monitor.add_subparsers(
+        dest="monitor_command", required=True
+    )
+    monitor_run = monitor_sub.add_parser(
+        "run", help="Build, save and alert on one snapshot"
+    )
+    monitor_run.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="Build only; do not save or alert.",
+    )
+    monitor_run.add_argument(
+        "--no-alert",
+        action="store_true",
+        help="Save the snapshot but do not deliver alerts.",
+    )
+    monitor_run.add_argument(
+        "--format", choices=["text", "json"], default="text"
+    )
+    monitor_run.set_defaults(func=_cmd_monitor_run)
+
+    monitor_status = monitor_sub.add_parser(
+        "status", help="Show monitor configuration and alert state"
+    )
+    monitor_status.add_argument(
+        "--format", choices=["text", "json"], default="text"
+    )
+    monitor_status.set_defaults(func=_cmd_monitor_status)
 
     ask = sub.add_parser("ask", help="Ask the local model")
     ask.add_argument("query")

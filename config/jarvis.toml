@@ -20,3 +20,14 @@ max_turns = 6
 
 [tools]
 enabled = "market_price,macro,economic_calendar,news,technical_analysis,gold_snapshot"
+
+[monitor]
+symbol = "XAU/USD"
+interval = "1day"
+outputsize = 250
+min_severity = "high"
+cooldown_minutes = 360
+notify_on_first_run = false
+
+[alerts]
+telegram_enabled = false

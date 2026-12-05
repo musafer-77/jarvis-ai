@@ -4,11 +4,11 @@ Updated every feature.
 
 ---
 
-## Snapshot (2026-12-04)
-- **Phase:** Phase 1 snapshot history and deterministic change detection are implemented and tested.
-- **Status:** OpenJarvis `LlamaCppEngine` wired to local llama.cpp (`lfm3`, `:8080`); provider-neutral `market_price` + `macro` (FRED primary yields, Yahoo fallback/DXY) + `economic_calendar` + `news` + `technical_analysis` + `gold_snapshot` tools; local SQLite snapshot history; 224 pytest tests pass; live 250-bar weekly/4H depth, live `news`, live `gold_snapshot_v5`, live `surprises --with-reactions` verified; `doctor`/`price`/`macro`/`calendar`/`news`/`surprises`/`ta`/`snapshot`/`history`/`ask` available.
-- **Last committed feature:** `0944a90` local snapshot history with review fixes `dcebe30`; prior observed post-release moves `e2b9097`, release surprises `09a5f4b` with review fixes `4e2ba63`.
-- **Next step:** scheduler-driven snapshot runs and alert evaluation on top of saved history.
+## Snapshot (2026-12-05)
+- **Phase:** Phase 1 scheduled monitoring and local-first alerts are implemented and tested (uncommitted).
+- **Status:** OpenJarvis `LlamaCppEngine` wired to local llama.cpp (`lfm3`, `:8080`); provider-neutral `market_price` + `macro` (FRED primary yields, Yahoo fallback/DXY) + `economic_calendar` + `news` + `technical_analysis` + `gold_snapshot` tools; local SQLite snapshot history; scheduled `monitor run` orchestration, high-severity alert policy, cooldown/dedupe, SQLite delivery state/retries, JSONL log, and optional Telegram; 246 pytest tests pass; live temp-DB `monitor run`/`monitor status` verified, including saved history and duplicate/no-alert behavior; live `gold_snapshot_v5` and `surprises --with-reactions` previously verified.
+- **Last committed feature:** `0944a90` local snapshot history with review fixes `dcebe30`; prior observed post-release moves `e2b9097`, release surprises `09a5f4b` with review fixes `4e2ba63`. The monitor/alerts slice is uncommitted.
+- **Next step:** review the monitor/alerts diff, register the Windows scheduled task manually if approved, update living docs, and commit when explicitly requested.
 
 ## Done
 - Hardware/environment detected and recorded.
@@ -79,10 +79,17 @@ Updated every feature.
 - Added ADR-023 and updated architecture, research, roadmap, tasks, todo, project status, and handoff.
 - Added local SQLite snapshot history (`jarvis_ext/history/`): summary records plus canonical JSON/hash, `snapshot --save`, `history` text/JSON, retention, deduplication, and deterministic change detection. The database defaults to the OpenJarvis data directory and never feeds the decision path.
 - Added history store/change/record/CLI tests; 224 pytest tests pass. Live temp-DB `snapshot --save` plus `history`/`history --json` verified one `gold_snapshot_v5` record with no warnings. Review fixes reject repo-local DB paths and keep read-only history reads from creating a database. Added ADR-024 and updated architecture, roadmap, tasks, todo, project status, and handoff.
+- Added `jarvis_ext/monitor/` (`MonitorConfig`, `MonitorParameters`, TOML parsing, `MonitorRunner`) and `jarvis_ext/snapshot/run.py` composition root; refactored `snapshot` to use it.
+- Added `monitor run` (save + evaluate + deliver, with `--dry-run`/`--no-alert`/`--format`) and `monitor status` (config, history, pending deliveries, last send).
+- Added `jarvis_ext/alerts/`: high-severity-only deterministic policy, SHA-256 fingerprints, 360-minute default cooldown, SQLite pending/sent state with retries, JSONL local log, and optional Telegram sink through OpenJarvis `TelegramChannel`.
+- Added `scripts/install-monitor-task.ps1`: Windows Task Scheduler registration at logon plus 30-minute repetition, `StartWhenAvailable`, `IgnoreNew`, and limited interactive principal; supports `-WhatIf` and `-Uninstall`.
+- Added monitor/alerts config defaults to `config/jarvis.toml`; alerts are notification-only and outside `gold_snapshot_v5`.
+- Added alert/monitor tests; 246 pytest tests pass; `ruff check jarvis_ext tests` and `compileall` pass. Live temp-DB `monitor run` saved two snapshots and `monitor status` read them; duplicate/no-change runs produced no alert; dry run wrote nothing. Telegram live send was not verified.
+- Added ADR-025 and updated architecture, roadmap, tasks, todo, project status, and handoff.
 
 ## In progress
-- Snapshot history is committed as `0944a90` with review fixes `dcebe30`. Scheduler/alert evaluation is the next slice.
-- News verification/corroboration and release revisions/causal attribution remain deferred.
+- Monitor/alerts slice is implemented and verified locally; review and commit remain.
+- News verification/corroboration, release revisions/causal attribution, adaptive scheduling, and alert escalation remain deferred.
 
 ## Blockers
 - FXMacroData terms page returned HTTP 403; ToS/free-tier verification remains open (`OPEN_QUESTIONS` #14).
@@ -90,8 +97,9 @@ Updated every feature.
 - GDELT returned HTTP 429 in a live check; it remains optional and is not in the default feed set.
 - RSS/GDELT automated-access, attribution, and caching terms remain unverified (`OPEN_QUESTIONS` #15).
 - Per-timeframe TA calibration remains unverified; weekly/4H currently reuse daily `TAParameters`.
-- No lint/typecheck command is configured; root `pytest` is unusable because the vendored `openjarvis` clone lacks installed dependencies. Use `python -m pytest tests -q`.
+- No project lint/typecheck config is committed; `ruff check jarvis_ext tests` passes in the current environment, and mypy is not adopted. Root `pytest` is unusable because the vendored `openjarvis` clone lacks installed dependencies; use `python -m pytest tests -q`.
+- The Windows scheduled task has not been registered; `scripts/install-monitor-task.ps1` was parse-checked and `-WhatIf` checked only.
 
 ## Not implemented
-- Most of `ARCHITECTURE.md` is still PLANNED; engine wiring, the price/macro/FRED/calendar/news/release adapters, deterministic TA, Gold Snapshot v5 with weekly/4H, headline and release-surprise context, observed post-release moves, scheduled-event risk, and local snapshot history are IMPLEMENTED.
-- News verification/sentiment/corroboration, release revisions/causal attribution, DXY/yield intraday reactions, FedWatch, geopolitics, specialist agents, scheduler, alerts, outcome memory/review, and the dashboard remain PLANNED.
+- Most of `ARCHITECTURE.md` is still PLANNED; engine wiring, the price/macro/FRED/calendar/news/release adapters, deterministic TA, Gold Snapshot v5 with weekly/4H, headline and release-surprise context, observed post-release moves, scheduled-event risk, local snapshot history, scheduled monitor runs, and local-first alert delivery are IMPLEMENTED.
+- News verification/sentiment/corroboration, release revisions/causal attribution, DXY/yield intraday reactions, FedWatch, geopolitics, specialist agents, adaptive scheduling, alert escalation, outcome memory/review, and the dashboard remain PLANNED.

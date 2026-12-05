@@ -38,7 +38,8 @@ Granular, current work. Phase-level view in `TASKS.md`. Updated every feature.
 - [x] Economic release surprises: keyless biquote actual-vs-forecast context, `surprises` CLI, context-only in `gold_snapshot_v4`
 - [x] Observed post-release moves: 15-minute completed bars, 30m/2h windows, overlap/pending/unavailable, `surprises --with-reactions`, context-only in `gold_snapshot_v5`
 - [x] Local snapshot history: SQLite store, opt-in `snapshot --save`, `history` text/JSON, retention/deduplication, deterministic changes (ADR-024)
-- [ ] Scheduler-driven snapshot runs and alert evaluation
+- [x] Scheduler-driven snapshot runs and alert evaluation (Task Scheduler script + `monitor run`/`status`; task not yet registered)
+- [ ] Live Telegram send verification (optional; sink contract tested with a fake channel)
 - [ ] Release revisions and causal reaction attribution (deferred)
 - [ ] Resolve ShowMyTrades attribution and FXMacroData ToS questions (`OPEN_QUESTIONS` #13/#14)
 - [ ] Resolve RSS/GDELT terms, automated access, and attribution (`OPEN_QUESTIONS` #15)
@@ -48,8 +49,8 @@ Granular, current work. Phase-level view in `TASKS.md`. Updated every feature.
 - [ ] News verification, sentiment, corroboration, and investigation
 - [ ] Release revisions and causal reaction attribution (actual-vs-forecast and observed moves are implemented)
 - [ ] Specialist agents (Gold/Forex/USD/News/Econ/Fed/Risk/Regime/Global)
-- [ ] Scheduler-driven adaptive monitoring
-- [ ] Telegram alerting
+- [ ] Adaptive monitoring (session-aware polling; fixed 30-minute schedule exists)
+- [ ] Alert escalation and richer priority tiers (high-only local log + optional Telegram exists)
 - [ ] Dashboard
 - [ ] Companion mode
 - [ ] WorldMonitor integration

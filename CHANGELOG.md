@@ -4,6 +4,16 @@ Append-only. Newest under "Unreleased".
 
 ## Unreleased
 
+### 2026-12-05 - Phase 1: scheduled monitoring and local-first alerts
+- Added `jarvis_ext/monitor/`: TOML-backed `MonitorConfig`/`MonitorParameters`, validation, and `MonitorRunner` for one-shot build/save/change/alert orchestration.
+- Added `jarvis_ext/snapshot/run.py::build_snapshot()` as the shared composition root; `snapshot` now uses it.
+- Added `jarvis_ext/alerts/`: high-severity-only `AlertPolicy`, SHA-256 change fingerprints, per-fingerprint cooldown, SQLite pending/sent delivery state with retries, JSONL `LogAlertSink`, optional `TelegramAlertSink`, and default path guards.
+- Added `jarvis monitor run` (`--dry-run`, `--no-alert`, `--format`) and `jarvis monitor status` (`--format`), plus `[monitor]`/`[alerts]` config defaults.
+- Added `scripts/install-monitor-task.ps1` for Windows Task Scheduler: at-logon plus 30-minute repetition, `StartWhenAvailable`, `IgnoreNew`, limited interactive principal, `-WhatIf`, and `-Uninstall`.
+- Alerts are notification-only and outside `gold_snapshot_v5`; defaults are high severity only, 360-minute cooldown, no first-run alert, local log always attempted, Telegram opt-in and disabled by default.
+- Added policy/state/sink/service/config/runner/CLI tests; 246 pytest tests pass; `ruff check jarvis_ext tests` and `compileall` pass. Live temp-DB `monitor run` saved history and `monitor status` read it back; dry run wrote nothing; duplicate/no-change runs produced no alert. Telegram live send and actual task registration were not verified.
+- Added ADR-025 and updated architecture, roadmap, tasks, todo, project status, and handoff. The slice is uncommitted pending review.
+
 ### 2026-12-04 - Phase 1: local snapshot history (opt-in, offline)
 - Added `jarvis_ext/history/`: SQLite-backed `SnapshotStore`, `SnapshotHistoryRecord`, `SnapshotChange`, path resolution, record conversion, and deterministic change detection.
 - `snapshot --save` is opt-in; `history` lists recent records and latest changes in text or JSON (`--json` alias included). Normal snapshots remain read-only.

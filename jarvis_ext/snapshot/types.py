@@ -73,7 +73,8 @@ LIMITATIONS: tuple[str, ...] = (
     "not establish causality.",
     "Calendar times, importance and releases can change; a valid empty calendar "
     "does not mean there is no catalyst.",
-    "Alerts, history/outcome tracking and execution are not implemented in v0.",
+    "Alerts and snapshot history are external notification/audit features; "
+    "outcome tracking and execution are not implemented.",
     "Bias rules are deterministic v0 heuristics, not validated science.",
     "Confidence reflects evidence and data quality, not a probability of profit.",
 )

@@ -36,6 +36,7 @@ Phase-level view. Day-to-day actions live in `TODO.md`. Status: TODO / IN PROGRE
 - [x] Economic release surprises: keyless biquote provider, actual-vs-forecast context, `surprises` CLI, context-only in `gold_snapshot_v4`
 - [x] Observed post-release moves: 15-minute completed bars, 30m/2h windows, overlap/pending/unavailable states, context-only in `gold_snapshot_v5`
 - [x] Local snapshot history: SQLite store, opt-in save, history CLI, retention/deduplication, deterministic changes
+- [x] Scheduled monitor + local-first alerts: Task Scheduler script, `monitor run`/`status`, high-only policy, cooldown/dedupe, SQLite delivery state/retries, JSONL log, optional Telegram
 - [x] Tests: stale/insufficient/gap/duplicate/provider outage
 - [x] Tests: conflicting signals and partial macro failure
 - [x] Tests: calendar fallback/validation and event-risk rules

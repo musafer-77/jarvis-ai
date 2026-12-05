@@ -1,7 +1,7 @@
 # ARCHITECTURE — JARVIS AI
 
 > **Status legend:** `PLANNED` = designed, not built. `IMPLEMENTED` = built and verified.
-> As of the snapshot-history slice, engine wiring, the price/macro/calendar/news/release adapters, the deterministic TA core, **Gold Snapshot v5**, **scheduled-event risk**, **news context**, **release-surprise context**, **observed post-release moves**, and **local snapshot history** are **IMPLEMENTED**; every item marked **PLANNED** is not built.
+> As of the scheduled-monitoring slice, engine wiring, the price/macro/calendar/news/release adapters, the deterministic TA core, **Gold Snapshot v5**, **scheduled-event risk**, **news context**, **release-surprise context**, **observed post-release moves**, **local snapshot history**, **scheduled monitor runs**, and **local-first alerts** are **IMPLEMENTED**; every item marked **PLANNED** is not built.
 
 ---
 
@@ -52,18 +52,27 @@ jarvis_ext/
   snapshot/reactions.py  # deterministic observed post-release moves from 15m bars
   snapshot/engine.py     # deterministic Gold Snapshot synthesis and decision rules
   snapshot/format.py     # console daily-briefing renderer
+  snapshot/run.py        # shared provider composition root: build_snapshot()
   history/types.py       # SnapshotHistoryRecord + SnapshotChange + retention parameters
   history/store.py       # SQLite snapshot history (schema v1, WAL, dedupe, pruning)
   history/records.py     # GoldSnapshot -> summary record + canonical JSON/SHA-256
   history/changes.py     # deterministic record-to-record change detection
   history/paths.py       # default DB path + JARVIS_SNAPSHOT_DB override
+  alerts/types.py        # Alert/AlertReport/DeliveryResult + severity ranking
+  alerts/policy.py       # high-severity selection + fingerprint + cooldown
+  alerts/state.py        # SQLite pending/sent delivery state + retries
+  alerts/sinks.py        # JSONL log sink + optional Telegram sink
+  alerts/paths.py        # default state/log paths + env overrides + repo guard
+  alerts/service.py      # evaluate, deliver, and retry pending alerts
+  monitor/config.py      # [monitor]/[alerts] TOML parsing + validation
+  monitor/runner.py      # MonitorRunner: build, save, detect, alert
   tools/market_price.py  # BaseTool -> ToolRegistry "market_price" (injected PriceProvider)
   tools/macro.py         # BaseTool -> ToolRegistry "macro" (injected MacroProvider)
   tools/calendar.py      # BaseTool -> ToolRegistry "economic_calendar" (injected CalendarProvider)
   tools/news.py          # BaseTool -> ToolRegistry "news" (injected NewsProvider)
   tools/technical.py     # BaseTool -> ToolRegistry "technical_analysis" (injected PriceProvider)
   tools/gold_snapshot.py # BaseTool -> ToolRegistry "gold_snapshot" (fetch + build + JSON)
-  __main__.py            # doctor / price / macro / calendar / news / surprises / ta / snapshot / ask launcher
+  __main__.py            # doctor / price / macro / calendar / news / surprises / ta / snapshot / history / monitor / ask launcher
 ```
 
 Planned:
@@ -72,11 +81,11 @@ Planned:
 jarvis_ext/
   modes/       ModeManager, personas, tool-permission gating, memory namespaces
   data/        fedwatch(derived), geopolitics adapters
-  tools/       advanced TA (cross-market divergence, economic surprise), alerts
+  tools/       advanced TA (cross-market divergence, deeper economic surprise)
   agents/      Gold, Forex, USD/DXY, News, Economic, Fed, Risk, Regime, Global, Master
   pipeline/    Observe→Validate→Detect→Classify→Investigate→Analyze→Synthesize→Decide→Explain→Alert→Record→Review
-  alerts/      priorities + dedup/cooldown/escalation → Telegram + desktop
-  monitor/     adaptive polling via TaskScheduler + EventBus (session-aware)
+  alerts/      escalation + richer priority tiers + desktop delivery (local log, dedup, cooldown, retry, Telegram IMPLEMENTED)
+  monitor/     adaptive/session-aware polling via TaskScheduler + EventBus (fixed 30-minute Windows task IMPLEMENTED)
   memory/      separate trading vs companion collections; event/outcome tables
   ui/          thin dashboard on FastAPI (later)
 ```
@@ -162,13 +171,27 @@ rules version, symbol, interval, bias, confidence, regime, event risk/blackout, 
 counts, and surprise/reaction counts.
 History is not an input to the decision path.
 
+Scheduled-monitor rules: `monitor run` builds one snapshot through the shared composition root,
+saves it to history, and compares it with the previous record. `monitor status` is offline and
+reports configuration, history, pending deliveries, and the last send. The Windows Task Scheduler
+script registers `jarvis monitor run` at logon and every 30 minutes with `StartWhenAvailable` and
+`IgnoreNew`; catch-up after sleep is delegated to Task Scheduler.
+
+Alert rules: an alert is created only for a newly saved snapshot with at least one high-severity
+change. Medium/low changes are ignored by default. Each alert gets a deterministic fingerprint,
+is suppressed during a 360-minute per-fingerprint cooldown, and is delivered to the local JSONL
+log and, when explicitly enabled and configured, Telegram. Delivery state is local SQLite with
+per-sink pending/sent rows and retry on later runs. A failed delivery never blocks the local log
+or changes a snapshot decision. Alerts are notification-only: they never change bias, confidence,
+`missing`, or WAIT behavior, and they never imply causality or execute trades.
+
 **PLANNED:** news verification/sentiment/investigation, release revisions and causal attribution,
 DXY/yield intraday reactions, FedWatch/geopolitics, per-timeframe TA calibration, specialist
-agents, master synthesis, scheduler, alerts, outcome memory/review, and the dashboard. Gold
-Snapshot v5 uses daily decisions with weekly/4H context, scheduled high-impact USD event risk,
-context-only headlines, actual-vs-forecast release context, and observed post-release moves; it
-does not verify or score news, does not infer release causality or assess geopolitics, and never
-executes trades.
+agents, master synthesis, adaptive scheduling, alert escalation/priority tiers, outcome
+memory/review, and the dashboard. Gold Snapshot v5 uses daily decisions with weekly/4H context,
+scheduled high-impact USD event risk, context-only headlines, actual-vs-forecast release context,
+and observed post-release moves; it does not verify or score news, does not infer release causality
+or assess geopolitics, and never executes trades.
 
 ## 6. Model runtime (IMPLEMENTED — local runtime verified 2026-12-02)
 
@@ -176,7 +199,7 @@ llama.cpp CUDA 12.4 build **b12900** at `C:\Users\rmjaw\tools\llama.cpp-cuda`, s
 
 ## 7. Interfaces (IMPLEMENTED v0 subset; remaining PLANNED)
 
-CLI (`python -m jarvis_ext doctor|price|macro|calendar|news|surprises|ta|snapshot|ask`) + Python SDK implemented; `calendar` returns JSON events, `news` returns recent headlines, `surprises` returns release context, `snapshot` renders a text briefing by default and `--format json` for machine output, `surprises --with-reactions` adds observed 15-minute moves, while the `gold_snapshot` tool always returns JSON. FastAPI server (OpenAI-compatible) and thin dashboard planned. WorldMonitor runs as a separate optional Docker service.
+CLI (`python -m jarvis_ext doctor|price|macro|calendar|news|surprises|ta|snapshot|history|monitor|ask`) + Python SDK implemented; `calendar` returns JSON events, `news` returns recent headlines, `surprises` returns release context, `snapshot` renders a text briefing by default and `--format json` for machine output, `surprises --with-reactions` adds observed 15-minute moves, `monitor run` builds/saves/alerts once, `monitor status` reports local state, while the `gold_snapshot` tool always returns JSON. FastAPI server (OpenAI-compatible) and thin dashboard planned. WorldMonitor runs as a separate optional Docker service.
 
 ## 8. Boundaries
 

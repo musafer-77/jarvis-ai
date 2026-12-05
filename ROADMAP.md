@@ -24,7 +24,7 @@ hardware/model loop → OpenJarvis config → data adapters → deterministic to
 | 9 | Fed intelligence (events, speeches, FedWatch snapshots, repricing) | PLANNED |
 | 10 | Global intelligence (WorldMonitor integration, timelines, corroboration) | PLANNED |
 | 11 | Master orchestrator (agent selection, synthesis, confidence, alerts) | PLANNED |
-| 12 | Alerting (Telegram, priorities, dedup, cooldowns, escalation, history) | PLANNED |
+| 12 | Alerting (Telegram, priorities, dedup, cooldowns, escalation, history) | **IN PROGRESS** (local JSONL log + optional Telegram, high-only, dedup/cooldown/retry; escalation/priority tiers PLANNED) |
 | 13 | Dashboard (market, news, events, FedWatch, alerts, chat, health) | PLANNED |
 | 14 | Companion mode (personality, tools, research, planning, memory) | PLANNED |
 | 15 | Memory & intelligence review (history, outcomes, pattern eval) | **IN PROGRESS** (local snapshot history; outcome scoring/review PLANNED) |
@@ -37,7 +37,8 @@ hardware/model loop → OpenJarvis config → data adapters → deterministic to
 3. (Done) News context: RSS-first, optional GDELT, deterministic relevance/categories, never a hard veto; `gold_snapshot_v3`.
 4. (Done) Economic release surprises: keyless biquote actual-vs-forecast context, never a hard veto; `gold_snapshot_v4`.
 5. (Done) Observed post-release moves: 15-minute completed bars, 30m/2h windows, overlap detection, context-only; `gold_snapshot_v5`.
-6. (Done) Local snapshot history: SQLite store, opt-in `snapshot --save`, `history` text/JSON, deterministic changes; scheduler/alerts next.
+6. (Done) Local snapshot history: SQLite store, opt-in `snapshot --save`, `history` text/JSON, deterministic changes.
+7. (Done) Scheduled monitor + local-first alerts: Windows Task Scheduler script, `monitor run`/`status`, high-only policy, cooldown/dedupe, SQLite delivery state/retries, JSONL log, optional Telegram (ADR-025).
 
 ## First milestone (v0) — why
 

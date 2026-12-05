@@ -1,0 +1,64 @@
+[CmdletBinding(SupportsShouldProcess = $true)]
+param(
+    [ValidateRange(5, 1440)]
+    [int]$IntervalMinutes = 30,
+    [string]$TaskName = "JARVIS Gold Monitor",
+    [switch]$Uninstall
+)
+
+$ErrorActionPreference = "Stop"
+$root = Split-Path -Parent $PSScriptRoot
+$jarvis = Join-Path $root "scripts\jarvis.ps1"
+
+if ($Uninstall) {
+    $existing = Get-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue
+    if ($null -eq $existing) {
+        Write-Host "Scheduled task not found: $TaskName"
+        exit 0
+    }
+    if ($PSCmdlet.ShouldProcess($TaskName, "Unregister scheduled task")) {
+        Unregister-ScheduledTask -TaskName $TaskName -Confirm:$false
+        Write-Host "Removed scheduled task: $TaskName"
+    }
+    exit 0
+}
+
+if (-not (Test-Path -LiteralPath $jarvis)) {
+    throw "JARVIS launcher not found: $jarvis"
+}
+
+$action = New-ScheduledTaskAction `
+    -Execute "powershell.exe" `
+    -Argument "-NoProfile -ExecutionPolicy Bypass -File `"$jarvis`" monitor run"
+
+$triggers = @(
+    (New-ScheduledTaskTrigger -AtLogOn),
+    (New-ScheduledTaskTrigger `
+        -Once `
+        -At (Get-Date).AddMinutes(1) `
+        -RepetitionInterval (New-TimeSpan -Minutes $IntervalMinutes) `
+        -RepetitionDuration (New-TimeSpan -Days 3650))
+)
+
+$settings = New-ScheduledTaskSettingsSet `
+    -StartWhenAvailable `
+    -MultipleInstances IgnoreNew `
+    -AllowStartIfOnBatteries `
+    -DontStopIfGoingOnBatteries
+
+$principal = New-ScheduledTaskPrincipal `
+    -UserId "$env:USERDOMAIN\$env:USERNAME" `
+    -LogonType Interactive `
+    -RunLevel Limited
+
+if ($PSCmdlet.ShouldProcess($TaskName, "Register scheduled task")) {
+    Register-ScheduledTask `
+        -TaskName $TaskName `
+        -Action $action `
+        -Trigger $triggers `
+        -Settings $settings `
+        -Principal $principal `
+        -Description "Run the local JARVIS Gold Snapshot monitor every $IntervalMinutes minutes." `
+        -Force | Out-Null
+    Write-Host "Registered scheduled task: $TaskName (every $IntervalMinutes minutes)"
+}

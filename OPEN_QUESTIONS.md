@@ -6,7 +6,7 @@ Unresolved items requiring research or user input.
 
 1. ~~**LFM Open License v1.0 — personal use.**~~ **RESOLVED (2026-12-01):** Apache-2.0-based; personal/research/non-profit use free with no revenue limit; commercial free under $10M. See `RESEARCH.md` §9.
 2. ~~**Twelve Data free key.**~~ **RESOLVED (2026-12-02):** stored as User env var `TWELVE_DATA_API_KEY`; adapter + `market_price` tool verified against `XAU/USD`.
-3. **Telegram bot token.** Provide when alerting is wired (Phase 12). (Owner: user.)
+3. **Telegram bot token/chat ID.** Optional: the local JSONL alert log is always used. To enable Telegram, provide `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID` and set `[alerts] telegram_enabled=true`; live delivery remains unverified. (Owner: user.)
 4. ~~**llama.cpp MX450 offload tuning.**~~ **RESOLVED (2026-12-02):** full offload `-ngl 99` is fastest (~50 t/s); default ctx 16384 (32K fits at 1861/2048 MiB). See ADR-012.
 5. **FedWatch derivation reliability.** Validate `cme-fedwatch` against the official tool on a few dates; document the ~5-day history limit. (Owner: Phase 9.)
 6. ~~**Forex Factory access.**~~ **RESOLVED (2026-12-03):** Forex Factory is not used; its terms prohibit copying/redistribution and its export lacks actuals. The calendar slice uses ShowMyTrades as primary with FXMacroData USD as fallback. Coverage/attribution caveats are tracked in #13 and #14.
