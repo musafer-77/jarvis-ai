@@ -39,6 +39,7 @@ Granular, current work. Phase-level view in `TASKS.md`. Updated every feature.
 - [x] Observed post-release moves: 15-minute completed bars, 30m/2h windows, overlap/pending/unavailable, `surprises --with-reactions`, context-only in `gold_snapshot_v5`
 - [x] Local snapshot history: SQLite store, opt-in `snapshot --save`, `history` text/JSON, retention/deduplication, deterministic changes (ADR-024)
 - [x] Scheduler-driven snapshot runs and alert evaluation (Task Scheduler script + `monitor run`/`status`; task not yet registered)
+- [ ] Register the Windows scheduled task manually (requires approval) and verify one scheduled run through `monitor status`
 - [ ] Live Telegram send verification (optional; sink contract tested with a fake channel)
 - [ ] Release revisions and causal reaction attribution (deferred)
 - [ ] Resolve ShowMyTrades attribution and FXMacroData ToS questions (`OPEN_QUESTIONS` #13/#14)

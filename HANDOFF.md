@@ -4,8 +4,22 @@ Kept in repo root. Updated every session/feature. (The `handoff` skill's temp co
 
 ---
 
+## Session bootstrap
+Read in this order: `AGENTS.md` -> `PROJECT_MASTER.md` -> `PROGRESS.md` -> `HANDOFF.md` -> `TODO.md` -> `ARCHITECTURE.md` -> `DECISIONS.md`.
+
+Before changing code, verify the current state:
+
+```powershell
+$env:PYTHONPATH="$PWD\openjarvis\src;$PWD"
+python -m pytest tests -q
+python -m ruff check jarvis_ext tests
+python -m compileall -q jarvis_ext tests
+```
+
+Expected: `246 passed`, ruff clean, compileall clean. Use `python -m pytest tests -q`, not root `pytest`: the vendored `openjarvis` tests need optional dependencies that are not installed.
+
 ## Current focus
-The scheduled-monitor and local-first alert slice is implemented end-to-end but uncommitted. `jarvis monitor run` builds a snapshot, saves it to history, detects deterministic changes, and surfaces high-severity alerts through a guaranteed JSONL log plus optional Telegram. `jarvis monitor status` reports config, history, pending deliveries, and the last send. `scripts/install-monitor-task.ps1` registers a Windows Task Scheduler job at logon and every 30 minutes with catch-up. Alerts never feed `gold_snapshot_v5`. 246 tests pass; live temp-DB run/status verified; Telegram live send and actual task registration remain unverified. The last committed slice is snapshot history (`0944a90` + review fixes `dcebe30`); prior post-release moves are `e2b9097`, and release surprises are `09a5f4b` + `4e2ba63`.
+The scheduled-monitor and local-first alert slice is implemented, verified, and committed as `80a8513`. `jarvis monitor run` builds a snapshot, saves it to history, detects deterministic changes, and surfaces high-severity alerts through a guaranteed JSONL log plus optional Telegram. `jarvis monitor status` reports config, history, pending deliveries, and the last send. `scripts/install-monitor-task.ps1` registers a Windows Task Scheduler job at logon and every 30 minutes with catch-up. Alerts never feed `gold_snapshot_v5`. 246 tests pass; live temp-DB run/status verified; Telegram live send and actual task registration remain unverified. The prior history slice is `0944a90` + review fixes `dcebe30`; post-release moves are `e2b9097`; release surprises are `09a5f4b` + `4e2ba63`.
 
 ## Next action
 1. (Done) Runtime verified: llama.cpp CUDA b12900, LFM3 AD-Q4_K_M, `-ngl 99`, ctx 16384, ~50 t/s (RESEARCH §9, ADR-012).
@@ -26,7 +40,8 @@ The scheduled-monitor and local-first alert slice is implemented end-to-end but 
 16. (Done) Observed post-release moves: 15-minute completed bars, first completed bar at/after each 30m/2h endpoint, pending/unavailable/overlap, `gold_snapshot_v5`, `surprises --with-reactions`; live verified; 208 tests pass; committed `e2b9097`.
 17. (Done) Local snapshot history: SQLite store, opt-in `snapshot --save`, `history` text/JSON, retention/deduplication, deterministic changes, repo-path guard, read-only history reads, ADR-024; 224 tests pass; committed `0944a90` with review fixes `dcebe30`.
 18. (Done) Scheduled monitor + local-first alerts: `monitor run`/`monitor status`, high-only policy, 6h cooldown, SQLite delivery state/retries, JSONL log, optional Telegram, Windows Task Scheduler script, ADR-025; 246 tests pass and `ruff`/`compileall` pass; live temp-DB run/status verified; Telegram live send and task registration pending.
-19. Next: review the uncommitted slice, register the task manually if approved, and commit when explicitly requested.
+19. (Done) Committed the monitor/alerts slice as `80a8513`; final handoff documentation is committed immediately after this file is updated.
+20. Next: register the task manually if approved, verify one scheduled run through `monitor status`, and optionally configure/live-verify Telegram.
 
 ## Next slice brief (not started)
 - Build on `MonitorRunner` and `AlertService`; do not change `gold_snapshot_v5` decision rules.

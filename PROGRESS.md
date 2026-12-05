@@ -5,10 +5,10 @@ Updated every feature.
 ---
 
 ## Snapshot (2026-12-05)
-- **Phase:** Phase 1 scheduled monitoring and local-first alerts are implemented and tested (uncommitted).
+- **Phase:** Phase 1 scheduled monitoring and local-first alerts are implemented, tested, and committed as `80a8513`.
 - **Status:** OpenJarvis `LlamaCppEngine` wired to local llama.cpp (`lfm3`, `:8080`); provider-neutral `market_price` + `macro` (FRED primary yields, Yahoo fallback/DXY) + `economic_calendar` + `news` + `technical_analysis` + `gold_snapshot` tools; local SQLite snapshot history; scheduled `monitor run` orchestration, high-severity alert policy, cooldown/dedupe, SQLite delivery state/retries, JSONL log, and optional Telegram; 246 pytest tests pass; live temp-DB `monitor run`/`monitor status` verified, including saved history and duplicate/no-alert behavior; live `gold_snapshot_v5` and `surprises --with-reactions` previously verified.
-- **Last committed feature:** `0944a90` local snapshot history with review fixes `dcebe30`; prior observed post-release moves `e2b9097`, release surprises `09a5f4b` with review fixes `4e2ba63`. The monitor/alerts slice is uncommitted.
-- **Next step:** review the monitor/alerts diff, register the Windows scheduled task manually if approved, update living docs, and commit when explicitly requested.
+- **Last committed feature:** `80a8513` scheduled monitor + local-first alerts; prior local snapshot history `0944a90` with review fixes `dcebe30`; observed post-release moves `e2b9097`; release surprises `09a5f4b` with review fixes `4e2ba63`.
+- **Next step:** register the Windows scheduled task manually if approved, verify one scheduled run through `monitor status`, optionally live-verify Telegram, then choose the next Phase 1 slice.
 
 ## Done
 - Hardware/environment detected and recorded.
@@ -86,9 +86,10 @@ Updated every feature.
 - Added monitor/alerts config defaults to `config/jarvis.toml`; alerts are notification-only and outside `gold_snapshot_v5`.
 - Added alert/monitor tests; 246 pytest tests pass; `ruff check jarvis_ext tests` and `compileall` pass. Live temp-DB `monitor run` saved two snapshots and `monitor status` read them; duplicate/no-change runs produced no alert; dry run wrote nothing. Telegram live send was not verified.
 - Added ADR-025 and updated architecture, roadmap, tasks, todo, project status, and handoff.
+- Committed the monitor/alerts slice as `80a8513`; final handoff documentation is committed immediately after this update.
 
 ## In progress
-- Monitor/alerts slice is implemented and verified locally; review and commit remain.
+- Monitor/alerts slice is committed and verified locally; scheduled task registration and live Telegram delivery remain manual follow-ups.
 - News verification/corroboration, release revisions/causal attribution, adaptive scheduling, and alert escalation remain deferred.
 
 ## Blockers
