@@ -29,5 +29,17 @@ min_severity = "high"
 cooldown_minutes = 360
 notify_on_first_run = false
 
+[schedule]
+enabled = true
+session_aware = true
+base_interval_minutes = 30
+hot_interval_minutes = 15
+event_hot_before_minutes = 120
+event_hot_after_minutes = 120
+stale_after_hours = 6
+error_retry_minutes = 15
+max_credits_per_day = 700
+credits_per_run = 4
+
 [alerts]
 telegram_enabled = false

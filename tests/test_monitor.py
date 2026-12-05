@@ -22,6 +22,9 @@ from jarvis_ext.monitor import (
     MonitorConfig,
     MonitorParameters,
     MonitorRunner,
+    MonitorStateStore,
+    ScheduleParameters,
+    SchedulingPolicy,
     load_monitor_config,
 )
 
@@ -97,6 +100,9 @@ def _runner(
         snapshot_builder=builder,
         history_store=store,
         alert_service=service,
+        state_store=MonitorStateStore(tmp_path / "monitor_state.sqlite3"),
+        policy=SchedulingPolicy(ScheduleParameters(enabled=False)),
+        now=lambda: datetime(2026, 12, 4, 12, 0, tzinfo=timezone.utc),
     )
     return runner, builder, sink, store
 
@@ -106,6 +112,8 @@ def test_monitor_config_defaults_and_sections(tmp_path) -> None:
     assert missing.monitor.symbol == "XAU/USD"
     assert missing.monitor.min_severity == "high"
     assert missing.alerts.telegram_enabled is False
+    assert missing.schedule.enabled is True
+    assert missing.schedule.base_interval_minutes == 30
 
     path = tmp_path / "jarvis.toml"
     path.write_text(
@@ -116,6 +124,9 @@ def test_monitor_config_defaults_and_sections(tmp_path) -> None:
         "min_severity = \"medium\"\n"
         "cooldown_minutes = 60\n"
         "notify_on_first_run = true\n"
+        "[schedule]\n"
+        "base_interval_minutes = 45\n"
+        "hot_interval_minutes = 15\n"
         "[alerts]\n"
         "telegram_enabled = true\n",
         encoding="utf-8",
@@ -124,6 +135,8 @@ def test_monitor_config_defaults_and_sections(tmp_path) -> None:
     assert config.monitor.outputsize == 300
     assert config.monitor.min_severity == "medium"
     assert config.monitor.notify_on_first_run is True
+    assert config.schedule.base_interval_minutes == 45
+    assert config.schedule.hot_interval_minutes == 15
     assert config.alerts.telegram_enabled is True
 
 
@@ -132,6 +145,14 @@ def test_monitor_config_rejects_unknown_key(tmp_path) -> None:
     path.write_text("[monitor]\nsurprise = true\n", encoding="utf-8")
 
     with pytest.raises(ValueError, match="unknown \\[monitor\\] key"):
+        load_monitor_config(path)
+
+
+def test_monitor_config_rejects_unknown_schedule_key(tmp_path) -> None:
+    path = tmp_path / "jarvis.toml"
+    path.write_text("[schedule]\nheartbeat = 5\n", encoding="utf-8")
+
+    with pytest.raises(ValueError, match="unknown \\[schedule\\] key"):
         load_monitor_config(path)
 
 
@@ -178,6 +199,7 @@ def test_monitor_runner_dry_run_writes_nothing(tmp_path) -> None:
     assert result.created is False
     assert store.count() == 0
     assert not (tmp_path / "history.sqlite3").exists()
+    assert not (tmp_path / "monitor_state.sqlite3").exists()
     assert len(sink.sent) == 0
 
 
@@ -190,6 +212,10 @@ def test_monitor_cli_json(monkeypatch, capsys, tmp_path) -> None:
     )
     monkeypatch.setenv(
         "JARVIS_ALERT_LOG", str(tmp_path / "alerts.log")
+    )
+    monkeypatch.setenv(
+        "JARVIS_MONITOR_STATE_DB",
+        str(tmp_path / "monitor_state.sqlite3"),
     )
     monkeypatch.setattr(
         "jarvis_ext.monitor.runner.build_snapshot",
@@ -209,9 +235,11 @@ def test_monitor_cli_dry_run_writes_nothing(monkeypatch, capsys, tmp_path) -> No
     history = tmp_path / "history.sqlite3"
     state = tmp_path / "state.sqlite3"
     log = tmp_path / "alerts.log"
+    monitor_state = tmp_path / "monitor_state.sqlite3"
     monkeypatch.setenv("JARVIS_SNAPSHOT_DB", str(history))
     monkeypatch.setenv("JARVIS_ALERT_STATE_DB", str(state))
     monkeypatch.setenv("JARVIS_ALERT_LOG", str(log))
+    monkeypatch.setenv("JARVIS_MONITOR_STATE_DB", str(monitor_state))
     monkeypatch.setattr(
         "jarvis_ext.monitor.runner.build_snapshot",
         _SnapshotBuilder(_Snapshot()),
@@ -226,6 +254,7 @@ def test_monitor_cli_dry_run_writes_nothing(monkeypatch, capsys, tmp_path) -> No
     assert not history.exists()
     assert not state.exists()
     assert not log.exists()
+    assert not monitor_state.exists()
 
 
 def test_monitor_cli_status_after_run(monkeypatch, capsys, tmp_path) -> None:
@@ -237,6 +266,10 @@ def test_monitor_cli_status_after_run(monkeypatch, capsys, tmp_path) -> None:
     )
     monkeypatch.setenv(
         "JARVIS_ALERT_LOG", str(tmp_path / "alerts.log")
+    )
+    monkeypatch.setenv(
+        "JARVIS_MONITOR_STATE_DB",
+        str(tmp_path / "monitor_state.sqlite3"),
     )
     monkeypatch.setattr(
         "jarvis_ext.monitor.runner.build_snapshot",

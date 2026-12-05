@@ -8,6 +8,7 @@ from typing import Any
 
 from jarvis_ext.alerts.policy import AlertParameters
 from jarvis_ext.alerts.types import SEVERITY_RANK, AlertSeverity
+from jarvis_ext.monitor.schedule import ScheduleParameters
 
 try:
     import tomllib
@@ -69,6 +70,7 @@ class AlertSettings:
 class MonitorConfig:
     monitor: MonitorParameters = MonitorParameters()
     alerts: AlertSettings = AlertSettings()
+    schedule: ScheduleParameters = ScheduleParameters()
 
     def to_dict(self) -> dict[str, object]:
         return asdict(self)
@@ -86,7 +88,12 @@ def load_monitor_config(path: str | Path) -> MonitorConfig:
 
     monitor = _parse_monitor(data.get("monitor", {}))
     alerts = _parse_alerts(data.get("alerts", {}))
-    return MonitorConfig(monitor=monitor, alerts=alerts)
+    schedule = _parse_schedule(data.get("schedule", {}))
+    return MonitorConfig(
+        monitor=monitor,
+        alerts=alerts,
+        schedule=schedule,
+    )
 
 
 def _parse_monitor(value: object) -> MonitorParameters:
@@ -145,6 +152,84 @@ def _parse_alerts(value: object) -> AlertSettings:
     )
 
 
+def _parse_schedule(value: object) -> ScheduleParameters:
+    if value is None:
+        return ScheduleParameters()
+    if not isinstance(value, dict):
+        raise ValueError("[schedule] must be a table.")
+    _reject_unknown(
+        value,
+        {
+            "enabled",
+            "session_aware",
+            "base_interval_minutes",
+            "hot_interval_minutes",
+            "event_hot_before_minutes",
+            "event_hot_after_minutes",
+            "stale_after_hours",
+            "error_retry_minutes",
+            "max_credits_per_day",
+            "credits_per_run",
+        },
+        "schedule",
+    )
+    defaults = ScheduleParameters()
+    return ScheduleParameters(
+        enabled=_boolean(value, "enabled", defaults.enabled, "schedule"),
+        session_aware=_boolean(
+            value, "session_aware", defaults.session_aware, "schedule"
+        ),
+        base_interval_minutes=_integer(
+            value,
+            "base_interval_minutes",
+            defaults.base_interval_minutes,
+            "schedule",
+        ),
+        hot_interval_minutes=_integer(
+            value,
+            "hot_interval_minutes",
+            defaults.hot_interval_minutes,
+            "schedule",
+        ),
+        event_hot_before_minutes=_integer(
+            value,
+            "event_hot_before_minutes",
+            defaults.event_hot_before_minutes,
+            "schedule",
+        ),
+        event_hot_after_minutes=_integer(
+            value,
+            "event_hot_after_minutes",
+            defaults.event_hot_after_minutes,
+            "schedule",
+        ),
+        stale_after_hours=_integer(
+            value,
+            "stale_after_hours",
+            defaults.stale_after_hours,
+            "schedule",
+        ),
+        error_retry_minutes=_integer(
+            value,
+            "error_retry_minutes",
+            defaults.error_retry_minutes,
+            "schedule",
+        ),
+        max_credits_per_day=_integer(
+            value,
+            "max_credits_per_day",
+            defaults.max_credits_per_day,
+            "schedule",
+        ),
+        credits_per_run=_integer(
+            value,
+            "credits_per_run",
+            defaults.credits_per_run,
+            "schedule",
+        ),
+    )
+
+
 def _reject_unknown(
     value: dict[str, Any],
     allowed: set[str],
@@ -164,17 +249,28 @@ def _string(value: dict[str, Any], key: str, default: str) -> str:
     return raw
 
 
-def _integer(value: dict[str, Any], key: str, default: int) -> int:
+def _integer(
+    value: dict[str, Any],
+    key: str,
+    default: int,
+    section: str = "monitor",
+) -> int:
     raw = value.get(key, default)
     if isinstance(raw, bool) or not isinstance(raw, int):
-        raise ValueError(f"[monitor] {key} must be an integer.")
+        raise ValueError(f"[{section}] {key} must be an integer.")
     return raw
 
 
-def _boolean(value: dict[str, Any], key: str, default: bool) -> bool:
+def _boolean(
+    value: dict[str, Any],
+    key: str,
+    default: bool,
+    section: str | None = None,
+) -> bool:
     raw = value.get(key, default)
     if not isinstance(raw, bool):
-        raise ValueError(f"{key} must be a boolean.")
+        prefix = f"[{section}] " if section else ""
+        raise ValueError(f"{prefix}{key} must be a boolean.")
     return raw
 
 
@@ -193,5 +289,6 @@ __all__ = [
     "AlertSettings",
     "MonitorConfig",
     "MonitorParameters",
+    "ScheduleParameters",
     "load_monitor_config",
 ]

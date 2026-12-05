@@ -387,11 +387,34 @@ def _cmd_history(args: argparse.Namespace) -> int:
     return 0
 
 
+def _print_schedule(decision: object | None, *, checked: bool) -> None:
+    if decision is None:
+        print("monitor skipped: no schedule decision.", file=sys.stderr)
+        return
+    if getattr(decision, "due", False):
+        label = "due" if checked else "ready"
+    else:
+        label = "not due"
+    next_due = getattr(decision, "next_due_at", None)
+    next_due_text = next_due.isoformat() if next_due else "none"
+    print(
+        f"monitor {label}: {decision.reason} "
+        f"session={decision.session} "
+        f"credits={decision.credits_today}/"
+        f"{decision.credits_today + decision.credits_remaining} "
+        f"next_due={next_due_text}"
+    )
+
+
 def _cmd_monitor_run(args: argparse.Namespace) -> int:
     from jarvis_ext.alerts import AlertError
     from jarvis_ext.data.price import PriceError
     from jarvis_ext.history import HistoryError
-    from jarvis_ext.monitor import MonitorRunner, load_monitor_config
+    from jarvis_ext.monitor import (
+        MonitorError,
+        MonitorRunner,
+        load_monitor_config,
+    )
     from jarvis_ext.snapshot import SnapshotError, render_text
     from jarvis_ext.ta import TAError
 
@@ -400,10 +423,14 @@ def _cmd_monitor_run(args: argparse.Namespace) -> int:
         result = MonitorRunner(config).run(
             dry_run=args.dry_run,
             notify=not args.no_alert,
+            force=args.force,
+            ignore_budget=args.ignore_budget,
+            check=args.check,
         )
     except (
         AlertError,
         HistoryError,
+        MonitorError,
         PriceError,
         SnapshotError,
         TAError,
@@ -429,6 +456,10 @@ def _cmd_monitor_run(args: argparse.Namespace) -> int:
         )
         return 0 if _monitor_ok(result) else 1
 
+    if result.skipped or result.snapshot is None:
+        _print_schedule(result.decision, checked=args.check)
+        return 0
+
     print(render_text(result.snapshot), end="")
     if result.saved is None:
         print("dry run: snapshot was not saved.", file=sys.stderr)
@@ -450,6 +481,8 @@ def _cmd_monitor_run(args: argparse.Namespace) -> int:
 
 
 def _cmd_monitor_status(args: argparse.Namespace) -> int:
+    from datetime import datetime, timezone
+
     from jarvis_ext.alerts import (
         AlertError,
         AlertStateStore,
@@ -461,7 +494,13 @@ def _cmd_monitor_status(args: argparse.Namespace) -> int:
         SnapshotStore,
         default_history_path,
     )
-    from jarvis_ext.monitor import load_monitor_config
+    from jarvis_ext.monitor import (
+        MonitorError,
+        MonitorStateStore,
+        SchedulingPolicy,
+        default_monitor_state_path,
+        load_monitor_config,
+    )
 
     try:
         config = load_monitor_config(_CONFIG_PATH)
@@ -471,7 +510,20 @@ def _cmd_monitor_status(args: argparse.Namespace) -> int:
         state = AlertStateStore(default_alert_state_path())
         pending = state.pending_count()
         last_sent = state.latest_sent_at()
-    except (AlertError, HistoryError, ValueError) as exc:
+        monitor_state = MonitorStateStore(
+            default_monitor_state_path()
+        ).load()
+        decision = SchedulingPolicy(config.schedule).evaluate(
+            now=datetime.now(timezone.utc),
+            state=monitor_state,
+            latest=latest,
+        )
+    except (
+        AlertError,
+        HistoryError,
+        MonitorError,
+        ValueError,
+    ) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 1
 
@@ -486,16 +538,50 @@ def _cmd_monitor_status(args: argparse.Namespace) -> int:
             "pending": pending,
             "last_sent_at": last_sent.isoformat() if last_sent else None,
         },
+        "schedule": config.schedule.to_dict(),
+        "schedule_state": monitor_state.to_dict(),
+        "decision": decision.to_dict(),
     }
     if args.format == "json":
         print(json.dumps(payload, ensure_ascii=True, indent=2, default=str))
         return 0
 
     monitor = config.monitor
+    schedule = config.schedule
     print(
         f"Monitor: {monitor.symbol} {monitor.interval} "
         f"min={monitor.min_severity} "
         f"cooldown={monitor.cooldown_minutes}m"
+    )
+    print(
+        f"Schedule: {'enabled' if schedule.enabled else 'disabled'} "
+        f"session_aware={schedule.session_aware} "
+        f"base={schedule.base_interval_minutes}m "
+        f"hot={schedule.hot_interval_minutes}m "
+        f"budget={schedule.max_credits_per_day}/day"
+    )
+    print(
+        f"Session: {decision.session} | "
+        f"due={'yes' if decision.due else 'no'} ({decision.reason}) | "
+        f"next_due={_fmt_time(decision.next_due_at)} | "
+        f"next_event={_fmt_time(decision.next_event_at)}"
+    )
+    print(
+        f"Runs today: {monitor_state.runs_today} | "
+        f"Credits today: {decision.credits_today}/"
+        f"{schedule.max_credits_per_day}"
+    )
+    print(
+        f"Last attempt: {_fmt_time(monitor_state.last_attempt_at)} | "
+        f"Last success: {_fmt_time(monitor_state.last_success_at)}"
+    )
+    print(
+        f"Last error: {_fmt_time(monitor_state.last_error_at)}"
+        + (
+            f" ({monitor_state.last_error})"
+            if monitor_state.last_error
+            else ""
+        )
     )
     print(
         f"Telegram: "
@@ -516,6 +602,13 @@ def _cmd_monitor_status(args: argparse.Namespace) -> int:
         + (last_sent.isoformat() if last_sent else "never")
     )
     return 0
+
+
+def _fmt_time(value: object | None) -> str:
+    if value is None:
+        return "never"
+    iso = getattr(value, "isoformat", None)
+    return iso() if callable(iso) else str(value)
 
 
 def _monitor_ok(result: object) -> bool:
@@ -660,6 +753,21 @@ def main(argv: list[str] | None = None) -> int:
         "--no-alert",
         action="store_true",
         help="Save the snapshot but do not deliver alerts.",
+    )
+    monitor_run.add_argument(
+        "--check",
+        action="store_true",
+        help="Report whether the schedule is due without fetching.",
+    )
+    monitor_run.add_argument(
+        "--force",
+        action="store_true",
+        help="Ignore the schedule interval and market session.",
+    )
+    monitor_run.add_argument(
+        "--ignore-budget",
+        action="store_true",
+        help="Ignore the daily credit budget.",
     )
     monitor_run.add_argument(
         "--format", choices=["text", "json"], default="text"

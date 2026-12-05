@@ -1,7 +1,8 @@
 [CmdletBinding(SupportsShouldProcess = $true)]
 param(
     [ValidateRange(5, 1440)]
-    [int]$IntervalMinutes = 30,
+    [Alias("IntervalMinutes")]
+    [int]$HeartbeatMinutes = 15,
     [string]$TaskName = "JARVIS Gold Monitor",
     [switch]$Uninstall
 )
@@ -36,7 +37,7 @@ $triggers = @(
     (New-ScheduledTaskTrigger `
         -Once `
         -At (Get-Date).AddMinutes(1) `
-        -RepetitionInterval (New-TimeSpan -Minutes $IntervalMinutes) `
+        -RepetitionInterval (New-TimeSpan -Minutes $HeartbeatMinutes) `
         -RepetitionDuration (New-TimeSpan -Days 3650))
 )
 
@@ -58,12 +59,12 @@ if ($PSCmdlet.ShouldProcess($TaskName, "Register scheduled task")) {
         -Trigger $triggers `
         -Settings $settings `
         -Principal $principal `
-        -Description "Run the local JARVIS Gold Snapshot monitor every $IntervalMinutes minutes." `
+        -Description "Check the local JARVIS Gold Snapshot monitor every $HeartbeatMinutes minutes." `
         -Force `
         -ErrorAction Stop | Out-Null
     $registered = Get-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue
     if ($null -eq $registered) {
         throw "Scheduled task registration did not persist: $TaskName"
     }
-    Write-Host "Registered scheduled task: $TaskName (every $IntervalMinutes minutes)"
+    Write-Host "Registered scheduled task: $TaskName (heartbeat every $HeartbeatMinutes minutes)"
 }
