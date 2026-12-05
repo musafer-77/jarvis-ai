@@ -17,7 +17,7 @@ if ($Uninstall) {
         exit 0
     }
     if ($PSCmdlet.ShouldProcess($TaskName, "Unregister scheduled task")) {
-        Unregister-ScheduledTask -TaskName $TaskName -Confirm:$false
+        Unregister-ScheduledTask -TaskName $TaskName -Confirm:$false -ErrorAction Stop
         Write-Host "Removed scheduled task: $TaskName"
     }
     exit 0
@@ -59,6 +59,11 @@ if ($PSCmdlet.ShouldProcess($TaskName, "Register scheduled task")) {
         -Settings $settings `
         -Principal $principal `
         -Description "Run the local JARVIS Gold Snapshot monitor every $IntervalMinutes minutes." `
-        -Force | Out-Null
+        -Force `
+        -ErrorAction Stop | Out-Null
+    $registered = Get-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue
+    if ($null -eq $registered) {
+        throw "Scheduled task registration did not persist: $TaskName"
+    }
     Write-Host "Registered scheduled task: $TaskName (every $IntervalMinutes minutes)"
 }

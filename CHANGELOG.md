@@ -4,6 +4,13 @@ Append-only. Newest under "Unreleased".
 
 ## Unreleased
 
+### 2026-12-05 - Verification: scheduled monitor task and live run
+- Registered the Windows Task Scheduler job `JARVIS Gold Monitor` (at logon plus 30-minute repetition, `StartWhenAvailable`, `IgnoreNew`) after an elevated run; confirmed `State=Ready` and the expected action/triggers.
+- Triggered one scheduled execution: `LastTaskResult=0`, history advanced from 2 to 3 records, and `monitor status` reported the new snapshot with 0 pending alerts (low severity; first-run alerts disabled).
+- Manual live runs saved history: `monitor run --dry-run` wrote nothing, and `monitor run --no-alert`/`monitor run` saved snapshots. One first-attempt Twelve Data fetch failed transiently and succeeded on retry.
+- Fixed `scripts/install-monitor-task.ps1` to fail loudly (`-ErrorAction Stop` plus a post-registration lookup) instead of printing "Registered" after an `Access is denied` error.
+- Task registration requires an elevated shell on this machine (non-elevated `Register-ScheduledTask` and `schtasks` both return access denied). Telegram live delivery remains unverified (disabled/not configured).
+
 ### 2026-12-05 - Phase 1: scheduled monitoring and local-first alerts
 - Added `jarvis_ext/monitor/`: TOML-backed `MonitorConfig`/`MonitorParameters`, validation, and `MonitorRunner` for one-shot build/save/change/alert orchestration.
 - Added `jarvis_ext/snapshot/run.py::build_snapshot()` as the shared composition root; `snapshot` now uses it.
