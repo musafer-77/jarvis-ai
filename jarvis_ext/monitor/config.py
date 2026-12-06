@@ -70,7 +70,6 @@ class AlertSettings:
             ("high_cooldown_minutes", self.high_cooldown_minutes),
             ("normal_cooldown_minutes", self.normal_cooldown_minutes),
             ("info_cooldown_minutes", self.info_cooldown_minutes),
-            ("escalation_floor_minutes", self.escalation_floor_minutes),
         ):
             if (
                 isinstance(value, bool)
@@ -81,12 +80,20 @@ class AlertSettings:
                     f"alerts {name} must be between 0 and 10080."
                 )
         if (
-            isinstance(self.escalate_after_suppressions, bool)
-            or not isinstance(self.escalate_after_suppressions, int)
-            or not 0 <= self.escalate_after_suppressions <= 100
+            isinstance(self.escalation_floor_minutes, bool)
+            or not isinstance(self.escalation_floor_minutes, int)
+            or not 1 <= self.escalation_floor_minutes <= 7 * 24 * 60
         ):
             raise ValueError(
-                "alerts escalate_after_suppressions must be between 0 and 100."
+                "alerts escalation_floor_minutes must be between 1 and 10080."
+            )
+        if (
+            isinstance(self.escalate_after_suppressions, bool)
+            or not isinstance(self.escalate_after_suppressions, int)
+            or not 1 <= self.escalate_after_suppressions <= 100
+        ):
+            raise ValueError(
+                "alerts escalate_after_suppressions must be between 1 and 100."
             )
 
     def alert_parameters(self) -> AlertParameters:

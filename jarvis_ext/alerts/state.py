@@ -30,7 +30,7 @@ CREATE TABLE IF NOT EXISTS alert_deliveries (
     sent_at         TEXT,
     error           TEXT,
     payload_json    TEXT NOT NULL,
-    PRIMARY KEY (fingerprint, sink)
+    PRIMARY KEY (fingerprint, sink, priority)
 );
 
 CREATE TABLE IF NOT EXISTS alert_conditions (
@@ -279,20 +279,14 @@ class AlertStateStore:
                         first_seen_at, last_attempt_at, sent_at, error,
                         payload_json
                     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                    ON CONFLICT(fingerprint, sink) DO UPDATE SET
+                    ON CONFLICT(fingerprint, sink, priority) DO UPDATE SET
                         record_id = excluded.record_id,
                         severity = excluded.severity,
-                        priority = CASE
-                            WHEN excluded.sent_at IS NOT NULL
-                            THEN excluded.priority
-                            ELSE alert_deliveries.priority
-                        END,
                         last_attempt_at = excluded.last_attempt_at,
-                        sent_at = CASE
-                            WHEN excluded.sent_at IS NOT NULL
-                            THEN excluded.sent_at
-                            ELSE alert_deliveries.sent_at
-                        END,
+                        sent_at = COALESCE(
+                            excluded.sent_at,
+                            alert_deliveries.sent_at
+                        ),
                         error = excluded.error,
                         payload_json = excluded.payload_json
                     """,
@@ -464,16 +458,33 @@ class AlertStateStore:
             if version == 0:
                 raise AlertError("alert state schema is not initialized.")
             return
-        conn.executescript(_SCHEMA)
         columns = {
             str(row[1])
             for row in conn.execute("PRAGMA table_info(alert_deliveries)")
         }
-        if "priority" not in columns:
+        if version == 1 and columns and "priority" not in columns:
             conn.execute(
                 "ALTER TABLE alert_deliveries "
-                "ADD COLUMN priority TEXT NOT NULL DEFAULT 'high'"
+                "RENAME TO alert_deliveries_v1"
             )
+            conn.executescript(_SCHEMA)
+            conn.execute(
+                """
+                INSERT INTO alert_deliveries (
+                    fingerprint, sink, record_id, severity, priority,
+                    first_seen_at, last_attempt_at, sent_at, error,
+                    payload_json
+                )
+                SELECT
+                    fingerprint, sink, record_id, severity, 'high',
+                    first_seen_at, last_attempt_at, sent_at, error,
+                    payload_json
+                FROM alert_deliveries_v1
+                """
+            )
+            conn.execute("DROP TABLE alert_deliveries_v1")
+        else:
+            conn.executescript(_SCHEMA)
         conn.execute(
             "CREATE INDEX IF NOT EXISTS idx_alert_sent_at "
             "ON alert_deliveries(sent_at)"

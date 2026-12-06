@@ -123,11 +123,16 @@ class AlertService:
     ) -> AlertPriority:
         if condition is None:
             return base
-        return max(
-            base,
-            condition.last_priority,
-            key=lambda item: PRIORITY_RANK[item],
-        )
+        if PRIORITY_RANK[condition.last_priority] <= PRIORITY_RANK[base]:
+            return base
+        if condition.last_escalated_at is None:
+            return base
+        if (
+            condition.last_sent_at is not None
+            and condition.last_sent_at >= condition.last_escalated_at
+        ):
+            return base
+        return condition.last_priority
 
     def _should_escalate(
         self,
@@ -140,21 +145,19 @@ class AlertService:
         params = self._policy.params
         if priority == "critical":
             return False
-        if params.escalate_after_suppressions <= 0:
-            return False
         if suppressed_count < params.escalate_after_suppressions:
             return False
-        if params.escalation_floor_minutes <= 0:
+        references: list[datetime] = []
+        if condition is not None:
+            if condition.last_escalated_at is not None:
+                references.append(condition.last_escalated_at)
+            if condition.last_sent_at is not None:
+                references.append(condition.last_sent_at)
+        if last_sent_at is not None:
+            references.append(last_sent_at)
+        if not references:
             return True
-        reference = (
-            condition.last_escalated_at
-            if condition is not None
-            and condition.last_escalated_at is not None
-            else last_sent_at
-        )
-        if reference is None:
-            return True
-        elapsed = (now - reference).total_seconds()
+        elapsed = (now - max(references)).total_seconds()
         return elapsed >= params.escalation_floor_minutes * 60
 
     def _with_priority(

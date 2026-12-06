@@ -133,14 +133,15 @@ def test_policy_suppresses_duplicate_and_first_run() -> None:
     )
 
 
-def test_policy_can_alert_on_first_run_blackout() -> None:
-    current = _record(event_blackout=True)
+def test_policy_can_alert_on_first_run_without_blackout() -> None:
+    current = _record(event_blackout=False)
     alert = AlertPolicy(
         AlertParameters(notify_on_first_run=True)
     ).evaluate(None, current, (), created=True)
 
     assert alert is not None
     assert alert.severity == "high"
+    assert alert.priority == "high"
     assert "Baseline snapshot" in alert.body
 
 
@@ -476,7 +477,12 @@ def test_service_escalates_persistent_condition(tmp_path) -> None:
     now[0] = NOW + timedelta(minutes=122)
     capped = service.process(previous, current, changes, created=True)
     assert capped.suppressed == "cooldown"
-    assert capped.suppressed_priority == "critical"
+    assert capped.suppressed_priority == "high"
+
+    now[0] = NOW + timedelta(minutes=362)
+    resumed = service.process(previous, current, changes, created=True)
+    assert resumed.alert is not None
+    assert resumed.alert.priority == "high"
 
 
 def test_service_escalation_floor_blocks_early_escalation(tmp_path) -> None:
@@ -507,6 +513,56 @@ def test_service_escalation_floor_blocks_early_escalation(tmp_path) -> None:
         assert report.alert is None
 
     now[0] = NOW + timedelta(minutes=121)
+    escalated = service.process(previous, current, changes, created=True)
+    assert escalated.alert is not None
+    assert escalated.alert.priority == "critical"
+
+
+def test_service_escalation_floor_uses_latest_send(tmp_path) -> None:
+    now = [NOW]
+    log = _Sink("log")
+    state = AlertStateStore(tmp_path / "state.sqlite3")
+    service = AlertService(
+        AlertPolicy(
+            AlertParameters(
+                high_cooldown_minutes=1000,
+                escalate_after_suppressions=3,
+                escalation_floor_minutes=120,
+            )
+        ),
+        state,
+        (log,),
+        now=lambda: now[0],
+    )
+    previous = _record(id=1)
+    current = _record(id=2, bias="buy_bias")
+    changes = detect_changes(previous, current)
+    service.process(previous, current, changes, created=True)
+
+    now[0] = NOW + timedelta(minutes=1)
+    service.process(previous, current, changes, created=True)
+    now[0] = NOW + timedelta(minutes=2)
+    service.process(previous, current, changes, created=True)
+
+    log.fail = True
+    now[0] = NOW + timedelta(minutes=121)
+    failed = service.process(previous, current, changes, created=True)
+    assert failed.alert is not None
+    assert failed.alert.priority == "critical"
+    assert all(not item.ok for item in failed.deliveries)
+
+    log.fail = False
+    now[0] = NOW + timedelta(minutes=122)
+    retried = service.process(previous, current, changes, created=True)
+    assert any(item.ok for item in retried.retried)
+
+    for minutes in (123, 124, 240, 241):
+        now[0] = NOW + timedelta(minutes=minutes)
+        report = service.process(previous, current, changes, created=True)
+        assert report.suppressed == "cooldown"
+        assert report.suppressed_priority == "high"
+
+    now[0] = NOW + timedelta(minutes=242)
     escalated = service.process(previous, current, changes, created=True)
     assert escalated.alert is not None
     assert escalated.alert.priority == "critical"
@@ -556,6 +612,21 @@ def test_state_migrates_v1_schema_to_v2(tmp_path) -> None:
             )
             """
         )
+        conn.execute(
+            """
+            INSERT INTO alert_deliveries (
+                fingerprint, sink, record_id, severity, first_seen_at,
+                last_attempt_at, sent_at, error, payload_json
+            ) VALUES (
+                'legacy', 'log', 1, 'high', ?, ?, ?, NULL, '{}'
+            )
+            """,
+            (
+                NOW.isoformat(),
+                NOW.isoformat(),
+                NOW.isoformat(),
+            ),
+        )
         conn.execute("PRAGMA user_version = 1")
         conn.commit()
     finally:
@@ -573,10 +644,17 @@ def test_state_migrates_v1_schema_to_v2(tmp_path) -> None:
             "SELECT 1 FROM sqlite_master "
             "WHERE type = 'table' AND name = 'alert_conditions'"
         ).fetchone()
+        legacy = conn.execute(
+            "SELECT priority, sent_at FROM alert_deliveries "
+            "WHERE fingerprint = 'legacy'"
+        ).fetchone()
     finally:
         conn.close()
     assert version == 2
     assert table is not None
+    assert legacy is not None
+    assert legacy[0] == "high"
+    assert legacy[1] == NOW.isoformat()
 
 
 def test_state_failed_higher_priority_does_not_mark_sent(tmp_path) -> None:
