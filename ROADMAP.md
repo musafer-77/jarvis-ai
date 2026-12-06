@@ -39,7 +39,7 @@ hardware/model loop → OpenJarvis config → data adapters → deterministic to
 5. (Done) Observed post-release moves: 15-minute completed bars, 30m/2h windows, overlap detection, context-only; `gold_snapshot_v5`.
 6. (Done) Local snapshot history: SQLite store, opt-in `snapshot --save`, `history` text/JSON, deterministic changes.
 7. (Done) Scheduled monitor + local-first alerts: Windows Task Scheduler script, `monitor run`/`status`, high-only policy, cooldown/dedupe, SQLite delivery state/retries, JSONL log, optional Telegram (ADR-025).
-8. (Done) Adaptive session-aware monitoring: due gate, America/New_York session gating, high-impact event hot windows, daily credit budget, local monitor state, `--check`/`--force`/`--ignore-budget` (ADR-026). The installer defaults to a 15-minute heartbeat; the registered task is still 30 minutes until re-registered elevated.
+8. (Done) Adaptive session-aware monitoring: due gate, America/New_York session gating, high-impact event hot windows, daily credit budget, local monitor state, `--check`/`--force`/`--ignore-budget` (ADR-026). The installer and the registered task now use a 15-minute heartbeat (re-registered elevated on 2026-12-06).
 
 ## First milestone (v0) — why
 
@@ -57,5 +57,5 @@ Prove the three riskiest unknowns before scaling: (1) does LFM3 run acceptably o
 - Forex Factory excluded: terms prohibit copying/redistribution and it lacks actuals.
 - Adaptive event windows read the latest saved snapshot payload, so a newly announced event may not trigger hot cadence until the next run; a dedicated calendar poll is future work.
 - The daily credit budget uses an estimated 3-4 credits per snapshot; the cap is approximate.
-- The 15-minute heartbeat requires an elevated Task Scheduler re-registration; the currently registered task is still 30 minutes.
+- The 15-minute heartbeat was re-registered on 2026-12-06; future changes to the task still require an elevated Task Scheduler registration.
 - Small-model reasoning quality (mitigate with deterministic tools).

@@ -1,7 +1,7 @@
 # ARCHITECTURE — JARVIS AI
 
 > **Status legend:** `PLANNED` = designed, not built. `IMPLEMENTED` = built and verified.
-> As of the adaptive-monitoring slice, engine wiring, the price/macro/calendar/news/release adapters, the deterministic TA core, **Gold Snapshot v5**, **scheduled-event risk**, **news context**, **release-surprise context**, **observed post-release moves**, **local snapshot history**, **scheduled monitor runs**, **local-first alerts**, and **adaptive session-aware scheduling** are **IMPLEMENTED** (the installer defaults to a 15-minute heartbeat; the registered task is still 30 minutes until it is re-registered elevated); every item marked **PLANNED** is not built.
+> As of the adaptive-monitoring slice, engine wiring, the price/macro/calendar/news/release adapters, the deterministic TA core, **Gold Snapshot v5**, **scheduled-event risk**, **news context**, **release-surprise context**, **observed post-release moves**, **local snapshot history**, **scheduled monitor runs**, **local-first alerts**, and **adaptive session-aware scheduling** are **IMPLEMENTED** (the installer and the registered task both use a 15-minute heartbeat; re-registered elevated on 2026-12-06); every item marked **PLANNED** is not built.
 
 ---
 
@@ -188,7 +188,7 @@ without fetching; `--force` ignores interval/session; `--ignore-budget` bypasses
 session/due/next due, runs, credits, last attempt/success/error, history, pending deliveries, and
 the last send. The Windows Task Scheduler script registers `jarvis monitor run` at logon and every
 15 minutes with `StartWhenAvailable` and `IgnoreNew`; catch-up after sleep is delegated to Task
-Scheduler. The currently registered task still uses 30 minutes until it is re-registered elevated.
+Scheduler. The registered task was updated to the 15-minute heartbeat on 2026-12-06.
 
 Alert rules: an alert is created only for a newly saved snapshot with at least one high-severity
 change. Medium/low changes are ignored by default. Each alert gets a deterministic fingerprint,

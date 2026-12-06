@@ -5,15 +5,20 @@ Append-only. Newest under "Unreleased".
 ## Unreleased
 
 ### 2026-12-05 - Phase 1: adaptive session-aware monitoring
-- Added `jarvis_ext/monitor/schedule.py`: deterministic due policy (first run, high-impact event hot window, market closed, daily credit budget, error backoff, stale catch-up, base interval), America/New_York session gating with a fixed UTC-5 fallback, and `--check`/`--force`/`--ignore-budget` behavior.
+- Added `jarvis_ext/monitor/schedule.py`: deterministic due policy (first run, high-impact event hot window, market closed, daily credit budget, error backoff, stale catch-up, base interval), America/New_York session gating with a DST-aware fallback, and `--check`/`--force`/`--ignore-budget` behavior.
 - Added `jarvis_ext/monitor/state.py`, `paths.py`, and `errors.py`: local SQLite monitor state (schema `user_version=1`) for runs/credits/last attempt/success/error, `JARVIS_MONITOR_STATE_DB`, and a repository-path guard.
 - Added `[schedule]` defaults and `MonitorConfig.schedule`; `MonitorRunner` now records success/skip/error and returns the schedule decision, skipped flag, and configured per-run credits.
 - `monitor run` gained `--check`, `--force`, and `--ignore-budget`; `monitor status` reports session, due reason, next due/event, runs, credits, and last attempt/success/error.
-- Updated `scripts/install-monitor-task.ps1` to a 15-minute heartbeat default (`-HeartbeatMinutes`, alias `-IntervalMinutes`). The registered task is still at 30 minutes because the elevated re-registration was canceled at UAC.
+- Updated `scripts/install-monitor-task.ps1` to a 15-minute heartbeat default (`-HeartbeatMinutes`, alias `-IntervalMinutes`). The registered task was still at 30 minutes at the time because the elevated re-registration was canceled at UAC; it was re-registered on 2026-12-06.
 - Added `tests/test_schedule.py` and updated monitor/CLI tests; 284 pytest tests pass; `ruff check jarvis_ext tests` and `compileall` are clean.
 - Live verification: a scheduled run saved history record #4 and monitor state with 4 credits; an immediate manual `monitor run` and `monitor run --check` skipped with `market_closed`.
 - Review fixes (`db98c9b`): due-gate order now matches the approved order (first run, hot, closed, budget, error, force, stale, base); `--force` respects the budget and a recent error backoff; removed the blackout-without-event hot trigger; credits use the configured `credits_per_run`; added a DST-aware fallback and shared UTC helpers; added CLI `--check`/`--force` and runner skip tests.
 - Added ADR-026 and updated architecture, roadmap, tasks, todo, project status, and handoff. Committed as `b30d136`; review fixes `db98c9b`.
+
+### 2026-12-06 - Re-registered monitor task at 15-minute heartbeat
+- Re-ran `scripts/install-monitor-task.ps1` elevated; `JARVIS Gold Monitor` is `State=Ready`, the time trigger repeats every `PT15M`, and a manual run returned `LastTaskResult=0`.
+- `monitor status` confirmed the scheduled run used the new code: `last_reason=market_closed`, `last_skip_at=2026-12-06T04:10:05+00:00`, history still at 4 records, 0 credits spent.
+- Updated handoff/progress/tasks/todo/architecture/roadmap/ADR-026 status to reflect the active 15-minute heartbeat.
 
 ### 2026-12-05 - Verification: scheduled monitor task and live run
 - Registered the Windows Task Scheduler job `JARVIS Gold Monitor` (at logon plus 30-minute repetition, `StartWhenAvailable`, `IgnoreNew`) after an elevated run; confirmed `State=Ready` and the expected action/triggers.
