@@ -4,6 +4,14 @@ Append-only. Newest under "Unreleased".
 
 ## Unreleased
 
+### 2026-12-06 - Phase 1: alert priority tiers and escalation
+- Added `AlertPriority` (`info`/`normal`/`high`/`critical`), priority mapping, and `Alert.priority`/`AlertReport.suppressed_priority`.
+- Added routing: JSONL log minimum `info`, Telegram minimum `high`; the local log remains the guaranteed delivery path.
+- Added per-tier cooldowns (critical 60, high 360, normal 720, info 1440 minutes) and persistent escalation after three cooldown suppressions, one tier per escalation, a 120-minute floor, capped at critical; no recovery notices yet.
+- Added `alert_conditions` and a `priority` column on `alert_deliveries` (schema v2) with a v1→v2 migration on the next write; `AlertStateStore.ensure_schema()` runs before priority-aware reads. A failed higher-priority delivery does not mark the condition sent.
+- Moved alert policy keys from `[monitor]` to `[alerts]` (`min_severity`, `notify_on_first_run`, `log_min_priority`, `telegram_min_priority`, per-tier cooldowns, escalation settings); unknown keys are rejected. `monitor status` now reports priorities, cooldowns, escalation, and conditions.
+- Added ADR-027 and updated architecture, roadmap, tasks, todo, project status, and handoff; 294 pytest tests pass; `ruff check jarvis_ext tests` and `compileall` are clean.
+
 ### 2026-12-05 - Phase 1: adaptive session-aware monitoring
 - Added `jarvis_ext/monitor/schedule.py`: deterministic due policy (first run, high-impact event hot window, market closed, daily credit budget, error backoff, stale catch-up, base interval), America/New_York session gating with a DST-aware fallback, and `--check`/`--force`/`--ignore-budget` behavior.
 - Added `jarvis_ext/monitor/state.py`, `paths.py`, and `errors.py`: local SQLite monitor state (schema `user_version=1`) for runs/credits/last attempt/success/error, `JARVIS_MONITOR_STATE_DB`, and a repository-path guard.

@@ -24,7 +24,7 @@ hardware/model loop → OpenJarvis config → data adapters → deterministic to
 | 9 | Fed intelligence (events, speeches, FedWatch snapshots, repricing) | PLANNED |
 | 10 | Global intelligence (WorldMonitor integration, timelines, corroboration) | PLANNED |
 | 11 | Master orchestrator (agent selection, synthesis, confidence, alerts) | PLANNED |
-| 12 | Alerting (Telegram, priorities, dedup, cooldowns, escalation, history) | **IN PROGRESS** (local JSONL log + optional Telegram, high-only, dedup/cooldown/retry, adaptive session-aware scheduling; escalation/priority tiers PLANNED) |
+| 12 | Alerting (Telegram, priorities, dedup, cooldowns, escalation, history) | **IN PROGRESS** (local JSONL log + optional Telegram, priority tiers/routing, per-tier cooldowns, persistent escalation, dedup/retry, adaptive session-aware scheduling; desktop delivery/history PLANNED) |
 | 13 | Dashboard (market, news, events, FedWatch, alerts, chat, health) | PLANNED |
 | 14 | Companion mode (personality, tools, research, planning, memory) | PLANNED |
 | 15 | Memory & intelligence review (history, outcomes, pattern eval) | **IN PROGRESS** (local snapshot history; outcome scoring/review PLANNED) |
@@ -40,6 +40,7 @@ hardware/model loop → OpenJarvis config → data adapters → deterministic to
 6. (Done) Local snapshot history: SQLite store, opt-in `snapshot --save`, `history` text/JSON, deterministic changes.
 7. (Done) Scheduled monitor + local-first alerts: Windows Task Scheduler script, `monitor run`/`status`, high-only policy, cooldown/dedupe, SQLite delivery state/retries, JSONL log, optional Telegram (ADR-025).
 8. (Done) Adaptive session-aware monitoring: due gate, America/New_York session gating, high-impact event hot windows, daily credit budget, local monitor state, `--check`/`--force`/`--ignore-budget` (ADR-026). The installer and the registered task now use a 15-minute heartbeat (re-registered elevated on 2026-12-06).
+9. (Done) Alert priority tiers + escalation: `info`/`normal`/`high`/`critical`, log/Telegram routing, per-tier cooldowns, persistent escalation after three suppressions with a 120-minute floor, `alert_conditions` schema v2, and `[alerts]` config (ADR-027).
 
 ## First milestone (v0) — why
 

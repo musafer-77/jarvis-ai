@@ -40,6 +40,7 @@ Phase-level view. Day-to-day actions live in `TODO.md`. Status: TODO / IN PROGRE
 - [x] Verified the Windows scheduled task: registered at logon + 30-minute repetition; one scheduled run completed with `LastTaskResult=0`; Telegram live send still deferred
 - [x] Adaptive session-aware monitoring: 15-minute heartbeat + due gate, America/New_York session gating, high-impact event hot windows, daily credit budget, monitor state (ADR-026)
 - [x] Re-register the Windows scheduled task at a 15-minute heartbeat (elevated; re-registered 2026-12-06; `LastTaskResult=0`)
+- [x] Alert priority tiers + escalation: info/normal/high/critical, log/Telegram routing, per-tier cooldowns, persistent escalation, `alert_conditions` schema v2 (ADR-027)
 - [x] Tests: stale/insufficient/gap/duplicate/provider outage
 - [x] Tests: conflicting signals and partial macro failure
 - [x] Tests: calendar fallback/validation and event-risk rules

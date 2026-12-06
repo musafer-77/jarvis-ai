@@ -509,6 +509,7 @@ def _cmd_monitor_status(args: argparse.Namespace) -> int:
         count = history.count()
         state = AlertStateStore(default_alert_state_path())
         pending = state.pending_count()
+        conditions = state.condition_count()
         last_sent = state.latest_sent_at()
         monitor_state = MonitorStateStore(
             default_monitor_state_path()
@@ -536,6 +537,7 @@ def _cmd_monitor_status(args: argparse.Namespace) -> int:
         },
         "alerts": {
             "pending": pending,
+            "conditions": conditions,
             "last_sent_at": last_sent.isoformat() if last_sent else None,
         },
         "schedule": config.schedule.to_dict(),
@@ -548,10 +550,21 @@ def _cmd_monitor_status(args: argparse.Namespace) -> int:
 
     monitor = config.monitor
     schedule = config.schedule
+    alerts = config.alerts
+    print(f"Monitor: {monitor.symbol} {monitor.interval}")
     print(
-        f"Monitor: {monitor.symbol} {monitor.interval} "
-        f"min={monitor.min_severity} "
-        f"cooldown={monitor.cooldown_minutes}m"
+        f"Alerts: min_severity={alerts.min_severity} "
+        f"log>={alerts.log_min_priority} "
+        f"telegram>={alerts.telegram_min_priority} "
+        f"cooldowns="
+        f"critical:{alerts.critical_cooldown_minutes}m/"
+        f"high:{alerts.high_cooldown_minutes}m/"
+        f"normal:{alerts.normal_cooldown_minutes}m/"
+        f"info:{alerts.info_cooldown_minutes}m"
+    )
+    print(
+        f"Escalation: after={alerts.escalate_after_suppressions} "
+        f"floor={alerts.escalation_floor_minutes}m"
     )
     print(
         f"Schedule: {'enabled' if schedule.enabled else 'disabled'} "
@@ -585,7 +598,7 @@ def _cmd_monitor_status(args: argparse.Namespace) -> int:
     )
     print(
         f"Telegram: "
-        f"{'enabled' if config.alerts.telegram_enabled else 'disabled'} "
+        f"{'enabled' if alerts.telegram_enabled else 'disabled'} "
         f"({'configured' if telegram_configured() else 'not configured'})"
     )
     print(f"History: {count} record{'s' if count != 1 else ''}")
@@ -596,7 +609,7 @@ def _cmd_monitor_status(args: argparse.Namespace) -> int:
         )
     else:
         print("Latest: none")
-    print(f"Pending alerts: {pending}")
+    print(f"Pending alerts: {pending} | Conditions: {conditions}")
     print(
         "Last alert sent: "
         + (last_sent.isoformat() if last_sent else "never")
@@ -626,7 +639,12 @@ def _report_alerts(alerts: object | None) -> None:
         return
     suppressed = getattr(alerts, "suppressed", None)
     if suppressed:
-        print(f"alert suppressed: {suppressed}", file=sys.stderr)
+        priority = getattr(alerts, "suppressed_priority", None)
+        suffix = f" ({priority})" if priority else ""
+        print(
+            f"alert suppressed: {suppressed}{suffix}",
+            file=sys.stderr,
+        )
         return
     deliveries = getattr(alerts, "deliveries", ())
     retried = getattr(alerts, "retried", ())

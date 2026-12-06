@@ -20,16 +20,21 @@ from jarvis_ext.alerts.sinks import (
 )
 from jarvis_ext.alerts.state import (
     SCHEMA_VERSION,
+    AlertCondition,
     AlertStateStore,
     PendingDelivery,
 )
 from jarvis_ext.alerts.types import (
+    PRIORITY_RANK,
     Alert,
     AlertError,
+    AlertPriority,
     AlertReport,
     AlertSeverity,
     DeliveryResult,
     SEVERITY_RANK,
+    next_priority,
+    priority_for_severity,
 )
 
 __all__ = [
@@ -37,9 +42,11 @@ __all__ = [
     "ALERT_STATE_DB_ENV",
     "SCHEMA_VERSION",
     "Alert",
+    "AlertCondition",
     "AlertError",
     "AlertParameters",
     "AlertPolicy",
+    "AlertPriority",
     "AlertReport",
     "AlertService",
     "AlertSeverity",
@@ -47,12 +54,15 @@ __all__ = [
     "AlertStateStore",
     "DeliveryResult",
     "LogAlertSink",
+    "PRIORITY_RANK",
     "PendingDelivery",
     "SEVERITY_RANK",
     "TelegramAlertSink",
     "build_sinks",
     "default_alert_log_path",
     "default_alert_state_path",
+    "next_priority",
+    "priority_for_severity",
     "render_alert_body",
     "render_alert_title",
     "telegram_configured",

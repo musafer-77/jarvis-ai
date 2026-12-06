@@ -42,7 +42,7 @@ Granular, current work. Phase-level view in `TASKS.md`. Updated every feature.
 - [x] Register the Windows scheduled task (elevated) and verify one scheduled run: `State=Ready`, `LastTaskResult=0`, history advanced to 3 records
 - [x] Adaptive session-aware monitoring: 15-minute heartbeat + due gate, session gating, event hot windows, 700-credit daily budget, monitor state (ADR-026)
 - [x] Re-register the Windows task at a 15-minute heartbeat (elevated; re-registered 2026-12-06; `LastTaskResult=0`)
-- [ ] Alert priority tiers + escalation (ADR-027): info/normal/high/critical, routing, per-tier cooldowns, escalate after 3 suppressions, `alert_conditions` schema v2
+- [x] Alert priority tiers + escalation (ADR-027): info/normal/high/critical, routing, per-tier cooldowns, escalate after 3 suppressions, `alert_conditions` schema v2
 - [ ] Live Telegram send verification (optional; sink contract tested with a fake channel)
 - [ ] Release revisions and causal reaction attribution (deferred)
 - [ ] Resolve ShowMyTrades attribution and FXMacroData ToS questions (`OPEN_QUESTIONS` #13/#14)

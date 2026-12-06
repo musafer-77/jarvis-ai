@@ -10,21 +10,40 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Iterator
 
-from jarvis_ext.alerts.types import Alert, AlertError
+from jarvis_ext.alerts.types import (
+    PRIORITY_RANK,
+    Alert,
+    AlertError,
+    AlertPriority,
+)
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS alert_deliveries (
     fingerprint     TEXT NOT NULL,
     sink            TEXT NOT NULL,
     record_id       INTEGER,
     severity        TEXT NOT NULL,
+    priority        TEXT NOT NULL,
     first_seen_at   TEXT NOT NULL,
     last_attempt_at TEXT NOT NULL,
     sent_at         TEXT,
     error           TEXT,
     payload_json    TEXT NOT NULL,
     PRIMARY KEY (fingerprint, sink)
+);
+
+CREATE TABLE IF NOT EXISTS alert_conditions (
+    fingerprint         TEXT PRIMARY KEY,
+    first_seen_at       TEXT NOT NULL,
+    last_seen_at        TEXT NOT NULL,
+    last_sent_at        TEXT,
+    last_priority       TEXT NOT NULL,
+    suppressed_count    INTEGER NOT NULL DEFAULT 0,
+    last_escalated_at   TEXT,
+    record_id           INTEGER,
+    severity            TEXT NOT NULL,
+    payload_json        TEXT NOT NULL
 )
 """
 
@@ -36,26 +55,54 @@ class PendingDelivery:
     error: str | None
 
 
+@dataclass(frozen=True, slots=True)
+class AlertCondition:
+    fingerprint: str
+    first_seen_at: datetime
+    last_seen_at: datetime
+    last_sent_at: datetime | None
+    last_priority: AlertPriority
+    suppressed_count: int
+    last_escalated_at: datetime | None
+
+
 class AlertStateStore:
     def __init__(self, path: str | Path) -> None:
         self.path = Path(path)
 
-    def last_sent_at(self, fingerprint: str) -> datetime | None:
-        rows = self._read_rows(
+    def last_sent_at(
+        self,
+        fingerprint: str,
+        priority: AlertPriority | None = None,
+    ) -> datetime | None:
+        query = (
             "SELECT MAX(sent_at) FROM alert_deliveries "
-            "WHERE fingerprint = ? AND sent_at IS NOT NULL",
-            (fingerprint,),
+            "WHERE fingerprint = ? AND sent_at IS NOT NULL"
         )
+        params: list[object] = [fingerprint]
+        if priority is not None:
+            query += " AND priority = ?"
+            params.append(priority)
+        rows = self._read_rows(query, tuple(params))
         if not rows or rows[0][0] is None:
             return None
         return _parse_time(str(rows[0][0]))
 
-    def is_sent(self, fingerprint: str, sink: str) -> bool:
-        rows = self._read_rows(
+    def is_sent(
+        self,
+        fingerprint: str,
+        sink: str,
+        priority: AlertPriority | None = None,
+    ) -> bool:
+        query = (
             "SELECT 1 FROM alert_deliveries "
-            "WHERE fingerprint = ? AND sink = ? AND sent_at IS NOT NULL",
-            (fingerprint, sink),
+            "WHERE fingerprint = ? AND sink = ? AND sent_at IS NOT NULL"
         )
+        params: list[object] = [fingerprint, sink]
+        if priority is not None:
+            query += " AND priority = ?"
+            params.append(priority)
+        rows = self._read_rows(query, tuple(params))
         return bool(rows)
 
     def latest_sent_at(self) -> datetime | None:
@@ -67,6 +114,90 @@ class AlertStateStore:
         if not rows or rows[0][0] is None:
             return None
         return _parse_time(str(rows[0][0]))
+
+    def condition(self, fingerprint: str) -> AlertCondition | None:
+        rows = self._read_rows(
+            "SELECT * FROM alert_conditions WHERE fingerprint = ?",
+            (fingerprint,),
+            table="alert_conditions",
+        )
+        if not rows:
+            return None
+        row = rows[0]
+        priority = str(row["last_priority"])
+        if priority not in PRIORITY_RANK:
+            raise AlertError("alert condition priority is invalid.")
+        return AlertCondition(
+            fingerprint=str(row["fingerprint"]),
+            first_seen_at=_parse_time(str(row["first_seen_at"])),
+            last_seen_at=_parse_time(str(row["last_seen_at"])),
+            last_sent_at=(
+                _parse_time(str(row["last_sent_at"]))
+                if row["last_sent_at"] is not None
+                else None
+            ),
+            last_priority=priority,  # type: ignore[arg-type]
+            suppressed_count=int(row["suppressed_count"]),
+            last_escalated_at=(
+                _parse_time(str(row["last_escalated_at"]))
+                if row["last_escalated_at"] is not None
+                else None
+            ),
+        )
+
+    def condition_count(self) -> int:
+        rows = self._read_rows(
+            "SELECT COUNT(*) FROM alert_conditions",
+            (),
+            table="alert_conditions",
+        )
+        return int(rows[0][0]) if rows else 0
+
+    def record_suppression(
+        self,
+        alert: Alert,
+        priority: AlertPriority,
+        now: datetime,
+        suppressed_count: int,
+    ) -> None:
+        self._record_condition(
+            alert,
+            priority,
+            now,
+            suppressed_count=suppressed_count,
+            sent=False,
+            escalated=False,
+        )
+
+    def record_sent(
+        self,
+        alert: Alert,
+        priority: AlertPriority,
+        now: datetime,
+    ) -> None:
+        self._record_condition(
+            alert,
+            priority,
+            now,
+            suppressed_count=0,
+            sent=True,
+            escalated=False,
+        )
+
+    def record_escalated(
+        self,
+        alert: Alert,
+        priority: AlertPriority,
+        now: datetime,
+    ) -> None:
+        self._record_condition(
+            alert,
+            priority,
+            now,
+            suppressed_count=0,
+            sent=False,
+            escalated=True,
+        )
 
     def pending(self, limit: int = 50) -> tuple[PendingDelivery, ...]:
         if (
@@ -144,18 +275,24 @@ class AlertStateStore:
                 conn.execute(
                     """
                     INSERT INTO alert_deliveries (
-                        fingerprint, sink, record_id, severity,
+                        fingerprint, sink, record_id, severity, priority,
                         first_seen_at, last_attempt_at, sent_at, error,
                         payload_json
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                     ON CONFLICT(fingerprint, sink) DO UPDATE SET
                         record_id = excluded.record_id,
                         severity = excluded.severity,
+                        priority = CASE
+                            WHEN excluded.sent_at IS NOT NULL
+                            THEN excluded.priority
+                            ELSE alert_deliveries.priority
+                        END,
                         last_attempt_at = excluded.last_attempt_at,
-                        sent_at = COALESCE(
-                            alert_deliveries.sent_at,
-                            excluded.sent_at
-                        ),
+                        sent_at = CASE
+                            WHEN excluded.sent_at IS NOT NULL
+                            THEN excluded.sent_at
+                            ELSE alert_deliveries.sent_at
+                        END,
                         error = excluded.error,
                         payload_json = excluded.payload_json
                     """,
@@ -164,6 +301,7 @@ class AlertStateStore:
                         sink,
                         alert.record_id,
                         alert.severity,
+                        alert.priority,
                         timestamp,
                         timestamp,
                         timestamp if sent else None,
@@ -176,12 +314,81 @@ class AlertStateStore:
                 "alert state database could not save delivery state."
             ) from exc
 
+    def _record_condition(
+        self,
+        alert: Alert,
+        priority: AlertPriority,
+        now: datetime,
+        *,
+        suppressed_count: int,
+        sent: bool,
+        escalated: bool,
+    ) -> None:
+        if priority not in PRIORITY_RANK:
+            raise ValueError("alert condition priority is invalid.")
+        timestamp = _format_time(now)
+        payload_json = json.dumps(
+            alert.to_dict(),
+            ensure_ascii=True,
+            sort_keys=True,
+            default=str,
+        )
+        try:
+            with self._connection(write=True) as conn:
+                conn.execute(
+                    """
+                    INSERT INTO alert_conditions (
+                        fingerprint, first_seen_at, last_seen_at,
+                        last_sent_at, last_priority, suppressed_count,
+                        last_escalated_at, record_id, severity,
+                        payload_json
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    ON CONFLICT(fingerprint) DO UPDATE SET
+                        last_seen_at = excluded.last_seen_at,
+                        last_sent_at = COALESCE(
+                            excluded.last_sent_at,
+                            alert_conditions.last_sent_at
+                        ),
+                        last_priority = excluded.last_priority,
+                        suppressed_count = excluded.suppressed_count,
+                        last_escalated_at = COALESCE(
+                            excluded.last_escalated_at,
+                            alert_conditions.last_escalated_at
+                        ),
+                        record_id = excluded.record_id,
+                        severity = excluded.severity,
+                        payload_json = excluded.payload_json
+                    """,
+                    (
+                        alert.fingerprint,
+                        timestamp,
+                        timestamp,
+                        timestamp if sent else None,
+                        priority,
+                        suppressed_count,
+                        timestamp if escalated else None,
+                        alert.record_id,
+                        alert.severity,
+                        payload_json,
+                    ),
+                )
+        except sqlite3.Error as exc:
+            raise AlertError(
+                "alert state database could not save condition state."
+            ) from exc
+
+    def ensure_schema(self) -> None:
+        with self._connection(write=True):
+            pass
+
     def _read_rows(
         self,
         query: str,
         params: tuple[object, ...],
+        *,
+        table: str = "alert_deliveries",
     ) -> list[sqlite3.Row]:
-        if not self._has_table():
+        if not self._has_table(table):
             return []
         try:
             with self._connection(write=False) as conn:
@@ -191,7 +398,7 @@ class AlertStateStore:
                 "alert state database could not be read."
             ) from exc
 
-    def _has_table(self) -> bool:
+    def _has_table(self, table: str) -> bool:
         if str(self.path) == ":memory:" or not self.path.exists():
             return False
         try:
@@ -199,7 +406,8 @@ class AlertStateStore:
             try:
                 row = conn.execute(
                     "SELECT 1 FROM sqlite_master "
-                    "WHERE type = 'table' AND name = 'alert_deliveries'"
+                    "WHERE type = 'table' AND name = ?",
+                    (table,),
                 ).fetchone()
             finally:
                 conn.close()
@@ -248,20 +456,29 @@ class AlertStateStore:
         write: bool,
     ) -> None:
         version = int(conn.execute("PRAGMA user_version").fetchone()[0])
-        if version not in (0, SCHEMA_VERSION):
+        if version not in (0, 1, SCHEMA_VERSION):
             raise AlertError(
                 f"alert state schema version {version} is not supported."
             )
         if not write:
-            if version != SCHEMA_VERSION:
+            if version == 0:
                 raise AlertError("alert state schema is not initialized.")
             return
-        conn.execute(_SCHEMA)
+        conn.executescript(_SCHEMA)
+        columns = {
+            str(row[1])
+            for row in conn.execute("PRAGMA table_info(alert_deliveries)")
+        }
+        if "priority" not in columns:
+            conn.execute(
+                "ALTER TABLE alert_deliveries "
+                "ADD COLUMN priority TEXT NOT NULL DEFAULT 'high'"
+            )
         conn.execute(
             "CREATE INDEX IF NOT EXISTS idx_alert_sent_at "
             "ON alert_deliveries(sent_at)"
         )
-        if version == 0:
+        if version < SCHEMA_VERSION:
             conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
 
 
@@ -278,4 +495,9 @@ def _parse_time(value: str) -> datetime:
     return parsed.astimezone(timezone.utc)
 
 
-__all__ = ["AlertStateStore", "PendingDelivery", "SCHEMA_VERSION"]
+__all__ = [
+    "AlertCondition",
+    "AlertStateStore",
+    "PendingDelivery",
+    "SCHEMA_VERSION",
+]

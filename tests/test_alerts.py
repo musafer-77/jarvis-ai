@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import json
+import sqlite3
+from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 
 import pytest
@@ -143,11 +145,43 @@ def test_policy_can_alert_on_first_run_blackout() -> None:
 
 
 def test_policy_cooldown_boundary() -> None:
-    policy = AlertPolicy(AlertParameters(cooldown_minutes=360))
+    policy = AlertPolicy(AlertParameters(high_cooldown_minutes=360))
 
     assert policy.is_cooling_down(NOW - timedelta(hours=5), NOW) is True
     assert policy.is_cooling_down(NOW - timedelta(hours=6), NOW) is False
     assert policy.is_cooling_down(None, NOW) is False
+    assert (
+        policy.is_cooling_down(
+            NOW - timedelta(minutes=59),
+            NOW,
+            "critical",
+        )
+        is True
+    )
+    assert (
+        policy.is_cooling_down(
+            NOW - timedelta(minutes=60),
+            NOW,
+            "critical",
+        )
+        is False
+    )
+    assert (
+        policy.is_cooling_down(
+            NOW - timedelta(minutes=719),
+            NOW,
+            "normal",
+        )
+        is True
+    )
+    assert (
+        policy.is_cooling_down(
+            NOW - timedelta(minutes=1440),
+            NOW,
+            "info",
+        )
+        is False
+    )
 
 
 def test_state_tracks_pending_and_sent(tmp_path) -> None:
@@ -284,3 +318,333 @@ def test_service_retries_pending_delivery(tmp_path) -> None:
     assert second.retried[0].ok is True
     assert len(working.sent) == 1
     assert state.pending_count() == 0
+
+
+def test_policy_maps_change_severity_to_priority() -> None:
+    policy = AlertPolicy(AlertParameters(min_severity="low"))
+
+    previous = _record(id=1)
+    low_current = _record(id=2, warning_count=2)
+    low_alert = policy.evaluate(
+        previous,
+        low_current,
+        detect_changes(previous, low_current),
+        created=True,
+    )
+    assert low_alert is not None
+    assert low_alert.priority == "info"
+
+    medium_current = _record(id=3, confidence="high")
+    medium_alert = policy.evaluate(
+        previous,
+        medium_current,
+        detect_changes(previous, medium_current),
+        created=True,
+    )
+    assert medium_alert is not None
+    assert medium_alert.priority == "normal"
+
+    high_current = _record(id=4, bias="buy_bias")
+    high_alert = policy.evaluate(
+        previous,
+        high_current,
+        detect_changes(previous, high_current),
+        created=True,
+    )
+    assert high_alert is not None
+    assert high_alert.priority == "high"
+
+
+def test_policy_maps_high_change_with_imminent_event_to_critical() -> None:
+    previous = _record(id=1)
+    current = _record(
+        id=2,
+        bias="buy_bias",
+        event_blackout=True,
+        event_risk_level="imminent",
+    )
+
+    alert = AlertPolicy().evaluate(
+        previous,
+        current,
+        detect_changes(previous, current),
+        created=True,
+    )
+
+    assert alert is not None
+    assert alert.severity == "high"
+    assert alert.priority == "critical"
+    assert "CRITICAL" in alert.title
+
+
+def test_alert_priority_round_trip_and_legacy_payload() -> None:
+    alert = _alert()
+    assert alert.priority == "high"
+    payload = alert.to_dict()
+    assert payload["priority"] == "high"
+    assert Alert.from_dict(payload).priority == "high"
+
+    payload.pop("priority")
+    assert Alert.from_dict(payload).priority == "high"
+    payload["severity"] = "medium"
+    assert Alert.from_dict(payload).priority == "normal"
+
+
+def test_service_routes_by_priority(tmp_path) -> None:
+    log = _Sink("log")
+    telegram = _Sink("telegram")
+    service = AlertService(
+        AlertPolicy(AlertParameters(min_severity="low")),
+        AlertStateStore(tmp_path / "state.sqlite3"),
+        (log, telegram),
+        now=lambda: NOW,
+    )
+    previous = _record(id=1)
+
+    info_current = _record(id=2, warning_count=2)
+    info = service.process(
+        previous,
+        info_current,
+        detect_changes(previous, info_current),
+        created=True,
+    )
+    assert info.alert is not None
+    assert info.alert.priority == "info"
+    assert len(log.sent) == 1
+    assert len(telegram.sent) == 0
+
+    high_current = _record(id=3, bias="buy_bias")
+    high = service.process(
+        previous,
+        high_current,
+        detect_changes(previous, high_current),
+        created=True,
+    )
+    assert high.alert is not None
+    assert high.alert.priority == "high"
+    assert len(log.sent) == 2
+    assert len(telegram.sent) == 1
+
+
+def test_service_escalates_persistent_condition(tmp_path) -> None:
+    now = [NOW]
+    log = _Sink("log")
+    telegram = _Sink("telegram")
+    state = AlertStateStore(tmp_path / "state.sqlite3")
+    service = AlertService(
+        AlertPolicy(
+            AlertParameters(
+                high_cooldown_minutes=360,
+                critical_cooldown_minutes=60,
+                escalate_after_suppressions=3,
+                escalation_floor_minutes=120,
+            )
+        ),
+        state,
+        (log, telegram),
+        now=lambda: now[0],
+    )
+    previous = _record(id=1)
+    current = _record(id=2, bias="buy_bias")
+    changes = detect_changes(previous, current)
+
+    first = service.process(previous, current, changes, created=True)
+    assert first.alert is not None
+    assert first.alert.priority == "high"
+
+    now[0] = NOW + timedelta(minutes=1)
+    second = service.process(previous, current, changes, created=True)
+    assert second.suppressed == "cooldown"
+    assert second.suppressed_priority == "high"
+
+    now[0] = NOW + timedelta(minutes=2)
+    third = service.process(previous, current, changes, created=True)
+    assert third.suppressed == "cooldown"
+
+    now[0] = NOW + timedelta(minutes=121)
+    escalated = service.process(previous, current, changes, created=True)
+    assert escalated.alert is not None
+    assert escalated.alert.priority == "critical"
+    assert log.sent[-1].priority == "critical"
+    assert telegram.sent[-1].priority == "critical"
+    condition = state.condition(escalated.alert.fingerprint)
+    assert condition is not None
+    assert condition.last_priority == "critical"
+    assert condition.suppressed_count == 0
+    assert condition.last_escalated_at == now[0]
+
+    now[0] = NOW + timedelta(minutes=122)
+    capped = service.process(previous, current, changes, created=True)
+    assert capped.suppressed == "cooldown"
+    assert capped.suppressed_priority == "critical"
+
+
+def test_service_escalation_floor_blocks_early_escalation(tmp_path) -> None:
+    now = [NOW]
+    log = _Sink("log")
+    state = AlertStateStore(tmp_path / "state.sqlite3")
+    service = AlertService(
+        AlertPolicy(
+            AlertParameters(
+                high_cooldown_minutes=360,
+                escalate_after_suppressions=3,
+                escalation_floor_minutes=120,
+            )
+        ),
+        state,
+        (log,),
+        now=lambda: now[0],
+    )
+    previous = _record(id=1)
+    current = _record(id=2, bias="buy_bias")
+    changes = detect_changes(previous, current)
+    service.process(previous, current, changes, created=True)
+
+    for minutes in (1, 2, 119):
+        now[0] = NOW + timedelta(minutes=minutes)
+        report = service.process(previous, current, changes, created=True)
+        assert report.suppressed == "cooldown"
+        assert report.alert is None
+
+    now[0] = NOW + timedelta(minutes=121)
+    escalated = service.process(previous, current, changes, created=True)
+    assert escalated.alert is not None
+    assert escalated.alert.priority == "critical"
+
+
+def test_state_condition_tracks_suppression_and_escalation(tmp_path) -> None:
+    store = AlertStateStore(tmp_path / "state.sqlite3")
+    alert = _alert()
+
+    store.record_suppression(alert, "high", NOW, 1)
+    condition = store.condition(alert.fingerprint)
+    assert condition is not None
+    assert condition.last_priority == "high"
+    assert condition.suppressed_count == 1
+    assert condition.last_sent_at is None
+
+    store.record_sent(alert, "high", NOW)
+    condition = store.condition(alert.fingerprint)
+    assert condition is not None
+    assert condition.last_sent_at == NOW
+    assert condition.suppressed_count == 0
+
+    store.record_escalated(alert, "critical", NOW)
+    condition = store.condition(alert.fingerprint)
+    assert condition is not None
+    assert condition.last_priority == "critical"
+    assert condition.last_escalated_at == NOW
+
+
+def test_state_migrates_v1_schema_to_v2(tmp_path) -> None:
+    path = tmp_path / "state.sqlite3"
+    conn = sqlite3.connect(path)
+    try:
+        conn.execute(
+            """
+            CREATE TABLE alert_deliveries (
+                fingerprint TEXT NOT NULL,
+                sink TEXT NOT NULL,
+                record_id INTEGER,
+                severity TEXT NOT NULL,
+                first_seen_at TEXT NOT NULL,
+                last_attempt_at TEXT NOT NULL,
+                sent_at TEXT,
+                error TEXT,
+                payload_json TEXT NOT NULL,
+                PRIMARY KEY (fingerprint, sink)
+            )
+            """
+        )
+        conn.execute("PRAGMA user_version = 1")
+        conn.commit()
+    finally:
+        conn.close()
+
+    store = AlertStateStore(path)
+    assert store.condition("missing") is None
+    assert store.condition_count() == 0
+
+    store.record_suppression(_alert(), "high", NOW, 1)
+    conn = sqlite3.connect(path)
+    try:
+        version = conn.execute("PRAGMA user_version").fetchone()[0]
+        table = conn.execute(
+            "SELECT 1 FROM sqlite_master "
+            "WHERE type = 'table' AND name = 'alert_conditions'"
+        ).fetchone()
+    finally:
+        conn.close()
+    assert version == 2
+    assert table is not None
+
+
+def test_state_failed_higher_priority_does_not_mark_sent(tmp_path) -> None:
+    store = AlertStateStore(tmp_path / "state.sqlite3")
+    high = _alert()
+    store.mark_sent(high, "log", NOW)
+
+    critical = replace(high, priority="critical")
+    store.mark_failed(
+        critical,
+        "log",
+        NOW + timedelta(minutes=1),
+        "delivery failed",
+    )
+
+    assert store.is_sent(high.fingerprint, "log", "high") is True
+    assert store.is_sent(high.fingerprint, "log", "critical") is False
+    assert store.last_sent_at(high.fingerprint, "critical") is None
+
+
+def test_service_migrates_v1_before_delivery(tmp_path) -> None:
+    path = tmp_path / "state.sqlite3"
+    conn = sqlite3.connect(path)
+    try:
+        conn.execute(
+            """
+            CREATE TABLE alert_deliveries (
+                fingerprint TEXT NOT NULL,
+                sink TEXT NOT NULL,
+                record_id INTEGER,
+                severity TEXT NOT NULL,
+                first_seen_at TEXT NOT NULL,
+                last_attempt_at TEXT NOT NULL,
+                sent_at TEXT,
+                error TEXT,
+                payload_json TEXT NOT NULL,
+                PRIMARY KEY (fingerprint, sink)
+            )
+            """
+        )
+        conn.execute("PRAGMA user_version = 1")
+        conn.commit()
+    finally:
+        conn.close()
+
+    sink = _Sink("log")
+    service = AlertService(
+        AlertPolicy(),
+        AlertStateStore(path),
+        (sink,),
+        now=lambda: NOW,
+    )
+    previous = _record(id=1)
+    current = _record(id=2, bias="buy_bias")
+
+    report = service.process(
+        previous,
+        current,
+        detect_changes(previous, current),
+        created=True,
+    )
+
+    assert report.alert is not None
+    assert report.alert.priority == "high"
+    assert len(sink.sent) == 1
+    conn = sqlite3.connect(path)
+    try:
+        version = conn.execute("PRAGMA user_version").fetchone()[0]
+    finally:
+        conn.close()
+    assert version == 2

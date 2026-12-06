@@ -25,9 +25,6 @@ enabled = "market_price,macro,economic_calendar,news,technical_analysis,gold_sna
 symbol = "XAU/USD"
 interval = "1day"
 outputsize = 250
-min_severity = "high"
-cooldown_minutes = 360
-notify_on_first_run = false
 
 [schedule]
 enabled = true
@@ -43,3 +40,13 @@ credits_per_run = 4
 
 [alerts]
 telegram_enabled = false
+min_severity = "high"
+notify_on_first_run = false
+log_min_priority = "info"
+telegram_min_priority = "high"
+critical_cooldown_minutes = 60
+high_cooldown_minutes = 360
+normal_cooldown_minutes = 720
+info_cooldown_minutes = 1440
+escalate_after_suppressions = 3
+escalation_floor_minutes = 120

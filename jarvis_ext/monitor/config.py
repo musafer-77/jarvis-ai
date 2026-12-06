@@ -7,7 +7,12 @@ from pathlib import Path
 from typing import Any
 
 from jarvis_ext.alerts.policy import AlertParameters
-from jarvis_ext.alerts.types import SEVERITY_RANK, AlertSeverity
+from jarvis_ext.alerts.types import (
+    PRIORITY_RANK,
+    SEVERITY_RANK,
+    AlertPriority,
+    AlertSeverity,
+)
 from jarvis_ext.monitor.schedule import ScheduleParameters
 
 try:
@@ -21,9 +26,6 @@ class MonitorParameters:
     symbol: str = "XAU/USD"
     interval: str = "1day"
     outputsize: int = 250
-    min_severity: AlertSeverity = "high"
-    cooldown_minutes: int = 360
-    notify_on_first_run: bool = False
 
     def __post_init__(self) -> None:
         if not self.symbol.strip():
@@ -36,34 +38,70 @@ class MonitorParameters:
             or not 250 <= self.outputsize <= 5000
         ):
             raise ValueError("monitor outputsize must be between 250 and 5000.")
-        if self.min_severity not in SEVERITY_RANK:
-            raise ValueError("monitor min_severity is invalid.")
-        if (
-            isinstance(self.cooldown_minutes, bool)
-            or not isinstance(self.cooldown_minutes, int)
-            or not 0 <= self.cooldown_minutes <= 7 * 24 * 60
-        ):
-            raise ValueError(
-                "monitor cooldown_minutes must be between 0 and 10080."
-            )
-        if not isinstance(self.notify_on_first_run, bool):
-            raise ValueError("monitor notify_on_first_run must be a boolean.")
-
-    def alert_parameters(self) -> AlertParameters:
-        return AlertParameters(
-            min_severity=self.min_severity,
-            cooldown_minutes=self.cooldown_minutes,
-            notify_on_first_run=self.notify_on_first_run,
-        )
 
 
 @dataclass(frozen=True, slots=True)
 class AlertSettings:
     telegram_enabled: bool = False
+    min_severity: AlertSeverity = "high"
+    notify_on_first_run: bool = False
+    log_min_priority: AlertPriority = "info"
+    telegram_min_priority: AlertPriority = "high"
+    critical_cooldown_minutes: int = 60
+    high_cooldown_minutes: int = 360
+    normal_cooldown_minutes: int = 720
+    info_cooldown_minutes: int = 1440
+    escalate_after_suppressions: int = 3
+    escalation_floor_minutes: int = 120
 
     def __post_init__(self) -> None:
         if not isinstance(self.telegram_enabled, bool):
             raise ValueError("alerts telegram_enabled must be a boolean.")
+        if self.min_severity not in SEVERITY_RANK:
+            raise ValueError("alerts min_severity is invalid.")
+        if not isinstance(self.notify_on_first_run, bool):
+            raise ValueError("alerts notify_on_first_run must be a boolean.")
+        if self.log_min_priority not in PRIORITY_RANK:
+            raise ValueError("alerts log_min_priority is invalid.")
+        if self.telegram_min_priority not in PRIORITY_RANK:
+            raise ValueError("alerts telegram_min_priority is invalid.")
+        for name, value in (
+            ("critical_cooldown_minutes", self.critical_cooldown_minutes),
+            ("high_cooldown_minutes", self.high_cooldown_minutes),
+            ("normal_cooldown_minutes", self.normal_cooldown_minutes),
+            ("info_cooldown_minutes", self.info_cooldown_minutes),
+            ("escalation_floor_minutes", self.escalation_floor_minutes),
+        ):
+            if (
+                isinstance(value, bool)
+                or not isinstance(value, int)
+                or not 0 <= value <= 7 * 24 * 60
+            ):
+                raise ValueError(
+                    f"alerts {name} must be between 0 and 10080."
+                )
+        if (
+            isinstance(self.escalate_after_suppressions, bool)
+            or not isinstance(self.escalate_after_suppressions, int)
+            or not 0 <= self.escalate_after_suppressions <= 100
+        ):
+            raise ValueError(
+                "alerts escalate_after_suppressions must be between 0 and 100."
+            )
+
+    def alert_parameters(self) -> AlertParameters:
+        return AlertParameters(
+            min_severity=self.min_severity,
+            notify_on_first_run=self.notify_on_first_run,
+            log_min_priority=self.log_min_priority,
+            telegram_min_priority=self.telegram_min_priority,
+            critical_cooldown_minutes=self.critical_cooldown_minutes,
+            high_cooldown_minutes=self.high_cooldown_minutes,
+            normal_cooldown_minutes=self.normal_cooldown_minutes,
+            info_cooldown_minutes=self.info_cooldown_minutes,
+            escalate_after_suppressions=self.escalate_after_suppressions,
+            escalation_floor_minutes=self.escalation_floor_minutes,
+        )
 
 
 @dataclass(frozen=True, slots=True)
@@ -107,9 +145,6 @@ def _parse_monitor(value: object) -> MonitorParameters:
             "symbol",
             "interval",
             "outputsize",
-            "min_severity",
-            "cooldown_minutes",
-            "notify_on_first_run",
         },
         "monitor",
     )
@@ -118,17 +153,6 @@ def _parse_monitor(value: object) -> MonitorParameters:
         symbol=_string(value, "symbol", defaults.symbol),
         interval=_string(value, "interval", defaults.interval),
         outputsize=_integer(value, "outputsize", defaults.outputsize),
-        min_severity=_severity(value, "min_severity", defaults.min_severity),
-        cooldown_minutes=_integer(
-            value,
-            "cooldown_minutes",
-            defaults.cooldown_minutes,
-        ),
-        notify_on_first_run=_boolean(
-            value,
-            "notify_on_first_run",
-            defaults.notify_on_first_run,
-        ),
     )
 
 
@@ -139,7 +163,19 @@ def _parse_alerts(value: object) -> AlertSettings:
         raise ValueError("[alerts] must be a table.")
     _reject_unknown(
         value,
-        {"telegram_enabled"},
+        {
+            "telegram_enabled",
+            "min_severity",
+            "notify_on_first_run",
+            "log_min_priority",
+            "telegram_min_priority",
+            "critical_cooldown_minutes",
+            "high_cooldown_minutes",
+            "normal_cooldown_minutes",
+            "info_cooldown_minutes",
+            "escalate_after_suppressions",
+            "escalation_floor_minutes",
+        },
         "alerts",
     )
     defaults = AlertSettings()
@@ -148,7 +184,66 @@ def _parse_alerts(value: object) -> AlertSettings:
             value,
             "telegram_enabled",
             defaults.telegram_enabled,
-        )
+            "alerts",
+        ),
+        min_severity=_severity(
+            value,
+            "min_severity",
+            defaults.min_severity,
+            "alerts",
+        ),
+        notify_on_first_run=_boolean(
+            value,
+            "notify_on_first_run",
+            defaults.notify_on_first_run,
+            "alerts",
+        ),
+        log_min_priority=_priority(
+            value,
+            "log_min_priority",
+            defaults.log_min_priority,
+        ),
+        telegram_min_priority=_priority(
+            value,
+            "telegram_min_priority",
+            defaults.telegram_min_priority,
+        ),
+        critical_cooldown_minutes=_integer(
+            value,
+            "critical_cooldown_minutes",
+            defaults.critical_cooldown_minutes,
+            "alerts",
+        ),
+        high_cooldown_minutes=_integer(
+            value,
+            "high_cooldown_minutes",
+            defaults.high_cooldown_minutes,
+            "alerts",
+        ),
+        normal_cooldown_minutes=_integer(
+            value,
+            "normal_cooldown_minutes",
+            defaults.normal_cooldown_minutes,
+            "alerts",
+        ),
+        info_cooldown_minutes=_integer(
+            value,
+            "info_cooldown_minutes",
+            defaults.info_cooldown_minutes,
+            "alerts",
+        ),
+        escalate_after_suppressions=_integer(
+            value,
+            "escalate_after_suppressions",
+            defaults.escalate_after_suppressions,
+            "alerts",
+        ),
+        escalation_floor_minutes=_integer(
+            value,
+            "escalation_floor_minutes",
+            defaults.escalation_floor_minutes,
+            "alerts",
+        ),
     )
 
 
@@ -278,10 +373,22 @@ def _severity(
     value: dict[str, Any],
     key: str,
     default: AlertSeverity,
+    section: str = "monitor",
 ) -> AlertSeverity:
     raw = value.get(key, default)
     if not isinstance(raw, str) or raw not in SEVERITY_RANK:
-        raise ValueError(f"[monitor] {key} is invalid.")
+        raise ValueError(f"[{section}] {key} is invalid.")
+    return raw  # type: ignore[return-value]
+
+
+def _priority(
+    value: dict[str, Any],
+    key: str,
+    default: AlertPriority,
+) -> AlertPriority:
+    raw = value.get(key, default)
+    if not isinstance(raw, str) or raw not in PRIORITY_RANK:
+        raise ValueError(f"[alerts] {key} is invalid.")
     return raw  # type: ignore[return-value]
 
 

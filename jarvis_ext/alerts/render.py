@@ -11,11 +11,13 @@ def render_alert_body(
     changes: tuple[SnapshotChange, ...],
     *,
     severity: str,
+    priority: str | None = None,
 ) -> str:
     event = record.event_risk_level or "unknown"
     blackout = "yes" if record.event_blackout else "no"
+    label = priority or severity
     lines = [
-        f"Gold Snapshot alert ({severity.upper()})",
+        f"Gold Snapshot alert ({label.upper()})",
         f"Generated: {record.generated_at}",
         f"Symbol: {record.symbol} ({record.interval})",
         (
@@ -48,9 +50,11 @@ def render_alert_title(
     record: SnapshotHistoryRecord,
     *,
     severity: str,
+    priority: str | None = None,
 ) -> str:
+    label = priority or severity
     return (
-        f"Gold Snapshot {severity.upper()} alert: "
+        f"Gold Snapshot {label.upper()} alert: "
         f"{_bias_label(record.bias)}"
     )
 

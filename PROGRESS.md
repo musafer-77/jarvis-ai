@@ -5,10 +5,10 @@ Updated every feature.
 ---
 
 ## Snapshot (2026-12-06)
-- **Phase:** Phase 1 adaptive session-aware monitoring is implemented, tested, and committed as `b30d136`; alert priority tiers/escalation are next.
-- **Status:** OpenJarvis `LlamaCppEngine` wired to local llama.cpp (`lfm3`, `:8080`); provider-neutral `market_price` + `macro` (FRED primary yields, Yahoo fallback/DXY) + `economic_calendar` + `news` + `technical_analysis` + `gold_snapshot` tools; local SQLite snapshot history; scheduled `monitor run` orchestration with a session-aware due gate, high-impact event hot windows, error backoff, stale catch-up, and a 700-credit daily budget; local monitor state; high-severity alert policy, cooldown/dedupe, SQLite delivery state/retries, JSONL log, and optional Telegram; 284 pytest tests pass; live `monitor run`/`monitor status` verified; a scheduled run saved record #4 with 4 credits, and an immediate manual run plus `monitor run --check` skipped with `market_closed`; the `JARVIS Gold Monitor` task is now registered at a 15-minute heartbeat (re-registered elevated on 2026-12-06, `LastTaskResult=0`); live `gold_snapshot_v5` and `surprises --with-reactions` previously verified.
-- **Last committed feature:** `c7f00e9` review-fix docs; `db98c9b` adaptive-scheduling review fixes; `b30d136` adaptive session-aware scheduling; prior `7ed9120` scheduled-task verification + installer hardening; `80a8513` scheduled monitor + local-first alerts; local snapshot history `0944a90` with review fixes `dcebe30`; observed post-release moves `e2b9097`; release surprises `09a5f4b` with review fixes `4e2ba63`.
-- **Next step:** implement alert priority tiers + escalation (ADR-027).
+- **Phase:** Phase 1 adaptive session-aware monitoring and alert priority tiers/escalation are implemented and tested; the alert slice is pending commit. The next Phase 1 slice needs selection.
+- **Status:** OpenJarvis `LlamaCppEngine` wired to local llama.cpp (`lfm3`, `:8080`); provider-neutral `market_price` + `macro` (FRED primary yields, Yahoo fallback/DXY) + `economic_calendar` + `news` + `technical_analysis` + `gold_snapshot` tools; local SQLite snapshot history; scheduled `monitor run` orchestration with a session-aware due gate, high-impact event hot windows, error backoff, stale catch-up, and a 700-credit daily budget; local monitor state; priority-tiered alerts (`info`/`normal`/`high`/`critical`), log/Telegram routing, per-tier cooldowns, persistent escalation, SQLite delivery/condition state (schema v2), JSONL log, and optional Telegram; 294 pytest tests pass; live `monitor run`/`monitor status` verified; a scheduled run saved record #4 with 4 credits, and an immediate manual run plus `monitor run --check` skipped with `market_closed`; the `JARVIS Gold Monitor` task is now registered at a 15-minute heartbeat (re-registered elevated on 2026-12-06, `LastTaskResult=0`); live `gold_snapshot_v5` and `surprises --with-reactions` previously verified.
+- **Last committed feature:** `d9f681d` re-registration docs; `c7f00e9` review-fix docs; `db98c9b` adaptive-scheduling review fixes; `b30d136` adaptive session-aware scheduling; prior `7ed9120` scheduled-task verification + installer hardening; `80a8513` scheduled monitor + local-first alerts; local snapshot history `0944a90` with review fixes `dcebe30`; observed post-release moves `e2b9097`; release surprises `09a5f4b` with review fixes `4e2ba63`.
+- **Next step:** commit the alert priority/escalation slice, then select the next Phase 1 item; live Telegram send verification remains optional.
 
 ## Done
 - Hardware/environment detected and recorded.
@@ -97,10 +97,11 @@ Updated every feature.
 - Added `tests/test_schedule.py` and updated monitor/CLI tests; 284 pytest tests pass; `ruff check jarvis_ext tests` and `compileall` are clean. A scheduled run saved record #4 with 4 credits; an immediate manual run and `monitor run --check` skipped with `market_closed`.
 - Committed the adaptive monitoring slice as `b30d136`.
 - Applied code-review fixes as `db98c9b`: due-gate order now matches the approved order (first run, hot, closed, budget, error, force, stale, base); `--force` respects the budget and a recent error backoff; removed the blackout-without-event hot trigger; credits use the configured `credits_per_run`; added a DST-aware America/New_York fallback and shared UTC helpers; added CLI `--check`/`--force` and runner skip tests.
+- Added alert priority tiers/escalation: `info`/`normal`/`high`/`critical`, high+blackout/imminent→critical, log info+/Telegram high+ routing, per-tier cooldowns, persistent escalation after three suppressions with a 120-minute floor, `alert_conditions` schema v2 plus a `priority` column on deliveries, v1→v2 migration, `[alerts]` config, and status conditions. 294 pytest tests pass.
 
 ## In progress
-- Alert priority tiers/escalation (ADR-027) are next. The task was re-registered at a 15-minute heartbeat on 2026-12-06.
-- News verification/corroboration, release revisions/causal attribution, and alert escalation remain deferred.
+- None. The next Phase 1 slice needs selection; live Telegram send verification remains optional.
+- News verification/corroboration and release revisions/causal attribution remain deferred.
 
 ## Blockers
 - FXMacroData terms page returned HTTP 403; ToS/free-tier verification remains open (`OPEN_QUESTIONS` #14).
@@ -112,5 +113,5 @@ Updated every feature.
 - Registering a Windows scheduled task requires an elevated shell on this machine; non-elevated `Register-ScheduledTask` and `schtasks` both return access denied. The task was re-registered at a 15-minute heartbeat on 2026-12-06 after the earlier UAC cancellation.
 
 ## Not implemented
-- Most of `ARCHITECTURE.md` is still PLANNED; engine wiring, the price/macro/FRED/calendar/news/release adapters, deterministic TA, Gold Snapshot v5 with weekly/4H, headline and release-surprise context, observed post-release moves, scheduled-event risk, local snapshot history, scheduled monitor runs, local-first alert delivery, and adaptive session-aware scheduling are IMPLEMENTED.
-- News verification/sentiment/corroboration, release revisions/causal attribution, DXY/yield intraday reactions, FedWatch, geopolitics, specialist agents, alert priority tiers/escalation, outcome memory/review, and the dashboard remain PLANNED.
+- Most of `ARCHITECTURE.md` is still PLANNED; engine wiring, the price/macro/FRED/calendar/news/release adapters, deterministic TA, Gold Snapshot v5 with weekly/4H, headline and release-surprise context, observed post-release moves, scheduled-event risk, local snapshot history, scheduled monitor runs, local-first alert delivery with priority tiers/escalation, and adaptive session-aware scheduling are IMPLEMENTED.
+- News verification/sentiment/corroboration, release revisions/causal attribution, DXY/yield intraday reactions, FedWatch, geopolitics, specialist agents, desktop alert delivery, outcome memory/review, and the dashboard remain PLANNED.

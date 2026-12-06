@@ -186,8 +186,7 @@ class MonitorRunner:
         )
 
     def _build_alert_service(self) -> AlertService:
-        monitor = self._config.monitor
-        policy = AlertPolicy(monitor.alert_parameters())
+        policy = AlertPolicy(self._config.alerts.alert_parameters())
         return AlertService(
             policy,
             AlertStateStore(default_alert_state_path()),

@@ -110,7 +110,11 @@ def _runner(
 def test_monitor_config_defaults_and_sections(tmp_path) -> None:
     missing = load_monitor_config(tmp_path / "missing.toml")
     assert missing.monitor.symbol == "XAU/USD"
-    assert missing.monitor.min_severity == "high"
+    assert missing.alerts.min_severity == "high"
+    assert missing.alerts.log_min_priority == "info"
+    assert missing.alerts.telegram_min_priority == "high"
+    assert missing.alerts.high_cooldown_minutes == 360
+    assert missing.alerts.escalate_after_suppressions == 3
     assert missing.alerts.telegram_enabled is False
     assert missing.schedule.enabled is True
     assert missing.schedule.base_interval_minutes == 30
@@ -121,20 +125,27 @@ def test_monitor_config_defaults_and_sections(tmp_path) -> None:
         "symbol = \"XAU/USD\"\n"
         "interval = \"1day\"\n"
         "outputsize = 300\n"
-        "min_severity = \"medium\"\n"
-        "cooldown_minutes = 60\n"
-        "notify_on_first_run = true\n"
         "[schedule]\n"
         "base_interval_minutes = 45\n"
         "hot_interval_minutes = 15\n"
         "[alerts]\n"
-        "telegram_enabled = true\n",
+        "telegram_enabled = true\n"
+        "min_severity = \"medium\"\n"
+        "notify_on_first_run = true\n"
+        "log_min_priority = \"normal\"\n"
+        "telegram_min_priority = \"critical\"\n"
+        "high_cooldown_minutes = 60\n"
+        "escalate_after_suppressions = 5\n",
         encoding="utf-8",
     )
     config = load_monitor_config(path)
     assert config.monitor.outputsize == 300
-    assert config.monitor.min_severity == "medium"
-    assert config.monitor.notify_on_first_run is True
+    assert config.alerts.min_severity == "medium"
+    assert config.alerts.notify_on_first_run is True
+    assert config.alerts.log_min_priority == "normal"
+    assert config.alerts.telegram_min_priority == "critical"
+    assert config.alerts.high_cooldown_minutes == 60
+    assert config.alerts.escalate_after_suppressions == 5
     assert config.schedule.base_interval_minutes == 45
     assert config.schedule.hot_interval_minutes == 15
     assert config.alerts.telegram_enabled is True
