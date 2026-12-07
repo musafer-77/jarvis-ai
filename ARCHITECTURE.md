@@ -1,7 +1,7 @@
 # ARCHITECTURE — JARVIS AI
 
 > **Status legend:** `PLANNED` = designed, not built. `IMPLEMENTED` = built and verified.
-> As of the Gold specialist agent slice, engine wiring, the price/macro/calendar/news/release adapters, the deterministic TA core, **Gold Snapshot v5**, **scheduled-event risk**, **news context**, **release-surprise context**, **observed post-release moves**, **local snapshot history**, **scheduled monitor runs**, **local-first alerts with priority tiers and escalation**, **adaptive session-aware scheduling**, and the **Gold specialist agent** are **IMPLEMENTED** (the installer and the registered task both use a 15-minute heartbeat; re-registered elevated on 2026-12-06); every item marked **PLANNED** is not built.
+> As of the snapshot outcome review slice, engine wiring, the price/macro/calendar/news/release adapters, the deterministic TA core, **Gold Snapshot v5**, **scheduled-event risk**, **news context**, **release-surprise context**, **observed post-release moves**, **local snapshot history**, **snapshot outcome review**, **scheduled monitor runs**, **local-first alerts with priority tiers and escalation**, **adaptive session-aware scheduling**, and the **Gold specialist agent** are **IMPLEMENTED** (the installer and the registered task both use a 15-minute heartbeat; re-registered elevated on 2026-12-06); every item marked **PLANNED** is not built.
 
 ---
 
@@ -53,11 +53,14 @@ jarvis_ext/
   snapshot/engine.py     # deterministic Gold Snapshot synthesis and decision rules
   snapshot/format.py     # console daily-briefing renderer
   snapshot/run.py        # shared provider composition root: build_snapshot()
-  history/types.py       # SnapshotHistoryRecord + SnapshotChange + retention parameters
-  history/store.py       # SQLite snapshot history (schema v1, WAL, dedupe, pruning)
+  history/types.py       # SnapshotHistoryRecord + SnapshotChange + SnapshotOutcome + retention parameters
+  history/store.py       # SQLite snapshot history + outcomes (schema v2, WAL, dedupe, pruning)
   history/records.py     # GoldSnapshot -> summary record + canonical JSON/SHA-256
   history/changes.py     # deterministic record-to-record change detection
   history/paths.py       # default DB path + JARVIS_SNAPSHOT_DB override
+  review/types.py        # OutcomeParameters/Report/Stats + horizon parsing
+  review/engine.py       # deterministic baseline/target measurement + summaries
+  review/format.py       # text/JSON outcome-review rendering
   alerts/types.py        # Alert/AlertReport/DeliveryResult + severity/priority ranking
   alerts/policy.py       # priority mapping + fingerprint + per-tier cooldowns
   alerts/state.py        # SQLite delivery + condition state (schema v2) + retries
@@ -78,7 +81,7 @@ jarvis_ext/
   tools/news.py          # BaseTool -> ToolRegistry "news" (injected NewsProvider)
   tools/technical.py     # BaseTool -> ToolRegistry "technical_analysis" (injected PriceProvider)
   tools/gold_snapshot.py # BaseTool -> ToolRegistry "gold_snapshot" (fetch + build + JSON)
-  __main__.py            # doctor / price / macro / calendar / news / surprises / ta / snapshot / history / monitor / ask launcher (ask --agent gold)
+  __main__.py            # doctor / price / macro / calendar / news / surprises / ta / snapshot / history / review outcomes / monitor / ask launcher (ask --agent gold)
 ```
 
 Planned:
@@ -92,7 +95,7 @@ jarvis_ext/
   pipeline/    Observe→Validate→Detect→Classify→Investigate→Analyze→Synthesize→Decide→Explain→Alert→Record→Review
   alerts/      desktop delivery (local log, dedup, priority routing, escalation, retry; Telegram IMPLEMENTED)
   monitor/     calendar-polled event refresh and richer adaptive policy (15-minute heartbeat + due gate IMPLEMENTED)
-  memory/      separate trading vs companion collections; event/outcome tables
+  memory/      separate trading vs companion collections; durable pattern evaluation
   ui/          thin dashboard on FastAPI (later)
 ```
 
@@ -171,11 +174,23 @@ attached to the release as `ReleaseReaction`, rendered as an observed move, and 
 Snapshot-history rules: `snapshot --save` writes an opt-in local SQLite record with summary columns
 plus canonical snapshot JSON and a SHA-256 hash. The default database is
 `get_data_dir()/snapshot_history.sqlite3`, overridable with `JARVIS_SNAPSHOT_DB`; paths inside this
-repository are rejected. Schema `user_version=1` uses WAL, unique payload hashes, and 500-record
-retention. `history` reads offline without creating a database and reports deterministic changes in
-rules version, symbol, interval, bias, confidence, regime, event risk/blackout, missing/warning
-counts, and surprise/reaction counts.
+repository are rejected. Schema `user_version=2` uses WAL, unique payload hashes, and 500-record
+retention; v1 databases migrate on the next write. `history` reads offline without creating a
+database and reports deterministic changes in rules version, symbol, interval, bias, confidence,
+regime, event risk/blackout, missing/warning counts, and surprise/reaction counts. The same database
+stores optional outcome rows, pruned with their snapshots.
 History is not an input to the decision path.
+
+Outcome-review rules: `review outcomes` loads saved snapshots, fetches one daily price series per
+symbol (`outputsize=5000`), and measures each requested horizon as the bar exactly N daily rows after
+the saved `technical.as_of` (falling back to `generated_at`). Baseline close is the saved snapshot
+close. Statuses are `complete`, `pending`, and `unavailable`; pending means the target bar has not
+arrived. Directional hit rate counts only `buy_bias` and `sell_bias`; `wait` and
+`no_clear_direction` are reported separately. Outcomes are printed as text or JSON, and `--save`
+upserts them into the history database by `(snapshot_id, horizon_days)`. Review never changes bias,
+confidence, `missing`, WAIT behavior, alerts, monitoring, or model prompts. Because the source
+currently emits daily rows for weekends, horizons are bar counts rather than a strict exchange
+trading calendar.
 
 Scheduled-monitor rules: `monitor run` first evaluates a deterministic due gate, then builds one
 snapshot through the shared composition root, saves it to history, and compares it with the
@@ -217,7 +232,7 @@ recommends or executes trades, and reports `error`/`fallback`/`bias`/`confidence
 **PLANNED:** news verification/sentiment/investigation, release revisions and causal attribution,
 DXY/yield intraday reactions, FedWatch/geopolitics, per-timeframe TA calibration, remaining
 specialist agents (Forex/USD/News/Econ/Fed/Risk/Regime/Global), master synthesis, calendar-polled
-event refresh, desktop alert delivery, outcome memory/review, and the dashboard. Gold Snapshot v5 uses daily decisions with weekly/4H context,
+event refresh, desktop alert delivery, durable outcome-pattern analytics, and the dashboard. Gold Snapshot v5 uses daily decisions with weekly/4H context,
 scheduled high-impact USD event risk, context-only headlines, actual-vs-forecast release context,
 and observed post-release moves; it does not verify or score news, does not infer release causality
 or assess geopolitics, and never executes trades.
@@ -228,7 +243,7 @@ llama.cpp CUDA 12.4 build **b12900** at `C:\Users\rmjaw\tools\llama.cpp-cuda`, s
 
 ## 7. Interfaces (IMPLEMENTED v0 subset; remaining PLANNED)
 
-CLI (`python -m jarvis_ext doctor|price|macro|calendar|news|surprises|ta|snapshot|history|monitor|ask`) + Python SDK implemented; `calendar` returns JSON events, `news` returns recent headlines, `surprises` returns release context, `snapshot` renders a text briefing by default and `--format json` for machine output, `surprises --with-reactions` adds observed 15-minute moves, `monitor run` applies the due gate and builds/saves/alerts once (`--check`, `--force`, `--ignore-budget`), `monitor status` reports schedule/session/due/credit state, alert conditions, and the configured priority routing, `ask --agent gold` explains one deterministic Gold Snapshot, while the `gold_snapshot` tool always returns JSON. FastAPI server (OpenAI-compatible) and thin dashboard planned. WorldMonitor runs as a separate optional Docker service.
+CLI (`python -m jarvis_ext doctor|price|macro|calendar|news|surprises|ta|snapshot|history|review outcomes|monitor|ask`) + Python SDK implemented; `calendar` returns JSON events, `news` returns recent headlines, `surprises` returns release context, `snapshot` renders a text briefing by default and `--format json` for machine output, `surprises --with-reactions` adds observed 15-minute moves, `history` is offline, `review outcomes` measures saved snapshots (`--horizons`, `--save`, `--format`, `--json`), `monitor run` applies the due gate and builds/saves/alerts once (`--check`, `--force`, `--ignore-budget`), `monitor status` reports schedule/session/due/credit state, alert conditions, and the configured priority routing, `ask --agent gold` explains one deterministic Gold Snapshot, while the `gold_snapshot` tool always returns JSON. FastAPI server (OpenAI-compatible) and thin dashboard planned. WorldMonitor runs as a separate optional Docker service.
 
 ## 8. Boundaries
 

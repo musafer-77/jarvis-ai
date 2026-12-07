@@ -4,6 +4,15 @@ Append-only. Newest under "Unreleased".
 
 ## Unreleased
 
+### 2026-12-07 - Phase 1: snapshot outcome review
+- Added `jarvis_ext/review/`: `OutcomeParameters`, `OutcomeEngine`, text/JSON rendering, horizon parsing, summary by horizon, and grouping by bias/confidence/regime/event risk.
+- Baseline date comes from the saved payload's `technical.as_of`, falling back to `generated_at`; baseline close is the saved snapshot close. A horizon is the daily bar exactly N rows after the baseline. Statuses are `complete`, `pending`, and `unavailable`.
+- Directional hit rate counts only `buy_bias` and `sell_bias`; `wait` and `no_clear_direction` are reported separately. Review never changes bias, confidence, `missing`, WAIT, alerts, monitoring, or prompts.
+- Extended local history to schema `user_version=2` with `snapshot_outcomes`, upserts by `(snapshot_id, horizon_days)`, v1-to-v2 migration on the next write, read-only v1 compatibility, and orphan pruning with snapshot retention.
+- Added `review outcomes --limit 500 --horizons 1,5 [--save] [--format text|json] [--json]`. Saving is opt-in; one daily price series is fetched per symbol (`outputsize=5000`).
+- Added 16 engine/store/CLI tests; 326 pytest tests pass; `scripts/check.ps1` passes.
+- Live verification: 12 saved snapshots produced 22 outcomes; `--save` wrote all 22. Three `+1d` outcomes completed (all non-directional), and all `+5d` outcomes remain pending. The source currently includes weekend daily rows, so horizons are bar counts, not strict exchange-session days; ADR-029 records this caveat.
+
 ### 2026-12-07 - Phase 1: deterministic Gold specialist agent
 - Added `jarvis_ext/agents/gold.py` and registered `GoldAgent` as `gold`; it subclasses `ToolUsingAgent` but executes exactly one `gold_snapshot` call (`action=snapshot`, `symbol=XAU/USD`, `interval=1day`, `outputsize=250`).
 - Missing tool, tool failure, or unreadable payload stops before model generation and returns an honest error. A valid snapshot gets one strict system-prompted model call at temperature 0.2, with prior non-system conversation and the snapshot JSON as the only source of truth; think tags are stripped and empty/failed output uses a deterministic fallback.

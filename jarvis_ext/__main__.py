@@ -389,6 +389,57 @@ def _cmd_history(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_review(args: argparse.Namespace) -> int:
+    from jarvis_ext.data import get_price_provider
+    from jarvis_ext.history import (
+        HistoryError,
+        SnapshotStore,
+        default_history_path,
+    )
+    from jarvis_ext.review import (
+        OutcomeEngine,
+        OutcomeParameters,
+        outcome_report_json,
+        parse_horizons,
+        render_outcome_report,
+    )
+
+    if getattr(args, "json", False):
+        args.format = "json"
+    try:
+        params = OutcomeParameters(horizons=parse_horizons(args.horizons))
+        store = SnapshotStore(default_history_path())
+        records = store.list(limit=args.limit)
+    except (HistoryError, ValueError) as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
+    if not records:
+        print("No saved snapshots to review.")
+        return 0
+    try:
+        provider = get_price_provider()
+    except Exception as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
+    report = OutcomeEngine(provider, params).compute(records)
+    if args.save:
+        try:
+            saved = store.save_outcomes(report.outcomes)
+        except (HistoryError, ValueError) as exc:
+            print(f"error: {exc}", file=sys.stderr)
+            return 1
+        print(
+            f"saved {saved} outcome rows",
+            file=sys.stderr,
+        )
+    if args.format == "json":
+        payload = outcome_report_json(report)
+        print(json.dumps(payload, ensure_ascii=True, indent=2, default=str))
+    else:
+        print(render_outcome_report(report))
+    return 0
+
+
 def _print_schedule(decision: object | None, *, checked: bool) -> None:
     if decision is None:
         print("monitor skipped: no schedule decision.", file=sys.stderr)
@@ -756,6 +807,32 @@ def main(argv: list[str] | None = None) -> int:
         help="Alias for --format json.",
     )
     history.set_defaults(func=_cmd_history)
+
+    review = sub.add_parser(
+        "review", help="Review saved Gold Snapshot outcomes"
+    )
+    review_sub = review.add_subparsers(
+        dest="review_command", required=True
+    )
+    review_outcomes = review_sub.add_parser(
+        "outcomes", help="Measure saved snapshot direction and returns"
+    )
+    review_outcomes.add_argument("--limit", type=int, default=500)
+    review_outcomes.add_argument("--horizons", default="1,5")
+    review_outcomes.add_argument(
+        "--save",
+        action="store_true",
+        help="Save computed outcomes to the history database.",
+    )
+    review_outcomes.add_argument(
+        "--format", choices=["text", "json"], default="text"
+    )
+    review_outcomes.add_argument(
+        "--json",
+        action="store_true",
+        help="Alias for --format json.",
+    )
+    review_outcomes.set_defaults(func=_cmd_review)
 
     monitor = sub.add_parser(
         "monitor", help="Run scheduled Gold Snapshot monitoring and alerts"

@@ -44,12 +44,14 @@ Granular, current work. Phase-level view in `TASKS.md`. Updated every feature.
 - [x] Re-register the Windows task at a 15-minute heartbeat (elevated; re-registered 2026-12-06; `LastTaskResult=0`)
 - [x] Alert priority tiers + escalation (ADR-027): info/normal/high/critical, routing, per-tier cooldowns, escalate after 3 suppressions, `alert_conditions` schema v2
 - [x] Gold specialist agent: deterministic one-shot `gold_snapshot` prefetch + one model explanation, honest errors/fallback, `ask --agent gold` (ADR-028)
+- [x] Snapshot outcome tracking/review: deterministic `+1d`/`+5d` measurement, complete/pending/unavailable, directional hit rate for buy/sell only, schema v2 `snapshot_outcomes`, opt-in `review outcomes --save` (ADR-029)
 - [ ] Live Telegram send verification (optional; sink contract tested with a fake channel)
 - [ ] Release revisions and causal reaction attribution (deferred)
 - [ ] Resolve ShowMyTrades attribution and FXMacroData ToS questions (`OPEN_QUESTIONS` #13/#14)
 - [ ] Resolve RSS/GDELT terms, automated access, and attribution (`OPEN_QUESTIONS` #15)
 
 ## Backlog (captured, not now)
+- [ ] Outcome analytics: longer horizons, additional symbols, pattern summaries, and calibration once enough completed directional outcomes exist
 - [ ] Per-asset/timeframe TA threshold calibration (weekly/4H currently reuse daily `TAParameters`)
 - [ ] News verification, sentiment, corroboration, and investigation
 - [ ] Release revisions and causal reaction attribution (actual-vs-forecast and observed moves are implemented)

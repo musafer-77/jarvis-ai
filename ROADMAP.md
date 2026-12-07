@@ -27,7 +27,7 @@ hardware/model loop → OpenJarvis config → data adapters → deterministic to
 | 12 | Alerting (Telegram, priorities, dedup, cooldowns, escalation, history) | **IN PROGRESS** (local JSONL log + optional Telegram, priority tiers/routing, per-tier cooldowns, persistent escalation, dedup/retry, adaptive session-aware scheduling; desktop delivery/history PLANNED) |
 | 13 | Dashboard (market, news, events, FedWatch, alerts, chat, health) | PLANNED |
 | 14 | Companion mode (personality, tools, research, planning, memory) | PLANNED |
-| 15 | Memory & intelligence review (history, outcomes, pattern eval) | **IN PROGRESS** (local snapshot history; outcome scoring/review PLANNED) |
+| 15 | Memory & intelligence review (history, outcomes, pattern eval) | **IN PROGRESS** (local snapshot history + deterministic outcome review; deeper pattern analytics/calibration PLANNED) |
 | 16 | Advanced (voice, wake word, computer use, ICT/SMC, backtesting, replay) | PLANNED |
 
 ## Current execution queue
@@ -43,6 +43,7 @@ hardware/model loop → OpenJarvis config → data adapters → deterministic to
 9. (Done) Alert priority tiers + escalation: `info`/`normal`/`high`/`critical`, log/Telegram routing, per-tier cooldowns, persistent escalation after three suppressions with a 120-minute floor, `alert_conditions` schema v2, and `[alerts]` config (ADR-027).
 10. (Done) Phase 1 close-out: `pyproject.toml` ruff/pytest config, `scripts/check.ps1`, snapshot/monitor timeout tests, and live monitor/task verification.
 11. (Done) Gold specialist agent: one deterministic `gold_snapshot` prefetch, one model explanation, honest errors/fallback, explicit `ask --agent gold` (ADR-028).
+12. (Done) Snapshot outcome review: deterministic `+1d`/`+5d` bar outcomes, complete/pending/unavailable, directional hit rate for buy/sell only, schema v2 `snapshot_outcomes`, opt-in `review outcomes --save` (ADR-029).
 
 ## First milestone (v0) — why
 
@@ -56,6 +57,7 @@ Prove the three riskiest unknowns before scaling: (1) does LFM3 run acceptably o
 - RSS feed health/encoding/redirects and per-feed terms; GDELT rate limits (live 429, optional only).
 - biquote release coverage/field stability/uptime and third-party consensus caveat (no SLA).
 - Post-release moves depend on third-party 15-minute bars, can overlap other events, and are descriptive only; 500 bars cover roughly five days.
+- Outcome review treats daily provider rows as bars; the live source currently includes weekend rows, so `+1d`/`+5d` are not strict exchange-session days and hit rates need enough completed directional samples before they mean anything.
 - Per-timeframe TA calibration (Twelve Data 1week/4h 250-bar depth is verified).
 - Forex Factory excluded: terms prohibit copying/redistribution and it lacks actuals.
 - Adaptive event windows read the latest saved snapshot payload, so a newly announced event may not trigger hot cadence until the next run; a dedicated calendar poll is future work.

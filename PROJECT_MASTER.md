@@ -2,7 +2,7 @@
 
 Personal Intelligence System — dual-mode local-first assistant.
 
-Status: **Phase 1 — Gold Snapshot v5 with multi-timeframe, headline, release-surprise, post-release-move, local-history, adaptive priority-tiered scheduled-alert context, and a deterministic Gold specialist agent** (engine, price/macro/FRED/calendar/news/release adapters, deterministic TA, the daily Gold Snapshot pipeline with weekly/4H, context-only headlines, actual-vs-forecast releases, observed 15-minute post-release moves, opt-in SQLite snapshot history, local-first scheduled monitoring/alerts with priority tiers and escalation, adaptive session-aware scheduling with a daily credit budget, and an explicit `ask --agent gold` explanation agent implemented; news verification/sentiment, release revisions/causal attribution, remaining specialist agents, and master synthesis pending).
+Status: **Phase 1 — Gold Snapshot v5 with multi-timeframe, headline, release-surprise, post-release-move, local-history, outcome-review, adaptive priority-tiered scheduled-alert context, and a deterministic Gold specialist agent** (engine, price/macro/FRED/calendar/news/release adapters, deterministic TA, the daily Gold Snapshot pipeline with weekly/4H, context-only headlines, actual-vs-forecast releases, observed 15-minute post-release moves, opt-in SQLite snapshot history with deterministic outcome review, local-first scheduled monitoring/alerts with priority tiers and escalation, adaptive session-aware scheduling with a daily credit budget, and an explicit `ask --agent gold` explanation agent implemented; news verification/sentiment, release revisions/causal attribution, deeper outcome analytics/calibration, remaining specialist agents, and master synthesis pending).
 
 ---
 

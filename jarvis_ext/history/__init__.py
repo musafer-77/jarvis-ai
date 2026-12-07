@@ -19,8 +19,10 @@ from jarvis_ext.history.types import (
     ChangeSeverity,
     HistoryError,
     HistoryParameters,
+    OutcomeStatus,
     SnapshotChange,
     SnapshotHistoryRecord,
+    SnapshotOutcome,
 )
 
 __all__ = [
@@ -31,8 +33,10 @@ __all__ = [
     "ChangeSeverity",
     "HistoryError",
     "HistoryParameters",
+    "OutcomeStatus",
     "SnapshotChange",
     "SnapshotHistoryRecord",
+    "SnapshotOutcome",
     "SnapshotStore",
     "default_history_path",
     "detect_changes",

@@ -42,6 +42,8 @@ Phase-level view. Day-to-day actions live in `TODO.md`. Status: TODO / IN PROGRE
 - [x] Re-register the Windows scheduled task at a 15-minute heartbeat (elevated; re-registered 2026-12-06; `LastTaskResult=0`)
 - [x] Alert priority tiers + escalation: info/normal/high/critical, log/Telegram routing, per-tier cooldowns, persistent escalation, `alert_conditions` schema v2 (ADR-027)
 - [x] Gold specialist agent: one deterministic `gold_snapshot` prefetch + one model explanation, honest errors/fallback, explicit `ask --agent gold` (ADR-028)
+- [x] Snapshot outcome tracking/review: deterministic daily-bar outcomes, complete/pending/unavailable, directional hit rate for buy/sell only, schema v2 `snapshot_outcomes`, opt-in `review outcomes --save` (ADR-029)
+- [ ] Outcome analytics: longer horizons, additional symbols, pattern summaries, and calibration once enough completed directional outcomes exist
 - [x] Tests: stale/insufficient/gap/duplicate/provider outage
 - [x] Tests: conflicting signals and partial macro failure
 - [x] Tests: calendar fallback/validation and event-risk rules

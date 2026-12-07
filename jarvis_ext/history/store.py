@@ -5,15 +5,16 @@ from __future__ import annotations
 import sqlite3
 from contextlib import contextmanager
 from pathlib import Path
-from typing import Iterator
+from typing import Iterator, Sequence
 
 from jarvis_ext.history.types import (
     HistoryError,
     HistoryParameters,
     SnapshotHistoryRecord,
+    SnapshotOutcome,
 )
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 _COLUMNS = (
     "recorded_at",
     "generated_at",
@@ -55,6 +56,52 @@ CREATE TABLE IF NOT EXISTS snapshots (
     reaction_events INTEGER NOT NULL,
     payload_sha256 TEXT NOT NULL UNIQUE,
     payload_json TEXT NOT NULL
+)
+"""
+_OUTCOME_COLUMNS = (
+    "snapshot_id",
+    "payload_sha256",
+    "symbol",
+    "interval",
+    "generated_at",
+    "baseline_date",
+    "horizon_days",
+    "status",
+    "target_date",
+    "baseline_close",
+    "target_close",
+    "return_pct",
+    "bias",
+    "confidence",
+    "regime",
+    "event_risk_level",
+    "source",
+    "error",
+    "computed_at",
+)
+_OUTCOMES_SCHEMA = """
+CREATE TABLE IF NOT EXISTS snapshot_outcomes (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    snapshot_id INTEGER NOT NULL,
+    payload_sha256 TEXT NOT NULL,
+    symbol TEXT NOT NULL,
+    interval TEXT NOT NULL,
+    generated_at TEXT NOT NULL,
+    baseline_date TEXT,
+    horizon_days INTEGER NOT NULL,
+    status TEXT NOT NULL,
+    target_date TEXT,
+    baseline_close REAL NOT NULL,
+    target_close REAL,
+    return_pct REAL,
+    bias TEXT NOT NULL,
+    confidence TEXT NOT NULL,
+    regime TEXT NOT NULL,
+    event_risk_level TEXT,
+    source TEXT,
+    error TEXT,
+    computed_at TEXT NOT NULL,
+    UNIQUE(snapshot_id, horizon_days)
 )
 """
 
@@ -168,6 +215,93 @@ class SnapshotStore:
         rows = self._read_rows("SELECT COUNT(*) FROM snapshots", ())
         return int(rows[0][0]) if rows else 0
 
+    def save_outcomes(self, outcomes: Sequence[SnapshotOutcome]) -> int:
+        if not outcomes:
+            return 0
+        for outcome in outcomes:
+            _validate_outcome(outcome)
+        placeholders = ", ".join("?" for _ in _OUTCOME_COLUMNS)
+        columns = ", ".join(_OUTCOME_COLUMNS)
+        updates = ", ".join(
+            f"{column} = excluded.{column}"
+            for column in _OUTCOME_COLUMNS
+            if column not in ("snapshot_id", "horizon_days")
+        )
+        query = (
+            f"INSERT INTO snapshot_outcomes ({columns}) VALUES ({placeholders}) "
+            f"ON CONFLICT(snapshot_id, horizon_days) DO UPDATE SET {updates}"
+        )
+        try:
+            with self._connection(write=True) as conn:
+                for outcome in outcomes:
+                    conn.execute(
+                        query,
+                        tuple(
+                            getattr(outcome, column)
+                            for column in _OUTCOME_COLUMNS
+                        ),
+                    )
+        except sqlite3.Error as exc:
+            raise HistoryError(
+                "snapshot history database could not save outcomes."
+            ) from exc
+        return len(outcomes)
+
+    def list_outcomes(
+        self,
+        limit: int = 1_000,
+        *,
+        symbol: str | None = None,
+        horizon: int | None = None,
+        snapshot_id: int | None = None,
+    ) -> tuple[SnapshotOutcome, ...]:
+        if (
+            isinstance(limit, bool)
+            or not isinstance(limit, int)
+            or not 1 <= limit <= 10_000
+        ):
+            raise ValueError("outcome limit must be between 1 and 10000.")
+        if horizon is not None and (
+            isinstance(horizon, bool)
+            or not isinstance(horizon, int)
+            or horizon < 1
+        ):
+            raise ValueError("outcome horizon must be a positive integer.")
+        if snapshot_id is not None and (
+            isinstance(snapshot_id, bool)
+            or not isinstance(snapshot_id, int)
+            or snapshot_id < 1
+        ):
+            raise ValueError("snapshot_id must be a positive integer.")
+        clauses: list[str] = []
+        params: list[object] = []
+        if symbol is not None:
+            clauses.append("symbol = ?")
+            params.append(symbol)
+        if horizon is not None:
+            clauses.append("horizon_days = ?")
+            params.append(horizon)
+        if snapshot_id is not None:
+            clauses.append("snapshot_id = ?")
+            params.append(snapshot_id)
+        query = "SELECT * FROM snapshot_outcomes"
+        if clauses:
+            query += " WHERE " + " AND ".join(clauses)
+        query += " ORDER BY generated_at DESC, id DESC LIMIT ?"
+        params.append(limit)
+        rows = self._read_rows(
+            query, tuple(params), table="snapshot_outcomes"
+        )
+        return tuple(_row_to_outcome(row) for row in rows)
+
+    def count_outcomes(self) -> int:
+        rows = self._read_rows(
+            "SELECT COUNT(*) FROM snapshot_outcomes",
+            (),
+            table="snapshot_outcomes",
+        )
+        return int(rows[0][0]) if rows else 0
+
     def _fetch_one(
         self, query: str, params: tuple[object, ...]
     ) -> SnapshotHistoryRecord | None:
@@ -175,9 +309,13 @@ class SnapshotStore:
         return _row_to_record(rows[0]) if rows else None
 
     def _read_rows(
-        self, query: str, params: tuple[object, ...]
+        self,
+        query: str,
+        params: tuple[object, ...],
+        *,
+        table: str = "snapshots",
     ) -> list[sqlite3.Row]:
-        if not self._has_table():
+        if not self._has_table(table):
             return []
         try:
             with self._connection(write=False) as conn:
@@ -187,7 +325,7 @@ class SnapshotStore:
                 "snapshot history database could not be read."
             ) from exc
 
-    def _has_table(self) -> bool:
+    def _has_table(self, table: str = "snapshots") -> bool:
         if str(self.path) == ":memory:" or not self.path.exists():
             return False
         try:
@@ -195,7 +333,8 @@ class SnapshotStore:
             try:
                 row = conn.execute(
                     "SELECT 1 FROM sqlite_master "
-                    "WHERE type = 'table' AND name = 'snapshots'"
+                    "WHERE type = 'table' AND name = ?",
+                    (table,),
                 ).fetchone()
             finally:
                 conn.close()
@@ -214,6 +353,12 @@ class SnapshotStore:
             )
             """,
             (self.params.retention,),
+        )
+        conn.execute(
+            """
+            DELETE FROM snapshot_outcomes
+            WHERE snapshot_id NOT IN (SELECT id FROM snapshots)
+            """
         )
 
     @contextmanager
@@ -252,23 +397,47 @@ class SnapshotStore:
         self, conn: sqlite3.Connection, *, write: bool
     ) -> None:
         version = int(conn.execute("PRAGMA user_version").fetchone()[0])
-        if version not in (0, SCHEMA_VERSION):
+        if version not in (0, 1, SCHEMA_VERSION):
             raise HistoryError(
                 f"snapshot history schema version {version} is not supported."
             )
         if not write:
-            if version != SCHEMA_VERSION:
+            if version == 0:
                 raise HistoryError(
                     "snapshot history schema is not initialized."
                 )
             return
         conn.execute(_SCHEMA)
+        conn.execute(_OUTCOMES_SCHEMA)
         conn.execute(
             "CREATE INDEX IF NOT EXISTS idx_snapshots_generated_at "
             "ON snapshots(generated_at DESC)"
         )
-        if version == 0:
+        conn.execute(
+            "CREATE INDEX IF NOT EXISTS idx_outcomes_horizon "
+            "ON snapshot_outcomes(horizon_days, generated_at DESC)"
+        )
+        if version != SCHEMA_VERSION:
             conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
+
+
+def _validate_outcome(outcome: SnapshotOutcome) -> None:
+    if isinstance(outcome.snapshot_id, bool) or not isinstance(
+        outcome.snapshot_id, int
+    ):
+        raise ValueError("outcome snapshot_id must be an integer.")
+    if outcome.snapshot_id < 1:
+        raise ValueError("outcome snapshot_id must be positive.")
+    if isinstance(outcome.horizon_days, bool) or not isinstance(
+        outcome.horizon_days, int
+    ):
+        raise ValueError("outcome horizon_days must be an integer.")
+    if outcome.horizon_days < 1:
+        raise ValueError("outcome horizon_days must be positive.")
+    if outcome.status not in ("complete", "pending", "unavailable"):
+        raise ValueError("outcome status is invalid.")
+    if outcome.status == "complete" and not outcome.baseline_date:
+        raise ValueError("complete outcome baseline_date is required.")
 
 
 def _row_to_record(row: sqlite3.Row) -> SnapshotHistoryRecord:
@@ -300,6 +469,47 @@ def _row_to_record(row: sqlite3.Row) -> SnapshotHistoryRecord:
         reaction_events=int(row["reaction_events"]),
         payload_sha256=str(row["payload_sha256"]),
         payload_json=str(row["payload_json"]),
+    )
+
+
+def _row_to_outcome(row: sqlite3.Row) -> SnapshotOutcome:
+    return SnapshotOutcome(
+        id=int(row["id"]),
+        snapshot_id=int(row["snapshot_id"]),
+        payload_sha256=str(row["payload_sha256"]),
+        symbol=str(row["symbol"]),
+        interval=str(row["interval"]),
+        generated_at=str(row["generated_at"]),
+        baseline_date=(
+            str(row["baseline_date"])
+            if row["baseline_date"] is not None
+            else None
+        ),
+        horizon_days=int(row["horizon_days"]),
+        status=str(row["status"]),
+        target_date=(
+            str(row["target_date"]) if row["target_date"] is not None else None
+        ),
+        baseline_close=float(row["baseline_close"]),
+        target_close=(
+            float(row["target_close"])
+            if row["target_close"] is not None
+            else None
+        ),
+        return_pct=(
+            float(row["return_pct"]) if row["return_pct"] is not None else None
+        ),
+        bias=str(row["bias"]),
+        confidence=str(row["confidence"]),
+        regime=str(row["regime"]),
+        event_risk_level=(
+            str(row["event_risk_level"])
+            if row["event_risk_level"] is not None
+            else None
+        ),
+        source=str(row["source"]) if row["source"] is not None else None,
+        error=str(row["error"]) if row["error"] is not None else None,
+        computed_at=str(row["computed_at"]),
     )
 
 
