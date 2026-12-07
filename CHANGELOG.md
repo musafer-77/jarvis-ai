@@ -10,7 +10,7 @@ Append-only. Newest under "Unreleased".
 - Added `agent.gold` to `doctor`; `ask --agent gold` now enables `gold_snapshot` by default when `--tools` is omitted. `simple` remains the default agent.
 - Added 9 agent tests covering registration, one-shot prefetch, prompt/context, tool failure, missing tool, invalid payload, empty output, model failure, and think-tag stripping; 310 pytest tests pass; `scripts/check.ps1` passes.
 - Live verification: `doctor` reported `agent.gold: registered` and `engine: llamacpp healthy`; `ask --agent gold` returned a grounded WAIT briefing and stated there were no explicit contradictions; the test llama-server (PID 2656) was stopped afterward. ADR-028 added; committed as `ba3a138`.
-- Review fixes: force temperature through constructor kwargs instead of clobbering it after `super()`, share snapshot constants, extract JSON decoding, rename ambiguous helpers, report `turns=0` on no-model paths, and add doctor/CLI tests; 310 tests pass.
+- Review fixes (`efd6ff1`): force temperature through constructor kwargs instead of clobbering it after `super()`, share snapshot constants, extract JSON decoding, rename ambiguous helpers, report `turns=0` on no-model paths, and add doctor/CLI tests; 310 tests pass.
 
 ### 2026-12-07 - Phase 1 close-out: tooling, timeout coverage, live verification
 - Added `pyproject.toml` with ruff (`py311`, line length 88) and pytest (`tests/` only, `openjarvis/src` + repo root on `pythonpath`) configuration.
