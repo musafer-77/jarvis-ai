@@ -4,6 +4,13 @@ Append-only. Newest under "Unreleased".
 
 ## Unreleased
 
+### 2026-12-07 - Phase 1: deterministic Gold specialist agent
+- Added `jarvis_ext/agents/gold.py` and registered `GoldAgent` as `gold`; it subclasses `ToolUsingAgent` but executes exactly one `gold_snapshot` call (`action=snapshot`, `symbol=XAU/USD`, `interval=1day`, `outputsize=250`).
+- Missing tool, tool failure, or unreadable payload stops before model generation and returns an honest error. A valid snapshot gets one strict system-prompted model call at temperature 0.2, with prior non-system conversation and the snapshot JSON as the only source of truth; think tags are stripped and empty/failed output uses a deterministic fallback.
+- Added `agent.gold` to `doctor`; `ask --agent gold` now enables `gold_snapshot` by default when `--tools` is omitted. `simple` remains the default agent.
+- Added 9 agent tests covering registration, one-shot prefetch, prompt/context, tool failure, missing tool, invalid payload, empty output, model failure, and think-tag stripping; 307 pytest tests pass; `scripts/check.ps1` passes.
+- Live verification: `doctor` reported `agent.gold: registered` and `engine: llamacpp healthy`; `ask --agent gold` returned a grounded WAIT briefing and stated there were no explicit contradictions; the test llama-server (PID 2656) was stopped afterward. ADR-028 added.
+
 ### 2026-12-07 - Phase 1 close-out: tooling, timeout coverage, live verification
 - Added `pyproject.toml` with ruff (`py311`, line length 88) and pytest (`tests/` only, `openjarvis/src` + repo root on `pythonpath`) configuration.
 - Added `scripts/check.ps1`: sets `PYTHONPATH`, runs `compileall`, `ruff`, and pytest, and propagates failures.

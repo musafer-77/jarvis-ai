@@ -16,7 +16,7 @@ _CONFIG_PATH = _ROOT / "config" / "jarvis.toml"
 
 def _cmd_doctor(args: argparse.Namespace) -> int:
     from openjarvis.core.config import load_config
-    from openjarvis.core.registry import ToolRegistry
+    from openjarvis.core.registry import AgentRegistry, ToolRegistry
     from openjarvis.engine import get_engine
 
     from jarvis_ext.data.twelve_data import resolve_api_key
@@ -37,6 +37,8 @@ def _cmd_doctor(args: argparse.Namespace) -> int:
     ):
         state = "registered" if ToolRegistry.contains(name) else "missing"
         print(f"tool.{name}: {state}")
+    agent_state = "registered" if AgentRegistry.contains("gold") else "missing"
+    print(f"agent.gold: {agent_state}")
     resolved = get_engine(config, "llamacpp")
     if resolved is None:
         print("engine: unavailable")
@@ -660,6 +662,8 @@ def _cmd_ask(args: argparse.Namespace) -> int:
     client = Jarvis(config_path=str(_CONFIG_PATH), engine_key="llamacpp")
     try:
         tools = args.tools.split(",") if args.tools else None
+        if args.agent == "gold" and not tools:
+            tools = ["gold_snapshot"]
         answer = client.ask(
             args.query,
             agent=args.agent,

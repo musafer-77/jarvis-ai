@@ -17,7 +17,7 @@ hardware/model loop → OpenJarvis config → data adapters → deterministic to
 | 2 | Model integration hardening (quant choice, offload, latency, context) | **DONE** |
 | 3 | Deterministic tool foundation (TA, validation, surprise, anomaly) | **IN PROGRESS** |
 | 4 | Market data adapters (schemas, health, fallbacks, rate limits, history) | **IN PROGRESS** |
-| 5 | Gold intelligence (drivers, USD, yields, fundamentals, regime, bias) | PLANNED |
+| 5 | Gold intelligence (drivers, USD, yields, fundamentals, regime, bias) | **IN PROGRESS** (deterministic snapshot + Gold explanation agent; broader drivers/fundamentals PLANNED) |
 | 6 | Forex intelligence (approved pairs, relative strength, cross-market) | PLANNED |
 | 7 | News intelligence (discovery, verification, dedup, classification) | **IN PROGRESS** (headline context + dedupe/categories; verification/sentiment PLANNED) |
 | 8 | Economic intelligence (calendar, releases, surprise, revisions, reaction) | **IN PROGRESS** (calendar + event-risk + actual-vs-forecast surprise + observed post-release moves; revisions/causal attribution PLANNED) |
@@ -42,6 +42,7 @@ hardware/model loop → OpenJarvis config → data adapters → deterministic to
 8. (Done) Adaptive session-aware monitoring: due gate, America/New_York session gating, high-impact event hot windows, daily credit budget, local monitor state, `--check`/`--force`/`--ignore-budget` (ADR-026). The installer and the registered task now use a 15-minute heartbeat (re-registered elevated on 2026-12-06).
 9. (Done) Alert priority tiers + escalation: `info`/`normal`/`high`/`critical`, log/Telegram routing, per-tier cooldowns, persistent escalation after three suppressions with a 120-minute floor, `alert_conditions` schema v2, and `[alerts]` config (ADR-027).
 10. (Done) Phase 1 close-out: `pyproject.toml` ruff/pytest config, `scripts/check.ps1`, snapshot/monitor timeout tests, and live monitor/task verification.
+11. (Done) Gold specialist agent: one deterministic `gold_snapshot` prefetch, one model explanation, honest errors/fallback, explicit `ask --agent gold` (ADR-028).
 
 ## First milestone (v0) — why
 

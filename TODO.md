@@ -43,6 +43,7 @@ Granular, current work. Phase-level view in `TASKS.md`. Updated every feature.
 - [x] Adaptive session-aware monitoring: 15-minute heartbeat + due gate, session gating, event hot windows, 700-credit daily budget, monitor state (ADR-026)
 - [x] Re-register the Windows task at a 15-minute heartbeat (elevated; re-registered 2026-12-06; `LastTaskResult=0`)
 - [x] Alert priority tiers + escalation (ADR-027): info/normal/high/critical, routing, per-tier cooldowns, escalate after 3 suppressions, `alert_conditions` schema v2
+- [x] Gold specialist agent: deterministic one-shot `gold_snapshot` prefetch + one model explanation, honest errors/fallback, `ask --agent gold` (ADR-028)
 - [ ] Live Telegram send verification (optional; sink contract tested with a fake channel)
 - [ ] Release revisions and causal reaction attribution (deferred)
 - [ ] Resolve ShowMyTrades attribution and FXMacroData ToS questions (`OPEN_QUESTIONS` #13/#14)
@@ -52,7 +53,7 @@ Granular, current work. Phase-level view in `TASKS.md`. Updated every feature.
 - [ ] Per-asset/timeframe TA threshold calibration (weekly/4H currently reuse daily `TAParameters`)
 - [ ] News verification, sentiment, corroboration, and investigation
 - [ ] Release revisions and causal reaction attribution (actual-vs-forecast and observed moves are implemented)
-- [ ] Specialist agents (Gold/Forex/USD/News/Econ/Fed/Risk/Regime/Global)
+- [ ] Remaining specialist agents (Forex/USD/News/Econ/Fed/Risk/Regime/Global) + master synthesis
 - [ ] Dashboard
 - [ ] Companion mode
 - [ ] WorldMonitor integration

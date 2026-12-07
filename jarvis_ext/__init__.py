@@ -10,6 +10,6 @@ _src = Path(__file__).resolve().parent.parent / "openjarvis" / "src"
 if _src.is_dir() and str(_src) not in sys.path:
     sys.path.insert(0, str(_src))
 
-from . import tools  # noqa: E402,F401
+from . import agents, tools  # noqa: E402,F401
 
-__all__ = ["tools"]
+__all__ = ["agents", "tools"]

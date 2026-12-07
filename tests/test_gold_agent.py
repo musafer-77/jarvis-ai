@@ -1,0 +1,231 @@
+from __future__ import annotations
+
+import json
+from typing import Any
+
+from openjarvis.agents._stubs import AgentContext
+from openjarvis.core.registry import AgentRegistry
+from openjarvis.core.types import Conversation, Message, Role, ToolResult
+from openjarvis.tools._stubs import BaseTool, ToolSpec
+
+from jarvis_ext.agents.gold import GoldAgent
+
+
+def _payload() -> dict[str, Any]:
+    return {
+        "symbol": "XAU/USD",
+        "bias": "wait",
+        "confidence": "medium",
+        "decision_reason": "Macro conflict vetoes the trend.",
+        "contradictions": ["DXY moved with gold."],
+        "missing": ["US2Y"],
+        "quality": {"warnings": ["news unavailable"]},
+        "technical": {"close": 2500.0},
+        "disclaimer": "Analysis only.",
+    }
+
+
+class _FakeGoldTool(BaseTool):
+    tool_id = "gold_snapshot"
+
+    def __init__(
+        self,
+        payload: object | None = None,
+        *,
+        success: bool = True,
+        raw_content: str | None = None,
+    ) -> None:
+        self._content = (
+            raw_content
+            if raw_content is not None
+            else json.dumps(payload if payload is not None else _payload())
+        )
+        self._success = success
+        self.calls: list[dict[str, Any]] = []
+
+    @property
+    def spec(self) -> ToolSpec:
+        return ToolSpec(
+            name="gold_snapshot",
+            description="Fake Gold Snapshot.",
+            parameters={"type": "object"},
+        )
+
+    def execute(self, **params: Any) -> ToolResult:
+        self.calls.append(params)
+        return ToolResult(
+            tool_name="gold_snapshot",
+            content=self._content,
+            success=self._success,
+        )
+
+
+class _FakeEngine:
+    engine_id = "fake"
+    is_cloud = False
+    _publishes_events = True
+
+    def __init__(
+        self,
+        content: str = "Bias: WAIT\nConfidence: MEDIUM",
+        *,
+        error: Exception | None = None,
+    ) -> None:
+        self._content = content
+        self._error = error
+        self.calls: list[dict[str, Any]] = []
+
+    def generate(self, messages: Any, **kwargs: Any) -> dict[str, Any]:
+        self.calls.append({"messages": list(messages), **kwargs})
+        if self._error is not None:
+            raise self._error
+        return {"content": self._content, "usage": {}}
+
+
+def _agent(
+    tool: _FakeGoldTool | None = None,
+    engine: _FakeEngine | None = None,
+) -> tuple[GoldAgent, _FakeGoldTool | None, _FakeEngine]:
+    actual_tool = tool if tool is not None else _FakeGoldTool()
+    actual_engine = engine if engine is not None else _FakeEngine()
+    tools = [actual_tool] if actual_tool is not None else []
+    agent = GoldAgent(actual_engine, "fake", tools=tools)
+    return agent, actual_tool, actual_engine
+
+
+def test_gold_agent_registered() -> None:
+    assert AgentRegistry.contains("gold")
+    assert GoldAgent.agent_id == "gold"
+    assert GoldAgent.accepts_tools is True
+
+
+def test_gold_agent_prefetches_once_and_explains() -> None:
+    agent, tool, engine = _agent()
+
+    result = agent.run("What is the bias?")
+
+    assert tool is not None
+    assert tool.calls == [
+        {
+            "action": "snapshot",
+            "symbol": "XAU/USD",
+            "interval": "1day",
+            "outputsize": 250,
+        }
+    ]
+    assert len(engine.calls) == 1
+    assert engine.calls[0]["temperature"] == 0.2
+    messages = engine.calls[0]["messages"]
+    assert messages[0].role == Role.SYSTEM
+    assert "only source of truth" in messages[0].text
+    assert "untrusted" in messages[0].text
+    assert "Do not manufacture" in messages[0].text
+    assert "<gold_snapshot>" in messages[-1].text
+    assert '"bias": "wait"' in messages[-1].text
+    assert "What is the bias?" in messages[-1].text
+    assert result.content == "Bias: WAIT\nConfidence: MEDIUM"
+    assert result.turns == 1
+    assert result.tool_results[0].success is True
+    assert result.metadata["bias"] == "wait"
+    assert result.metadata["confidence"] == "medium"
+    assert result.metadata["error"] is False
+    assert result.metadata["fallback"] is False
+
+
+def test_gold_agent_includes_context_messages() -> None:
+    agent, _, engine = _agent()
+    context = AgentContext(
+        conversation=Conversation(
+            messages=[
+                Message(role=Role.SYSTEM, content="old system"),
+                Message(role=Role.USER, content="prior question"),
+                Message(role=Role.ASSISTANT, content="prior answer"),
+            ]
+        )
+    )
+
+    agent.run("follow up", context=context)
+
+    messages = engine.calls[0]["messages"]
+    assert [message.role for message in messages] == [
+        Role.SYSTEM,
+        Role.USER,
+        Role.ASSISTANT,
+        Role.USER,
+    ]
+    assert [message.text for message in messages[1:3]] == [
+        "prior question",
+        "prior answer",
+    ]
+    assert "old system" not in [message.text for message in messages]
+    assert "follow up" in messages[-1].text
+
+
+def test_gold_agent_tool_failure_skips_model() -> None:
+    tool = _FakeGoldTool(
+        payload={"error": "price provider timed out"},
+        success=False,
+    )
+    agent, _, engine = _agent(tool)
+
+    result = agent.run("What is the bias?")
+
+    assert engine.calls == []
+    assert "Gold Snapshot is unavailable" in result.content
+    assert "price provider timed out" in result.content
+    assert result.metadata["error"] is True
+    assert result.metadata["bias"] is None
+
+
+def test_gold_agent_missing_tool_skips_model() -> None:
+    engine = _FakeEngine()
+    agent = GoldAgent(engine, "fake", tools=[])
+
+    result = agent.run("What is the bias?")
+
+    assert engine.calls == []
+    assert "not enabled" in result.content
+    assert result.metadata["error"] is True
+
+
+def test_gold_agent_invalid_payload_skips_model() -> None:
+    tool = _FakeGoldTool(raw_content="not-json")
+    agent, _, engine = _agent(tool)
+
+    result = agent.run("What is the bias?")
+
+    assert engine.calls == []
+    assert "unreadable payload" in result.content
+    assert result.metadata["error"] is True
+
+
+def test_gold_agent_empty_model_output_uses_fallback() -> None:
+    agent, _, _ = _agent(engine=_FakeEngine(""))
+
+    result = agent.run("What is the bias?")
+
+    assert "Bias: wait" in result.content
+    assert "Confidence: medium" in result.content
+    assert "Why: Macro conflict vetoes the trend." in result.content
+    assert "Missing: US2Y" in result.content
+    assert "Analysis only. No trade was executed." in result.content
+    assert result.metadata["fallback"] is True
+
+
+def test_gold_agent_model_failure_uses_fallback() -> None:
+    agent, _, _ = _agent(engine=_FakeEngine(error=RuntimeError("boom")))
+
+    result = agent.run("What is the bias?")
+
+    assert "explanation model failed" in result.content
+    assert "Bias: wait" in result.content
+    assert result.metadata["error"] is True
+    assert result.metadata["fallback"] is True
+
+
+def test_gold_agent_strips_think_tags() -> None:
+    agent, _, _ = _agent(engine=_FakeEngine(" thinkingsecret</think>Bias: WAIT"))
+
+    result = agent.run("What is the bias?")
+
+    assert result.content == "Bias: WAIT"

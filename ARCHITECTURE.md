@@ -1,7 +1,7 @@
 # ARCHITECTURE — JARVIS AI
 
 > **Status legend:** `PLANNED` = designed, not built. `IMPLEMENTED` = built and verified.
-> As of the adaptive-monitoring slice, engine wiring, the price/macro/calendar/news/release adapters, the deterministic TA core, **Gold Snapshot v5**, **scheduled-event risk**, **news context**, **release-surprise context**, **observed post-release moves**, **local snapshot history**, **scheduled monitor runs**, **local-first alerts with priority tiers and escalation**, and **adaptive session-aware scheduling** are **IMPLEMENTED** (the installer and the registered task both use a 15-minute heartbeat; re-registered elevated on 2026-12-06); every item marked **PLANNED** is not built.
+> As of the Gold specialist agent slice, engine wiring, the price/macro/calendar/news/release adapters, the deterministic TA core, **Gold Snapshot v5**, **scheduled-event risk**, **news context**, **release-surprise context**, **observed post-release moves**, **local snapshot history**, **scheduled monitor runs**, **local-first alerts with priority tiers and escalation**, **adaptive session-aware scheduling**, and the **Gold specialist agent** are **IMPLEMENTED** (the installer and the registered task both use a 15-minute heartbeat; re-registered elevated on 2026-12-06); every item marked **PLANNED** is not built.
 
 ---
 
@@ -70,13 +70,15 @@ jarvis_ext/
   monitor/state.py       # SQLite monitor state (runs/credits/last success/error)
   monitor/paths.py       # default monitor-state DB path + env override + repo guard
   monitor/errors.py      # MonitorError
+  agents/gold.py         # GoldAgent: one deterministic snapshot prefetch + model explanation
+  agents/__init__.py     # registers/export the Gold specialist agent
   tools/market_price.py  # BaseTool -> ToolRegistry "market_price" (injected PriceProvider)
   tools/macro.py         # BaseTool -> ToolRegistry "macro" (injected MacroProvider)
   tools/calendar.py      # BaseTool -> ToolRegistry "economic_calendar" (injected CalendarProvider)
   tools/news.py          # BaseTool -> ToolRegistry "news" (injected NewsProvider)
   tools/technical.py     # BaseTool -> ToolRegistry "technical_analysis" (injected PriceProvider)
   tools/gold_snapshot.py # BaseTool -> ToolRegistry "gold_snapshot" (fetch + build + JSON)
-  __main__.py            # doctor / price / macro / calendar / news / surprises / ta / snapshot / history / monitor / ask launcher
+  __main__.py            # doctor / price / macro / calendar / news / surprises / ta / snapshot / history / monitor / ask launcher (ask --agent gold)
 ```
 
 Planned:
@@ -86,7 +88,7 @@ jarvis_ext/
   modes/       ModeManager, personas, tool-permission gating, memory namespaces
   data/        fedwatch(derived), geopolitics adapters
   tools/       advanced TA (cross-market divergence, deeper economic surprise)
-  agents/      Gold, Forex, USD/DXY, News, Economic, Fed, Risk, Regime, Global, Master
+  agents/      Forex, USD/DXY, News, Economic, Fed, Risk, Regime, Global, Master
   pipeline/    Observe→Validate→Detect→Classify→Investigate→Analyze→Synthesize→Decide→Explain→Alert→Record→Review
   alerts/      desktop delivery (local log, dedup, priority routing, escalation, retry; Telegram IMPLEMENTED)
   monitor/     calendar-polled event refresh and richer adaptive policy (15-minute heartbeat + due gate IMPLEMENTED)
@@ -202,10 +204,20 @@ status can still inspect v1. A failed delivery never blocks the local log or cha
 Alerts are notification-only: they never change bias, confidence, `missing`, or WAIT behavior,
 and they never imply causality or execute trades.
 
+Gold-agent rules: `GoldAgent` is registered as `gold` through `jarvis_ext`, not as the default
+agent. Its `run` method executes exactly one `gold_snapshot` call and never enters a tool loop.
+Missing tool, tool failure, or an unreadable payload stops before model generation and returns an
+honest error. A valid snapshot is sent once to the model with a strict system prompt, the user
+question, and prior non-system conversation; temperature is 0.2. Think tags are stripped, and an
+empty or failed model response falls back to a deterministic summary. The agent preserves the
+snapshot's bias/confidence, treats headlines and release text as untrusted context, never
+recommends or executes trades, and reports `error`/`fallback`/`bias`/`confidence` metadata.
+`ask --agent gold` is explicit; when selected without `--tools`, the CLI enables `gold_snapshot`.
+
 **PLANNED:** news verification/sentiment/investigation, release revisions and causal attribution,
-DXY/yield intraday reactions, FedWatch/geopolitics, per-timeframe TA calibration, specialist
-agents, master synthesis, calendar-polled event refresh, desktop alert delivery, outcome
-memory/review, and the dashboard. Gold Snapshot v5 uses daily decisions with weekly/4H context,
+DXY/yield intraday reactions, FedWatch/geopolitics, per-timeframe TA calibration, remaining
+specialist agents (Forex/USD/News/Econ/Fed/Risk/Regime/Global), master synthesis, calendar-polled
+event refresh, desktop alert delivery, outcome memory/review, and the dashboard. Gold Snapshot v5 uses daily decisions with weekly/4H context,
 scheduled high-impact USD event risk, context-only headlines, actual-vs-forecast release context,
 and observed post-release moves; it does not verify or score news, does not infer release causality
 or assess geopolitics, and never executes trades.
@@ -216,7 +228,7 @@ llama.cpp CUDA 12.4 build **b12900** at `C:\Users\rmjaw\tools\llama.cpp-cuda`, s
 
 ## 7. Interfaces (IMPLEMENTED v0 subset; remaining PLANNED)
 
-CLI (`python -m jarvis_ext doctor|price|macro|calendar|news|surprises|ta|snapshot|history|monitor|ask`) + Python SDK implemented; `calendar` returns JSON events, `news` returns recent headlines, `surprises` returns release context, `snapshot` renders a text briefing by default and `--format json` for machine output, `surprises --with-reactions` adds observed 15-minute moves, `monitor run` applies the due gate and builds/saves/alerts once (`--check`, `--force`, `--ignore-budget`), `monitor status` reports schedule/session/due/credit state, alert conditions, and the configured priority routing, while the `gold_snapshot` tool always returns JSON. FastAPI server (OpenAI-compatible) and thin dashboard planned. WorldMonitor runs as a separate optional Docker service.
+CLI (`python -m jarvis_ext doctor|price|macro|calendar|news|surprises|ta|snapshot|history|monitor|ask`) + Python SDK implemented; `calendar` returns JSON events, `news` returns recent headlines, `surprises` returns release context, `snapshot` renders a text briefing by default and `--format json` for machine output, `surprises --with-reactions` adds observed 15-minute moves, `monitor run` applies the due gate and builds/saves/alerts once (`--check`, `--force`, `--ignore-budget`), `monitor status` reports schedule/session/due/credit state, alert conditions, and the configured priority routing, `ask --agent gold` explains one deterministic Gold Snapshot, while the `gold_snapshot` tool always returns JSON. FastAPI server (OpenAI-compatible) and thin dashboard planned. WorldMonitor runs as a separate optional Docker service.
 
 ## 8. Boundaries
 
