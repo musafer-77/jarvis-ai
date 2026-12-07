@@ -11,6 +11,9 @@ from openjarvis.core.types import Message, Role, ToolCall, ToolResult
 
 _TOOL_NAME = "gold_snapshot"
 _TEMPERATURE = 0.2
+_SYMBOL = "XAU/USD"
+_INTERVAL = "1day"
+_OUTPUTSIZE = 250
 
 _SYSTEM_PROMPT = (
     "You are JARVIS's Gold specialist. You explain the deterministic Gold "
@@ -41,12 +44,20 @@ _SYSTEM_PROMPT = (
 )
 
 
-def _strings(value: Any) -> list[str]:
+def _as_text_list(value: Any) -> list[str]:
     if isinstance(value, str):
         return [value] if value.strip() else []
     if isinstance(value, (list, tuple)):
         return [str(item) for item in value if str(item).strip()]
     return []
+
+
+def _decode(content: Any) -> dict[str, Any] | None:
+    try:
+        payload = json.loads(content)
+    except (TypeError, ValueError):
+        return None
+    return payload if isinstance(payload, dict) else None
 
 
 @AgentRegistry.register("gold")
@@ -56,8 +67,8 @@ class GoldAgent(ToolUsingAgent):
     agent_id = "gold"
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:
+        kwargs["temperature"] = _TEMPERATURE
         super().__init__(*args, **kwargs)
-        self._temperature = _TEMPERATURE
 
     def _gold_tool(self) -> Any | None:
         for tool in self._tools:
@@ -96,11 +107,8 @@ class GoldAgent(ToolUsingAgent):
         return messages
 
     def _tool_error(self, result: ToolResult) -> str:
-        try:
-            payload = json.loads(result.content)
-        except (TypeError, ValueError):
-            return result.content.strip() or "unknown tool failure"
-        if isinstance(payload, dict):
+        payload = _decode(result.content)
+        if payload is not None:
             error = payload.get("error")
             if error:
                 return str(error)
@@ -112,14 +120,14 @@ class GoldAgent(ToolUsingAgent):
             f"Confidence: {data.get('confidence', 'unknown')}",
             f"Why: {data.get('decision_reason', 'not provided')}",
         ]
-        contradictions = _strings(data.get("contradictions"))
+        contradictions = _as_text_list(data.get("contradictions"))
         if contradictions:
             lines.append("Contradictions: " + "; ".join(contradictions))
-        missing = _strings(data.get("missing"))
+        missing = _as_text_list(data.get("missing"))
         if missing:
             lines.append("Missing: " + ", ".join(missing))
         quality = data.get("quality")
-        warnings = _strings(
+        warnings = _as_text_list(
             quality.get("warnings") if isinstance(quality, dict) else None
         )
         if warnings:
@@ -127,7 +135,7 @@ class GoldAgent(ToolUsingAgent):
         lines.append("Analysis only. No trade was executed.")
         return "\n".join(lines)
 
-    def _result(
+    def _final_result(
         self,
         content: str,
         *,
@@ -135,8 +143,9 @@ class GoldAgent(ToolUsingAgent):
         data: dict[str, Any] | None = None,
         error: bool = False,
         fallback: bool = False,
+        turns: int = 1,
     ) -> AgentResult:
-        self._emit_turn_end(content=content, turns=1, error=error)
+        self._emit_turn_end(content=content, turns=turns, error=error)
         metadata: dict[str, Any] = {
             "agent": self.agent_id,
             "tool": _TOOL_NAME,
@@ -148,7 +157,7 @@ class GoldAgent(ToolUsingAgent):
         return AgentResult(
             content=content,
             tool_results=[result] if result is not None else [],
-            turns=1,
+            turns=turns,
             metadata=metadata,
         )
 
@@ -161,10 +170,11 @@ class GoldAgent(ToolUsingAgent):
         self._emit_turn_start(input)
 
         if self._gold_tool() is None:
-            return self._result(
+            return self._final_result(
                 "Gold Snapshot is not enabled, so I cannot produce a grounded "
                 "analysis. Enable the gold_snapshot tool and retry.",
                 error=True,
+                turns=0,
             )
 
         call = ToolCall(
@@ -173,40 +183,39 @@ class GoldAgent(ToolUsingAgent):
             arguments=json.dumps(
                 {
                     "action": "snapshot",
-                    "symbol": "XAU/USD",
-                    "interval": "1day",
-                    "outputsize": 250,
+                    "symbol": _SYMBOL,
+                    "interval": _INTERVAL,
+                    "outputsize": _OUTPUTSIZE,
                 },
                 separators=(",", ":"),
             ),
         )
         result = self._executor.execute(call)
         if not result.success:
-            return self._result(
+            return self._final_result(
                 "Gold Snapshot is unavailable, so I cannot produce a grounded "
                 f"analysis.\nReason: {self._tool_error(result)}\n"
                 "No trade was executed and no bias was inferred.",
                 result=result,
                 error=True,
+                turns=0,
             )
 
-        try:
-            data = json.loads(result.content)
-        except (TypeError, ValueError):
-            data = None
-        if not isinstance(data, dict):
-            return self._result(
+        data = _decode(result.content)
+        if data is None:
+            return self._final_result(
                 "Gold Snapshot returned an unreadable payload, so I cannot "
                 "produce a grounded analysis. No trade was executed.",
                 result=result,
                 error=True,
+                turns=0,
             )
 
         messages = self._messages(input, result.content, context)
         try:
             generated = self._generate(messages)
         except Exception as exc:
-            return self._result(
+            return self._final_result(
                 "The Gold Snapshot was built, but the explanation model failed "
                 f"({type(exc).__name__}).\n{self._fallback(data)}",
                 result=result,
@@ -220,7 +229,7 @@ class GoldAgent(ToolUsingAgent):
         if not content.strip():
             content = self._fallback(data)
             fallback = True
-        return self._result(
+        return self._final_result(
             content,
             result=result,
             data=data,

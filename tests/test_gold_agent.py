@@ -1,13 +1,16 @@
 from __future__ import annotations
 
 import json
+from types import SimpleNamespace
 from typing import Any
 
+import pytest
 from openjarvis.agents._stubs import AgentContext
 from openjarvis.core.registry import AgentRegistry
 from openjarvis.core.types import Conversation, Message, Role, ToolResult
 from openjarvis.tools._stubs import BaseTool, ToolSpec
 
+from jarvis_ext import __main__ as cli
 from jarvis_ext.agents.gold import GoldAgent
 
 
@@ -85,11 +88,10 @@ class _FakeEngine:
 def _agent(
     tool: _FakeGoldTool | None = None,
     engine: _FakeEngine | None = None,
-) -> tuple[GoldAgent, _FakeGoldTool | None, _FakeEngine]:
+) -> tuple[GoldAgent, _FakeGoldTool, _FakeEngine]:
     actual_tool = tool if tool is not None else _FakeGoldTool()
     actual_engine = engine if engine is not None else _FakeEngine()
-    tools = [actual_tool] if actual_tool is not None else []
-    agent = GoldAgent(actual_engine, "fake", tools=tools)
+    agent = GoldAgent(actual_engine, "fake", tools=[actual_tool])
     return agent, actual_tool, actual_engine
 
 
@@ -126,6 +128,8 @@ def test_gold_agent_prefetches_once_and_explains() -> None:
     assert result.content == "Bias: WAIT\nConfidence: MEDIUM"
     assert result.turns == 1
     assert result.tool_results[0].success is True
+    assert result.metadata["agent"] == "gold"
+    assert result.metadata["tool"] == "gold_snapshot"
     assert result.metadata["bias"] == "wait"
     assert result.metadata["confidence"] == "medium"
     assert result.metadata["error"] is False
@@ -175,6 +179,7 @@ def test_gold_agent_tool_failure_skips_model() -> None:
     assert "price provider timed out" in result.content
     assert result.metadata["error"] is True
     assert result.metadata["bias"] is None
+    assert result.turns == 0
 
 
 def test_gold_agent_missing_tool_skips_model() -> None:
@@ -186,6 +191,7 @@ def test_gold_agent_missing_tool_skips_model() -> None:
     assert engine.calls == []
     assert "not enabled" in result.content
     assert result.metadata["error"] is True
+    assert result.turns == 0
 
 
 def test_gold_agent_invalid_payload_skips_model() -> None:
@@ -197,6 +203,7 @@ def test_gold_agent_invalid_payload_skips_model() -> None:
     assert engine.calls == []
     assert "unreadable payload" in result.content
     assert result.metadata["error"] is True
+    assert result.turns == 0
 
 
 def test_gold_agent_empty_model_output_uses_fallback() -> None:
@@ -229,3 +236,98 @@ def test_gold_agent_strips_think_tags() -> None:
     result = agent.run("What is the bias?")
 
     assert result.content == "Bias: WAIT"
+
+def test_cli_doctor_reports_gold_agent(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    class _FakeEngine:
+        def list_models(self) -> list[str]:
+            return ["lfm3"]
+
+    config = SimpleNamespace(
+        engine=SimpleNamespace(
+            default="llamacpp",
+            llamacpp=SimpleNamespace(host="http://127.0.0.1:8080"),
+        ),
+        intelligence=SimpleNamespace(default_model="lfm3"),
+    )
+    monkeypatch.setattr("openjarvis.core.config.load_config", lambda _: config)
+    monkeypatch.setattr(
+        "openjarvis.engine.get_engine",
+        lambda *_: ("llamacpp", _FakeEngine()),
+    )
+    monkeypatch.setattr(
+        "jarvis_ext.data.twelve_data.resolve_api_key",
+        lambda: "test-key",
+    )
+
+    assert cli._cmd_doctor(SimpleNamespace()) == 0
+
+    output = capsys.readouterr().out
+    assert "agent.gold: registered" in output
+    assert "engine: llamacpp healthy" in output
+
+
+def test_cli_gold_ask_enables_snapshot_tool(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    calls: dict[str, Any] = {}
+
+    class _FakeJarvis:
+        def __init__(self, **kwargs: Any) -> None:
+            calls["init"] = kwargs
+
+        def ask(self, query: str, **kwargs: Any) -> str:
+            calls["query"] = query
+            calls["ask"] = kwargs
+            return "grounded answer"
+
+        def close(self) -> None:
+            calls["closed"] = True
+
+    monkeypatch.setattr("openjarvis.Jarvis", _FakeJarvis)
+
+    code = cli._cmd_ask(
+        SimpleNamespace(query="What is the bias?", agent="gold", tools=None, max_tokens=64)
+    )
+
+    assert code == 0
+    assert calls["ask"] == {
+        "agent": "gold",
+        "tools": ["gold_snapshot"],
+        "max_tokens": 64,
+    }
+    assert calls["closed"] is True
+    assert capsys.readouterr().out.strip() == "grounded answer"
+
+
+def test_cli_gold_ask_keeps_explicit_tools(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    calls: dict[str, Any] = {}
+
+    class _FakeJarvis:
+        def __init__(self, **kwargs: Any) -> None:
+            pass
+
+        def ask(self, query: str, **kwargs: Any) -> str:
+            calls["ask"] = kwargs
+            return "ok"
+
+        def close(self) -> None:
+            pass
+
+    monkeypatch.setattr("openjarvis.Jarvis", _FakeJarvis)
+
+    cli._cmd_ask(
+        SimpleNamespace(
+            query="What is the bias?",
+            agent="gold",
+            tools="market_price",
+            max_tokens=64,
+        )
+    )
+
+    assert calls["ask"]["tools"] == ["market_price"]
