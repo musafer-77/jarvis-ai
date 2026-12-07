@@ -11,6 +11,7 @@ Append-only. Newest under "Unreleased".
 - Added `alert_conditions` and a `priority` column on `alert_deliveries` (schema v2) with a v1→v2 migration on the next write; `AlertStateStore.ensure_schema()` runs before priority-aware reads. A failed higher-priority delivery does not mark the condition sent.
 - Moved alert policy keys from `[monitor]` to `[alerts]` (`min_severity`, `notify_on_first_run`, `log_min_priority`, `telegram_min_priority`, per-tier cooldowns, escalation settings); unknown keys are rejected. `monitor status` now reports priorities, cooldowns, escalation, and conditions.
 - Added ADR-027 and updated architecture, roadmap, tasks, todo, project status, and handoff; 294 pytest tests pass; `ruff check jarvis_ext tests` and `compileall` are clean.
+- Review fixes (`9f54861`): escalation resets to the freshly evaluated tier after a successful send; the escalation floor uses the latest send or escalation; `notify_on_first_run` no longer requires a blackout; escalation settings cannot be disabled; delivery state is keyed per priority so per-tier cooldowns and failed higher-priority retries work; added reset/floor/migration tests; 295 tests pass.
 
 ### 2026-12-05 - Phase 1: adaptive session-aware monitoring
 - Added `jarvis_ext/monitor/schedule.py`: deterministic due policy (first run, high-impact event hot window, market closed, daily credit budget, error backoff, stale catch-up, base interval), America/New_York session gating with a DST-aware fallback, and `--check`/`--force`/`--ignore-budget` behavior.

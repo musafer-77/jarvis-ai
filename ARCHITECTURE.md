@@ -196,9 +196,9 @@ above `[alerts].min_severity` (default `high`). Low/medium/high change severity 
 `critical`. The local JSONL log accepts `info` and above by default; Telegram accepts `high` and
 above. Each fingerprint has per-tier cooldowns of 60/360/720/1440 minutes. After three cooldown
 suppressions, a persistent fingerprint escalates one tier with a 120-minute floor, capped at
-`critical`; there are no recovery notices. Delivery state is local SQLite schema v2 with per-sink
-pending/sent rows and `alert_conditions`; v1 migrates on the next write, and read-only status can
-still inspect v1. A failed delivery never blocks the local log or changes a snapshot decision.
+`critical`; there are no recovery notices. Delivery state is local SQLite schema v2 with per-sink,
+per-priority pending/sent rows and `alert_conditions`; v1 migrates on the next write, and read-only
+status can still inspect v1. A failed delivery never blocks the local log or changes a snapshot decision.
 Alerts are notification-only: they never change bias, confidence, `missing`, or WAIT behavior,
 and they never imply causality or execute trades.
 
