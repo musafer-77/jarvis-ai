@@ -4,6 +4,13 @@ Append-only. Newest under "Unreleased".
 
 ## Unreleased
 
+### 2026-12-07 - Phase 1 close-out: tooling, timeout coverage, live verification
+- Added `pyproject.toml` with ruff (`py311`, line length 88) and pytest (`tests/` only, `openjarvis/src` + repo root on `pythonpath`) configuration.
+- Added `scripts/check.ps1`: sets `PYTHONPATH`, runs `compileall`, `ruff`, and pytest, and propagates failures.
+- Added snapshot-level timeout coverage: primary price timeout surfaces a tool error; macro quote timeout degrades to `WAIT` with missing/warnings; monitor snapshot timeout records `last_error`, spends no credits, and backs off with `error_backoff`.
+- Live verification: `monitor status` showed an open session, `due=no (interval)`, 8 history records, 16/700 credits, and last success `2026-12-07T10:23:34+00:00`; `monitor run --check` skipped correctly; `JARVIS Gold Monitor` is healthy (`LastTaskResult=0`); `doctor` reported tools registered but llama-server was not running.
+- 298 pytest tests pass; `scripts/check.ps1` passes.
+
 ### 2026-12-06 - Phase 1: alert priority tiers and escalation
 - Added `AlertPriority` (`info`/`normal`/`high`/`critical`), priority mapping, and `Alert.priority`/`AlertReport.suppressed_priority`.
 - Added routing: JSONL log minimum `info`, Telegram minimum `high`; the local log remains the guaranteed delivery path.

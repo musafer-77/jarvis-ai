@@ -31,8 +31,8 @@ Granular, current work. Phase-level view in `TASKS.md`. Updated every feature.
 - [x] Tests for stale/insufficient/gap/duplicate/provider outage
 - [x] Tests for conflicting signals and partial macro failure
 - [x] Calendar/event-risk tests; 146 tests pass
-- [ ] Live/network timeout tests for Gold Snapshot (mocked timeouts exist in adapter tests)
-- [ ] Add a lint/typecheck command (none configured yet)
+- [x] Live/network timeout tests for Gold Snapshot and monitor error backoff
+- [x] Add a lint/test command (`pyproject.toml` + `scripts/check.ps1`; mypy not adopted)
 - [x] Multi-timeframe context (daily decision + weekly/4h, 250 bars each; weekly veto, missing-weekly cap, 4h warnings)
 - [x] News context: RSS/Atom + optional GDELT, deterministic relevance/categories, context-only (`gold_snapshot_v3`), `news` tool/CLI
 - [x] Economic release surprises: keyless biquote actual-vs-forecast context, `surprises` CLI, context-only in `gold_snapshot_v4`

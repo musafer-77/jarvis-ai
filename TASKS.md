@@ -44,8 +44,8 @@ Phase-level view. Day-to-day actions live in `TODO.md`. Status: TODO / IN PROGRE
 - [x] Tests: stale/insufficient/gap/duplicate/provider outage
 - [x] Tests: conflicting signals and partial macro failure
 - [x] Tests: calendar fallback/validation and event-risk rules
-- [ ] Tests: end-to-end network timeouts (adapter-level HTTP error tests exist)
-- [ ] Add a lint/typecheck command (none configured yet)
+- [x] Tests: snapshot/monitor network timeout and error-backoff coverage
+- [x] Add a lint/test command (`pyproject.toml` + `scripts/check.ps1`; mypy not adopted)
 
 ## Phase 7 — News intelligence (IN PROGRESS)
 - [x] Provider-neutral RSS/Atom adapter with six verified default feeds

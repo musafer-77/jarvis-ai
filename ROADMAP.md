@@ -41,6 +41,7 @@ hardware/model loop → OpenJarvis config → data adapters → deterministic to
 7. (Done) Scheduled monitor + local-first alerts: Windows Task Scheduler script, `monitor run`/`status`, high-only policy, cooldown/dedupe, SQLite delivery state/retries, JSONL log, optional Telegram (ADR-025).
 8. (Done) Adaptive session-aware monitoring: due gate, America/New_York session gating, high-impact event hot windows, daily credit budget, local monitor state, `--check`/`--force`/`--ignore-budget` (ADR-026). The installer and the registered task now use a 15-minute heartbeat (re-registered elevated on 2026-12-06).
 9. (Done) Alert priority tiers + escalation: `info`/`normal`/`high`/`critical`, log/Telegram routing, per-tier cooldowns, persistent escalation after three suppressions with a 120-minute floor, `alert_conditions` schema v2, and `[alerts]` config (ADR-027).
+10. (Done) Phase 1 close-out: `pyproject.toml` ruff/pytest config, `scripts/check.ps1`, snapshot/monitor timeout tests, and live monitor/task verification.
 
 ## First milestone (v0) — why
 

@@ -4,11 +4,11 @@ Updated every feature.
 
 ---
 
-## Snapshot (2026-12-06)
-- **Phase:** Phase 1 adaptive session-aware monitoring and alert priority tiers/escalation are implemented, reviewed, tested, and committed as `9e49d0e` with review fixes `9f54861`. The next Phase 1 slice needs selection.
-- **Status:** OpenJarvis `LlamaCppEngine` wired to local llama.cpp (`lfm3`, `:8080`); provider-neutral `market_price` + `macro` (FRED primary yields, Yahoo fallback/DXY) + `economic_calendar` + `news` + `technical_analysis` + `gold_snapshot` tools; local SQLite snapshot history; scheduled `monitor run` orchestration with a session-aware due gate, high-impact event hot windows, error backoff, stale catch-up, and a 700-credit daily budget; local monitor state; priority-tiered alerts (`info`/`normal`/`high`/`critical`), log/Telegram routing, per-tier cooldowns, persistent escalation with reset after a successful send, per-priority delivery/condition state (schema v2), JSONL log, and optional Telegram; 295 pytest tests pass; live `monitor run`/`monitor status` verified; a scheduled run saved record #4 with 4 credits, and an immediate manual run plus `monitor run --check` skipped with `market_closed`; the `JARVIS Gold Monitor` task is now registered at a 15-minute heartbeat (re-registered elevated on 2026-12-06, `LastTaskResult=0`); live `gold_snapshot_v5` and `surprises --with-reactions` previously verified.
+## Snapshot (2026-12-07)
+- **Phase:** Phase 1 close-out is implemented: project ruff/pytest config, a canonical check script, snapshot/monitor timeout coverage, and live monitor/task verification. The Gold specialist agent is next.
+- **Status:** OpenJarvis `LlamaCppEngine` wired to local llama.cpp (`lfm3`, `:8080`); provider-neutral `market_price` + `macro` (FRED primary yields, Yahoo fallback/DXY) + `economic_calendar` + `news` + `technical_analysis` + `gold_snapshot` tools; local SQLite snapshot history; scheduled `monitor run` orchestration with a session-aware due gate, high-impact event hot windows, error backoff, stale catch-up, and a 700-credit daily budget; local monitor state; priority-tiered alerts (`info`/`normal`/`high`/`critical`), log/Telegram routing, per-tier cooldowns, persistent escalation with reset after a successful send, per-priority delivery/condition state (schema v2), JSONL log, and optional Telegram; 298 pytest tests pass; `pyproject.toml` and `scripts/check.ps1` now provide the canonical checks; live `monitor status` showed an open session, `due=no (interval)`, 8 history records, 16/700 credits, and last success `2026-12-07T10:23:34+00:00`; `monitor run --check` correctly skipped; the `JARVIS Gold Monitor` task is healthy at a 15-minute heartbeat (`LastTaskResult=0`, next run `2026-12-07T16:10:47`); `doctor` reported the tool registry healthy but llama-server was not running during the check; live `gold_snapshot_v5` and `surprises --with-reactions` previously verified.
 - **Last committed feature:** `9f54861` alert review fixes; `9e49d0e` alert priority tiers/escalation; `d9f681d` re-registration docs; `c7f00e9` review-fix docs; `db98c9b` adaptive-scheduling review fixes; `b30d136` adaptive session-aware scheduling; prior `7ed9120` scheduled-task verification + installer hardening; `80a8513` scheduled monitor + local-first alerts; local snapshot history `0944a90` with review fixes `dcebe30`; observed post-release moves `e2b9097`; release surprises `09a5f4b` with review fixes `4e2ba63`.
-- **Next step:** select the next Phase 1 item; live Telegram send verification remains optional.
+- **Next step:** implement the deterministic Gold specialist agent (`--agent gold`); live Telegram send verification remains optional.
 
 ## Done
 - Hardware/environment detected and recorded.
@@ -101,7 +101,7 @@ Updated every feature.
 - Applied alert code-review fixes as `9f54861`: escalation resets to the freshly evaluated tier after a successful send; the floor uses the latest send or escalation; first-run baseline no longer requires a blackout; escalation settings cannot be disabled; delivery state is keyed per priority so per-tier cooldowns and failed higher-priority retries work; added reset/floor/migration tests. 295 pytest tests pass.
 
 ## In progress
-- None. The next Phase 1 slice needs selection; live Telegram send verification remains optional.
+- Gold specialist agent implementation (`--agent gold`); live Telegram send verification remains optional.
 - News verification/corroboration and release revisions/causal attribution remain deferred.
 
 ## Blockers
@@ -110,7 +110,7 @@ Updated every feature.
 - GDELT returned HTTP 429 in a live check; it remains optional and is not in the default feed set.
 - RSS/GDELT automated-access, attribution, and caching terms remain unverified (`OPEN_QUESTIONS` #15).
 - Per-timeframe TA calibration remains unverified; weekly/4H currently reuse daily `TAParameters`.
-- No project lint/typecheck config is committed; `ruff check jarvis_ext tests` passes in the current environment, and mypy is not adopted. Root `pytest` is unusable because the vendored `openjarvis` clone lacks installed dependencies; use `python -m pytest tests -q`.
+- Project ruff/pytest config is committed in `pyproject.toml`; `scripts/check.ps1` runs `compileall`, `ruff`, and pytest. Mypy is not adopted. Root `pytest` now discovers `tests/` only; `python -m pytest tests` remains the documented form.
 - Registering a Windows scheduled task requires an elevated shell on this machine; non-elevated `Register-ScheduledTask` and `schtasks` both return access denied. The task was re-registered at a 15-minute heartbeat on 2026-12-06 after the earlier UAC cancellation.
 
 ## Not implemented

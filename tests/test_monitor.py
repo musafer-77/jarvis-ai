@@ -17,6 +17,7 @@ from jarvis_ext.alerts import (
     AlertStateStore,
 )
 from jarvis_ext.alerts.paths import default_alert_state_path
+from jarvis_ext.data.price import PriceError
 from jarvis_ext.history import SnapshotStore
 from jarvis_ext.monitor import (
     MonitorConfig,
@@ -70,6 +71,15 @@ class _SnapshotBuilder:
     def __call__(self, **kwargs: object) -> _Snapshot:
         self.calls.append(kwargs)
         return self.snapshot
+
+
+class _TimeoutSnapshotBuilder:
+    def __init__(self) -> None:
+        self.calls: list[dict[str, object]] = []
+
+    def __call__(self, **kwargs: object) -> _Snapshot:
+        self.calls.append(kwargs)
+        raise PriceError("price provider timed out")
 
 
 class _Sink:
@@ -236,6 +246,36 @@ def test_monitor_runner_skips_when_market_closed(tmp_path) -> None:
     assert result.decision.reason == "market_closed"
     assert not builder.calls
     assert state_store.load().last_skip_at == now
+
+
+def test_monitor_runner_records_timeout_and_backs_off(tmp_path) -> None:
+    store = SnapshotStore(tmp_path / "history.sqlite3")
+    state_store = MonitorStateStore(tmp_path / "monitor_state.sqlite3")
+    now = datetime(2026, 12, 4, 12, 0, tzinfo=timezone.utc)
+    state_store.record_success(now, "seed", 0)
+    builder = _TimeoutSnapshotBuilder()
+    runner = MonitorRunner(
+        MonitorConfig(monitor=MonitorParameters()),
+        snapshot_builder=builder,
+        history_store=store,
+        state_store=state_store,
+        now=lambda: now,
+    )
+
+    with pytest.raises(PriceError, match="timed out"):
+        runner.run(force=True)
+
+    state = state_store.load()
+    assert state.last_error == "PriceError: price provider timed out"
+    assert state.last_attempt_at == now
+    assert state.credits_today == 0
+    assert builder.calls
+    assert store.count() == 0
+
+    check = runner.run(check=True)
+    assert check.skipped is True
+    assert check.decision is not None
+    assert check.decision.reason == "error_backoff"
 
 
 def test_monitor_cli_json(monkeypatch, capsys, tmp_path) -> None:

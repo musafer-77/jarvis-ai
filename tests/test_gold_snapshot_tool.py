@@ -120,6 +120,13 @@ class _FakePriceProvider:
         self.closed = True
 
 
+class _TimeoutPriceProvider(_FakePriceProvider):
+    def time_series(
+        self, symbol: str, *, interval: str = "1day", outputsize: int = 30
+    ) -> PriceSeries:
+        raise PriceError("price provider timed out")
+
+
 class _FakeMacroProvider:
     name = "fake_macro"
 
@@ -140,6 +147,11 @@ class _FakeMacroProvider:
 
     def close(self) -> None:
         self.closed = True
+
+
+class _TimeoutMacroProvider(_FakeMacroProvider):
+    def quote(self, key: str) -> PriceQuote:
+        raise PriceError(f"{key} request timed out")
 
 
 class _FakeCalendarProvider:
@@ -456,6 +468,39 @@ def test_tool_reports_gold_provider_failure() -> None:
 
     assert result.success is False
     assert "price provider unavailable" in json.loads(result.content)["error"]
+
+
+def test_tool_reports_primary_price_timeout() -> None:
+    tool = GoldSnapshotTool(
+        price_provider=_TimeoutPriceProvider(),
+        macro_provider=_FakeMacroProvider(),
+        calendar_provider=_FakeCalendarProvider(),
+        news_provider=_FakeNewsProvider(),
+        release_provider=_FakeReleaseProvider(),
+    )
+    result = tool.execute(action="snapshot", symbol="GOLD")
+
+    assert result.success is False
+    assert "timed out" in json.loads(result.content)["error"]
+
+
+def test_tool_degrades_cleanly_when_macro_quote_times_out() -> None:
+    tool = GoldSnapshotTool(
+        price_provider=_FakePriceProvider(),
+        macro_provider=_TimeoutMacroProvider(),
+        calendar_provider=_FakeCalendarProvider(),
+        news_provider=_FakeNewsProvider(),
+        release_provider=_FakeReleaseProvider(),
+    )
+    result = tool.execute(action="snapshot", symbol="GOLD")
+
+    assert result.success is True
+    payload = json.loads(result.content)
+    assert payload["bias"] == "wait"
+    assert "DXY" in payload["missing"]
+    assert any(
+        "timed out" in item for item in payload["quality"]["warnings"]
+    )
 
 
 def test_tool_rejects_non_daily_interval() -> None:
