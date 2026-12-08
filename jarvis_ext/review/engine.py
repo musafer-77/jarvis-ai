@@ -148,6 +148,17 @@ def _measure(
     index = _find_bar_index(bars, baseline_date)
     if index is None:
         if not bars:
+            fetched_date = _parse_date(series.fetched_at)
+            if fetched_date is not None and baseline_date >= fetched_date:
+                return _outcome(
+                    record,
+                    horizon,
+                    computed_at,
+                    status="pending",
+                    source=series.source,
+                    baseline_date=baseline_date,
+                    error="baseline bar is not available yet.",
+                )
             return _outcome(
                 record,
                 horizon,

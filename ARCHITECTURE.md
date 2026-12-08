@@ -183,9 +183,9 @@ History is not an input to the decision path.
 
 Outcome-review rules: `review outcomes` loads saved snapshots, fetches one daily price series per
 symbol (`outputsize=5000`), and measures each requested horizon as the bar exactly N daily rows after
-the saved `technical.as_of` (falling back to `generated_at`). The daily bar dated on the series
-`fetched_at` date is excluded as potentially partial, so a baseline or target on the current day is
-pending rather than scored. Baseline close is the saved snapshot close. Statuses are `complete`,
+the saved `technical.as_of` (falling back to `generated_at`). Daily bars dated on or after the series
+`fetched_at` date are excluded as potentially partial or future, so a baseline or target on the
+current day is pending rather than scored. Baseline close is the saved snapshot close. Statuses are `complete`,
 `pending`, and `unavailable`; pending means the target bar has not arrived, while unavailable means
 the baseline is missing/older than the window or the provider failed. Directional hit rate counts
 only `buy_bias` and `sell_bias`; `wait` and `no_clear_direction` are reported separately. Outcomes

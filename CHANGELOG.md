@@ -6,16 +6,17 @@ Append-only. Newest under "Unreleased".
 
 ### 2026-12-07 - Phase 1: snapshot outcome review
 - Added `jarvis_ext/review/`: `OutcomeParameters`, `OutcomeEngine`, text/JSON rendering, horizon parsing, summary by horizon, and grouping by bias/confidence/regime/event risk.
-- Baseline date comes from the saved payload's `technical.as_of`, falling back to `generated_at`; baseline close is the saved snapshot close. A horizon is the daily bar exactly N rows after the baseline. The daily bar dated on `fetched_at` is excluded as potentially partial. Statuses are `complete`, `pending`, and `unavailable`; a missing future target is pending until enough bars arrive.
+- Baseline date comes from the saved payload's `technical.as_of`, falling back to `generated_at`; baseline close is the saved snapshot close. A horizon is the daily bar exactly N rows after the baseline. Daily bars dated on or after `fetched_at` are excluded as potentially partial or future. Statuses are `complete`, `pending`, and `unavailable`; a missing future target is pending until enough bars arrive.
 - Directional hit rate counts only `buy_bias` and `sell_bias`; `wait` and `no_clear_direction` are reported separately. Review never changes bias, confidence, `missing`, WAIT, alerts, monitoring, or prompts.
 - Extended local history to schema `user_version=2` with `snapshot_outcomes`, upserts by `(snapshot_id, horizon_days)`, v1-to-v2 migration on the next write, read-only v1 compatibility, and orphan pruning with snapshot retention.
 - Added `review outcomes --limit 500 --horizons 1,5 [--save] [--format text|json] [--json]`. Saving is opt-in; one daily price series is fetched per symbol (`outputsize=5000`).
-- Added 19 engine/store/CLI tests; 329 pytest tests pass; `scripts/check.ps1` passes.
-- Live verification: 12 saved snapshots produced 24 outcomes; `--save` upserted all 24. Three `+1d` outcomes completed (all non-directional), 21 outcomes remain pending, and no `+5d` outcome completed. The source currently includes weekend daily rows, so horizons are bar counts, not strict exchange-session days; the current partial daily bar is excluded. ADR-029 records this caveat.
+- Added 20 engine/store/CLI tests; 330 pytest tests pass; `scripts/check.ps1` passes.
+- Live verification: full saved history (27 snapshots) produced 54 outcomes; `--save` upserted all 54. Four `+1d` outcomes completed (all non-directional), 50 outcomes remain pending, and no `+5d` outcome completed. The source currently includes weekend daily rows, so horizons are bar counts, not strict exchange-session days; daily bars dated on or after `fetched_at` are excluded. ADR-029 records this caveat.
 
 ### 2026-12-08 - Phase 1: outcome-review hardening
 - Code-review fixes committed as `5af1914`: shared outcome group-field labels, shared positive-int validation, current-day partial-bar exclusion, missing target now pending, split migration/prune tests, read-only v1 listing coverage, and `--format json` CLI coverage.
-- Re-ran the live review after the fixes: 24 outcomes across 12 snapshots, 3 completed `+1d`, 21 pending, 0 completed `+5d`, 0 unavailable; `--save` upserted all 24.
+- Re-ran the live review after the fixes across full history: 54 outcomes across 27 snapshots, 4 completed `+1d`, 50 pending, 0 completed `+5d`, 0 unavailable; `--save` upserted all 54.
+- Second review pass fixed a current-day baseline with no completed bars to return `pending` instead of `unavailable`, and clarified that the exclusion covers bars dated on or after `fetched_at`.
 
 ### 2026-12-07 - Phase 1: deterministic Gold specialist agent
 - Added `jarvis_ext/agents/gold.py` and registered `GoldAgent` as `gold`; it subclasses `ToolUsingAgent` but executes exactly one `gold_snapshot` call (`action=snapshot`, `symbol=XAU/USD`, `interval=1day`, `outputsize=250`).

@@ -218,6 +218,29 @@ def test_engine_excludes_current_partial_daily_bar() -> None:
     assert outcome.error == "target bar is not available yet."
 
 
+def test_engine_marks_current_day_baseline_pending_without_completed_bars() -> None:
+    provider = _Provider(
+        _series(
+            _bar("2026-12-02", 999.0),
+            fetched_at="2026-12-02T12:00:00+00:00",
+        )
+    )
+    record = _record(
+        payload_json=json.dumps(
+            {"technical": {"as_of": "2026-12-02", "close": 100.0}}
+        )
+    )
+
+    report = OutcomeEngine(
+        provider, OutcomeParameters(horizons=(1,))
+    ).compute([record])
+
+    outcome = report.outcomes[0]
+    assert outcome.status == "pending"
+    assert outcome.baseline_date == "2026-12-02"
+    assert outcome.error == "baseline bar is not available yet."
+
+
 def test_engine_reads_generated_at_when_technical_as_of_is_missing() -> None:
     provider = _Provider(
         _series(
