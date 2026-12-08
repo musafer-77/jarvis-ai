@@ -45,6 +45,7 @@ Granular, current work. Phase-level view in `TASKS.md`. Updated every feature.
 - [x] Alert priority tiers + escalation (ADR-027): info/normal/high/critical, routing, per-tier cooldowns, escalate after 3 suppressions, `alert_conditions` schema v2
 - [x] Gold specialist agent: deterministic one-shot `gold_snapshot` prefetch + one model explanation, honest errors/fallback, `ask --agent gold` (ADR-028)
 - [x] Snapshot outcome tracking/review: deterministic `+1d`/`+5d` measurement, complete/pending/unavailable, directional hit rate for buy/sell only, schema v2 `snapshot_outcomes`, opt-in `review outcomes --save` (ADR-029)
+- [x] Hidden scheduled tasks: `pythonw.exe` launcher, monitor action switched, daily `JARVIS Gold Outcome Review` task at 07:00 with `review outcomes --save` (ADR-030)
 - [ ] Live Telegram send verification (optional; sink contract tested with a fake channel)
 - [ ] Release revisions and causal reaction attribution (deferred)
 - [ ] Resolve ShowMyTrades attribution and FXMacroData ToS questions (`OPEN_QUESTIONS` #13/#14)

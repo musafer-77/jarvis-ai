@@ -9,7 +9,12 @@ param(
 
 $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $PSScriptRoot
-$jarvis = Join-Path $root "scripts\jarvis.ps1"
+$launcher = Join-Path $root "scripts\run-jarvis-task.pyw"
+$pythonwCommand = Get-Command pythonw.exe -ErrorAction SilentlyContinue
+if ($null -eq $pythonwCommand) {
+    throw "pythonw.exe was not found on PATH."
+}
+$pythonw = $pythonwCommand.Source
 
 if ($Uninstall) {
     $existing = Get-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue
@@ -24,13 +29,14 @@ if ($Uninstall) {
     exit 0
 }
 
-if (-not (Test-Path -LiteralPath $jarvis)) {
-    throw "JARVIS launcher not found: $jarvis"
+if (-not (Test-Path -LiteralPath $launcher)) {
+    throw "JARVIS task launcher not found: $launcher"
 }
 
 $action = New-ScheduledTaskAction `
-    -Execute "powershell.exe" `
-    -Argument "-NoProfile -ExecutionPolicy Bypass -File `"$jarvis`" monitor run"
+    -Execute $pythonw `
+    -Argument "`"$launcher`" monitor run" `
+    -WorkingDirectory $root
 
 $triggers = @(
     (New-ScheduledTaskTrigger -AtLogOn),
@@ -59,7 +65,7 @@ if ($PSCmdlet.ShouldProcess($TaskName, "Register scheduled task")) {
         -Trigger $triggers `
         -Settings $settings `
         -Principal $principal `
-        -Description "Check the local JARVIS Gold Snapshot monitor every $HeartbeatMinutes minutes." `
+        -Description "Check the local JARVIS Gold Snapshot monitor every $HeartbeatMinutes minutes without opening a console window." `
         -Force `
         -ErrorAction Stop | Out-Null
     $registered = Get-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue

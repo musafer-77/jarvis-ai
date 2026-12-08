@@ -1,7 +1,7 @@
 # ARCHITECTURE — JARVIS AI
 
 > **Status legend:** `PLANNED` = designed, not built. `IMPLEMENTED` = built and verified.
-> As of the snapshot outcome review slice, engine wiring, the price/macro/calendar/news/release adapters, the deterministic TA core, **Gold Snapshot v5**, **scheduled-event risk**, **news context**, **release-surprise context**, **observed post-release moves**, **local snapshot history**, **snapshot outcome review**, **scheduled monitor runs**, **local-first alerts with priority tiers and escalation**, **adaptive session-aware scheduling**, and the **Gold specialist agent** are **IMPLEMENTED** (the installer and the registered task both use a 15-minute heartbeat; re-registered elevated on 2026-12-06); every item marked **PLANNED** is not built.
+> As of the scheduled-task hardening slice, engine wiring, the price/macro/calendar/news/release adapters, the deterministic TA core, **Gold Snapshot v5**, **scheduled-event risk**, **news context**, **release-surprise context**, **observed post-release moves**, **local snapshot history**, **snapshot outcome review**, **scheduled monitor runs**, **local-first alerts with priority tiers and escalation**, **adaptive session-aware scheduling**, the **Gold specialist agent**, **hidden scheduled-task execution**, and **daily outcome refresh** are **IMPLEMENTED** (the registered monitor task keeps its 15-minute heartbeat; both scheduled tasks run through `pythonw.exe`; re-registered elevated on 2026-12-08); every item marked **PLANNED** is not built.
 
 ---
 
@@ -205,9 +205,13 @@ retry) are handled; a 700-credit daily budget gates the remaining open-market ru
 without fetching; `--force` ignores interval/session; `--ignore-budget` bypasses the cap;
 `--dry-run`/`--check` never write state. `monitor status` is offline and reports configuration,
 session/due/next due, runs, credits, last attempt/success/error, history, pending deliveries,
-alert conditions, and the last send. The Windows Task Scheduler script registers `jarvis monitor run` at logon and every
-15 minutes with `StartWhenAvailable` and `IgnoreNew`; catch-up after sleep is delegated to Task
-Scheduler. The registered task was updated to the 15-minute heartbeat on 2026-12-06.
+alert conditions, and the last send. The Windows Task Scheduler script registers the monitor
+launcher at logon and every 15 minutes with `StartWhenAvailable` and `IgnoreNew`; catch-up after
+sleep is delegated to Task Scheduler. The registered monitor task was re-registered on 2026-12-08
+through `pythonw.exe`, so heartbeats do not open a console window; launcher output goes to
+`%LOCALAPPDATA%\JARVIS\scheduled-tasks.log`. A separate `JARVIS Gold Outcome Review` task runs
+`review outcomes --limit 500 --horizons 1,5 --save` daily at 07:00 local time, also through
+`pythonw.exe` and with `StartWhenAvailable`.
 
 Alert rules: an alert is created only for a newly saved snapshot with at least one change at or
 above `[alerts].min_severity` (default `high`). Low/medium/high change severity maps to

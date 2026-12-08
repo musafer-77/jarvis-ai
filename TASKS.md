@@ -43,6 +43,7 @@ Phase-level view. Day-to-day actions live in `TODO.md`. Status: TODO / IN PROGRE
 - [x] Alert priority tiers + escalation: info/normal/high/critical, log/Telegram routing, per-tier cooldowns, persistent escalation, `alert_conditions` schema v2 (ADR-027)
 - [x] Gold specialist agent: one deterministic `gold_snapshot` prefetch + one model explanation, honest errors/fallback, explicit `ask --agent gold` (ADR-028)
 - [x] Snapshot outcome tracking/review: deterministic daily-bar outcomes, complete/pending/unavailable, directional hit rate for buy/sell only, schema v2 `snapshot_outcomes`, opt-in `review outcomes --save` (ADR-029)
+- [x] Hidden scheduled tasks: `pythonw.exe` launcher, monitor action switched, daily `JARVIS Gold Outcome Review` task at 07:00 with `review outcomes --save` (ADR-030)
 - [ ] Outcome analytics: longer horizons, additional symbols, pattern summaries, and calibration once enough completed directional outcomes exist
 - [x] Tests: stale/insufficient/gap/duplicate/provider outage
 - [x] Tests: conflicting signals and partial macro failure

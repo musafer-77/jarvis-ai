@@ -44,6 +44,7 @@ hardware/model loop → OpenJarvis config → data adapters → deterministic to
 10. (Done) Phase 1 close-out: `pyproject.toml` ruff/pytest config, `scripts/check.ps1`, snapshot/monitor timeout tests, and live monitor/task verification.
 11. (Done) Gold specialist agent: one deterministic `gold_snapshot` prefetch, one model explanation, honest errors/fallback, explicit `ask --agent gold` (ADR-028).
 12. (Done) Snapshot outcome review: deterministic `+1d`/`+5d` bar outcomes, complete/pending/unavailable, directional hit rate for buy/sell only, schema v2 `snapshot_outcomes`, opt-in `review outcomes --save` (ADR-029).
+13. (Done) Hidden scheduled tasks + daily outcome refresh: `pythonw.exe` launcher, console-free 15-minute monitor, and a separate 07:00 daily review task using `review outcomes --save` (ADR-030).
 
 ## First milestone (v0) — why
 
@@ -62,5 +63,5 @@ Prove the three riskiest unknowns before scaling: (1) does LFM3 run acceptably o
 - Forex Factory excluded: terms prohibit copying/redistribution and it lacks actuals.
 - Adaptive event windows read the latest saved snapshot payload, so a newly announced event may not trigger hot cadence until the next run; a dedicated calendar poll is future work.
 - The daily credit budget uses an estimated 3-4 credits per snapshot; the cap is approximate.
-- The 15-minute heartbeat was re-registered on 2026-12-06; future changes to the task still require an elevated Task Scheduler registration.
+- The 15-minute heartbeat and daily 07:00 review task were re-registered through `pythonw.exe` on 2026-12-08; future changes to either task still require an elevated Task Scheduler registration. The review task consumes about one Twelve Data credit per day outside the monitor's 700/day accounting.
 - Small-model reasoning quality (mitigate with deterministic tools).
