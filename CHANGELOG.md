@@ -12,6 +12,7 @@ Append-only. Newest under "Unreleased".
 - Added `review outcomes --limit 500 --horizons 1,5 [--save] [--format text|json] [--json]`. Saving is opt-in; one daily price series is fetched per symbol (`outputsize=5000`).
 - Added 19 engine/store/CLI tests; 329 pytest tests pass; `scripts/check.ps1` passes.
 - Live verification: 12 saved snapshots produced 24 outcomes; `--save` upserted all 24. Three `+1d` outcomes completed (all non-directional), 21 outcomes remain pending, and no `+5d` outcome completed. The source currently includes weekend daily rows, so horizons are bar counts, not strict exchange-session days; the current partial daily bar is excluded. ADR-029 records this caveat.
+- Code-review fixes committed as `5af1914`: shared outcome group-field labels, shared positive-int validation, current-day partial-bar exclusion, missing target now pending, split migration/prune tests, read-only v1 listing coverage, and `--format json` CLI coverage.
 
 ### 2026-12-07 - Phase 1: deterministic Gold specialist agent
 - Added `jarvis_ext/agents/gold.py` and registered `GoldAgent` as `gold`; it subclasses `ToolUsingAgent` but executes exactly one `gold_snapshot` call (`action=snapshot`, `symbol=XAU/USD`, `interval=1day`, `outputsize=250`).
