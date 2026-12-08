@@ -16,7 +16,7 @@ Append-only. Newest under "Unreleased".
 ### 2026-12-08 - Phase 1: outcome-review hardening
 - Code-review fixes committed as `5af1914`: shared outcome group-field labels, shared positive-int validation, current-day partial-bar exclusion, missing target now pending, split migration/prune tests, read-only v1 listing coverage, and `--format json` CLI coverage.
 - Re-ran the live review after the fixes across full history: 54 outcomes across 27 snapshots, 4 completed `+1d`, 50 pending, 0 completed `+5d`, 0 unavailable; `--save` upserted all 54.
-- Second review pass fixed a current-day baseline with no completed bars to return `pending` instead of `unavailable`, and clarified that the exclusion covers bars dated on or after `fetched_at`.
+- Second review pass committed as `b4ae613`: a current-day baseline with no completed bars now returns `pending` instead of `unavailable`, and docs clarify that the exclusion covers bars dated on or after `fetched_at`.
 
 ### 2026-12-07 - Phase 1: deterministic Gold specialist agent
 - Added `jarvis_ext/agents/gold.py` and registered `GoldAgent` as `gold`; it subclasses `ToolUsingAgent` but executes exactly one `gold_snapshot` call (`action=snapshot`, `symbol=XAU/USD`, `interval=1day`, `outputsize=250`).
