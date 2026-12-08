@@ -13,10 +13,14 @@ from jarvis_ext.history.types import (
     SnapshotHistoryRecord,
     SnapshotOutcome,
 )
-from jarvis_ext.review.types import OutcomeParameters, OutcomeReport, OutcomeStats
+from jarvis_ext.review.types import (
+    OUTCOME_GROUP_NAMES,
+    OutcomeParameters,
+    OutcomeReport,
+    OutcomeStats,
+)
 
 SUPPORTED_INTERVAL = "1day"
-_GROUP_FIELDS = ("bias", "confidence", "regime", "event_risk_level")
 
 
 class OutcomeEngine:
@@ -83,7 +87,7 @@ class OutcomeEngine:
                 continue
             for horizon in self.params.horizons:
                 outcomes.append(
-                    _measure(record, horizon, series, timestamp, warnings)
+                    _measure(record, horizon, series, timestamp)
                 )
 
         return OutcomeReport(tuple(outcomes), tuple(warnings))
@@ -107,9 +111,9 @@ def group_outcomes(
     *,
     horizon_days: int | None = None,
 ) -> dict[str, OutcomeStats]:
-    if field not in _GROUP_FIELDS:
+    if field not in OUTCOME_GROUP_NAMES:
         raise ValueError(
-            "field must be one of: " + ", ".join(_GROUP_FIELDS) + "."
+            "field must be one of: " + ", ".join(OUTCOME_GROUP_NAMES) + "."
         )
     grouped: dict[str, list[SnapshotOutcome]] = {}
     for outcome in outcomes:
@@ -128,7 +132,6 @@ def _measure(
     horizon: int,
     series: PriceSeries,
     computed_at: str,
-    warnings: list[str],
 ) -> SnapshotOutcome:
     baseline_date = _baseline_date(record)
     if baseline_date is None:
@@ -141,7 +144,7 @@ def _measure(
             baseline_date=None,
             error="baseline date is unavailable.",
         )
-    bars = _sorted_bars(series.bars)
+    bars = _completed_bars(series)
     index = _find_bar_index(bars, baseline_date)
     if index is None:
         if not bars:
@@ -152,7 +155,7 @@ def _measure(
                 status="unavailable",
                 source=series.source,
                 baseline_date=baseline_date,
-                error="price series has no bars.",
+                error="price series has no completed bars.",
             )
         first = _bar_date(bars[0])
         last = _bar_date(bars[-1])
@@ -201,29 +204,14 @@ def _measure(
             target_close=target.close,
             return_pct=(target.close - baseline_close) / baseline_close * 100.0,
         )
-    last_date = _bar_date(bars[-1])
-    if last_date is not None and (last_date - baseline_date).days < horizon:
-        return _outcome(
-            record,
-            horizon,
-            computed_at,
-            status="pending",
-            source=series.source,
-            baseline_date=baseline_date,
-            error="target bar is not available yet.",
-        )
-    warnings.append(
-        f"{record.symbol}: target bar for {baseline_date.isoformat()} "
-        f"+{horizon} is outside the fetched window."
-    )
     return _outcome(
         record,
         horizon,
         computed_at,
-        status="unavailable",
+        status="pending",
         source=series.source,
         baseline_date=baseline_date,
-        error="target bar is outside the fetched window.",
+        error="target bar is not available yet.",
     )
 
 
@@ -294,6 +282,18 @@ def _bar_date(bar: PriceBar) -> date | None:
 
 def _sorted_bars(bars: Iterable[PriceBar]) -> list[PriceBar]:
     return sorted(bars, key=lambda bar: bar.datetime)
+
+
+def _completed_bars(series: PriceSeries) -> list[PriceBar]:
+    bars = _sorted_bars(series.bars)
+    fetched_date = _parse_date(series.fetched_at)
+    if fetched_date is None:
+        return bars
+    return [
+        bar
+        for bar in bars
+        if (bar_date := _bar_date(bar)) is None or bar_date < fetched_date
+    ]
 
 
 def _find_bar_index(bars: list[PriceBar], target: date) -> int | None:

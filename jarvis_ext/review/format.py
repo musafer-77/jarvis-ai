@@ -4,13 +4,10 @@ from __future__ import annotations
 
 from jarvis_ext.history.types import SnapshotOutcome
 from jarvis_ext.review.engine import group_outcomes, summarize_outcomes
-from jarvis_ext.review.types import OutcomeReport, OutcomeStats
-
-_GROUP_FIELDS = (
-    ("bias", "bias"),
-    ("confidence", "confidence"),
-    ("regime", "regime"),
-    ("event_risk_level", "event risk"),
+from jarvis_ext.review.types import (
+    OUTCOME_GROUP_FIELDS,
+    OutcomeReport,
+    OutcomeStats,
 )
 
 
@@ -29,7 +26,7 @@ def render_outcome_report(report: OutcomeReport) -> str:
         )
         for horizon, stats in summarize_outcomes(report.outcomes).items():
             lines.append(f"+{horizon}d: {_summary_line(stats)}")
-            for field, label in _GROUP_FIELDS:
+            for field, label in OUTCOME_GROUP_FIELDS:
                 groups = group_outcomes(
                     report.outcomes, field, horizon_days=horizon
                 )
@@ -51,7 +48,7 @@ def outcome_report_json(report: OutcomeReport) -> dict[str, object]:
     summary: list[dict[str, object]] = []
     for horizon, stats in summarize_outcomes(report.outcomes).items():
         item = {"horizon_days": horizon, **stats.to_dict()}
-        for field, _ in _GROUP_FIELDS:
+        for field, _ in OUTCOME_GROUP_FIELDS:
             groups = group_outcomes(
                 report.outcomes, field, horizon_days=horizon
             )

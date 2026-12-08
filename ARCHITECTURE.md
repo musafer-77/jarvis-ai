@@ -183,14 +183,16 @@ History is not an input to the decision path.
 
 Outcome-review rules: `review outcomes` loads saved snapshots, fetches one daily price series per
 symbol (`outputsize=5000`), and measures each requested horizon as the bar exactly N daily rows after
-the saved `technical.as_of` (falling back to `generated_at`). Baseline close is the saved snapshot
-close. Statuses are `complete`, `pending`, and `unavailable`; pending means the target bar has not
-arrived. Directional hit rate counts only `buy_bias` and `sell_bias`; `wait` and
-`no_clear_direction` are reported separately. Outcomes are printed as text or JSON, and `--save`
-upserts them into the history database by `(snapshot_id, horizon_days)`. Review never changes bias,
-confidence, `missing`, WAIT behavior, alerts, monitoring, or model prompts. Because the source
-currently emits daily rows for weekends, horizons are bar counts rather than a strict exchange
-trading calendar.
+the saved `technical.as_of` (falling back to `generated_at`). The daily bar dated on the series
+`fetched_at` date is excluded as potentially partial, so a baseline or target on the current day is
+pending rather than scored. Baseline close is the saved snapshot close. Statuses are `complete`,
+`pending`, and `unavailable`; pending means the target bar has not arrived, while unavailable means
+the baseline is missing/older than the window or the provider failed. Directional hit rate counts
+only `buy_bias` and `sell_bias`; `wait` and `no_clear_direction` are reported separately. Outcomes
+are printed as text or JSON, and `--save` upserts them into the history database by
+`(snapshot_id, horizon_days)`. Review never changes bias, confidence, `missing`, WAIT behavior,
+alerts, monitoring, or model prompts. Because the source currently emits daily rows for weekends,
+horizons are bar counts rather than a strict exchange trading calendar.
 
 Scheduled-monitor rules: `monitor run` first evaluates a deterministic due gate, then builds one
 snapshot through the shared composition root, saves it to history, and compares it with the

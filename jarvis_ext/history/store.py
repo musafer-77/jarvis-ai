@@ -261,18 +261,10 @@ class SnapshotStore:
             or not 1 <= limit <= 10_000
         ):
             raise ValueError("outcome limit must be between 1 and 10000.")
-        if horizon is not None and (
-            isinstance(horizon, bool)
-            or not isinstance(horizon, int)
-            or horizon < 1
-        ):
-            raise ValueError("outcome horizon must be a positive integer.")
-        if snapshot_id is not None and (
-            isinstance(snapshot_id, bool)
-            or not isinstance(snapshot_id, int)
-            or snapshot_id < 1
-        ):
-            raise ValueError("snapshot_id must be a positive integer.")
+        if horizon is not None:
+            _positive_int(horizon, "outcome horizon")
+        if snapshot_id is not None:
+            _positive_int(snapshot_id, "snapshot_id")
         clauses: list[str] = []
         params: list[object] = []
         if symbol is not None:
@@ -421,19 +413,15 @@ class SnapshotStore:
             conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
 
 
+def _positive_int(value: object, label: str) -> int:
+    if isinstance(value, bool) or not isinstance(value, int) or value < 1:
+        raise ValueError(f"{label} must be a positive integer.")
+    return value
+
+
 def _validate_outcome(outcome: SnapshotOutcome) -> None:
-    if isinstance(outcome.snapshot_id, bool) or not isinstance(
-        outcome.snapshot_id, int
-    ):
-        raise ValueError("outcome snapshot_id must be an integer.")
-    if outcome.snapshot_id < 1:
-        raise ValueError("outcome snapshot_id must be positive.")
-    if isinstance(outcome.horizon_days, bool) or not isinstance(
-        outcome.horizon_days, int
-    ):
-        raise ValueError("outcome horizon_days must be an integer.")
-    if outcome.horizon_days < 1:
-        raise ValueError("outcome horizon_days must be positive.")
+    _positive_int(outcome.snapshot_id, "outcome snapshot_id")
+    _positive_int(outcome.horizon_days, "outcome horizon_days")
     if outcome.status not in ("complete", "pending", "unavailable"):
         raise ValueError("outcome status is invalid.")
     if outcome.status == "complete" and not outcome.baseline_date:

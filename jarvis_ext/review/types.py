@@ -10,6 +10,13 @@ from jarvis_ext.history.types import SnapshotOutcome
 DEFAULT_HORIZONS = (1, 5)
 MAX_HORIZON = 30
 DEFAULT_REVIEW_OUTPUTSIZE = MAX_OUTPUTSIZE
+OUTCOME_GROUP_FIELDS = (
+    ("bias", "bias"),
+    ("confidence", "confidence"),
+    ("regime", "regime"),
+    ("event_risk_level", "event risk"),
+)
+OUTCOME_GROUP_NAMES = tuple(field for field, _ in OUTCOME_GROUP_FIELDS)
 
 
 @dataclass(frozen=True, slots=True)
@@ -99,6 +106,8 @@ __all__ = [
     "DEFAULT_HORIZONS",
     "DEFAULT_REVIEW_OUTPUTSIZE",
     "MAX_HORIZON",
+    "OUTCOME_GROUP_FIELDS",
+    "OUTCOME_GROUP_NAMES",
     "OutcomeParameters",
     "OutcomeReport",
     "OutcomeStats",

@@ -33,12 +33,16 @@ def _bar(day: str, close: float) -> PriceBar:
     )
 
 
-def _series(*bars: PriceBar, symbol: str = "XAU/USD") -> PriceSeries:
+def _series(
+    *bars: PriceBar,
+    symbol: str = "XAU/USD",
+    fetched_at: str = "2026-12-09T00:00:00+00:00",
+) -> PriceSeries:
     return PriceSeries(
         symbol=symbol,
         interval="1day",
         source="fake",
-        fetched_at="2026-12-09T00:00:00+00:00",
+        fetched_at=fetched_at,
         bars=bars,
     )
 
@@ -177,12 +181,11 @@ def test_engine_marks_provider_failure_unavailable() -> None:
     )
 
 
-def test_engine_marks_missing_target_outside_window_unavailable() -> None:
+def test_engine_marks_missing_target_pending() -> None:
     provider = _Provider(
         _series(
             _bar("2026-12-01", 100.0),
             _bar("2026-12-02", 102.0),
-            _bar("2026-12-10", 110.0),
         )
     )
 
@@ -191,11 +194,28 @@ def test_engine_marks_missing_target_outside_window_unavailable() -> None:
     ).compute([_record()])
 
     outcome = report.outcomes[0]
-    assert outcome.status == "unavailable"
-    assert outcome.error == "target bar is outside the fetched window."
-    assert report.warnings == (
-        "XAU/USD: target bar for 2026-12-01 +5 is outside the fetched window.",
+    assert outcome.status == "pending"
+    assert outcome.error == "target bar is not available yet."
+    assert report.warnings == ()
+
+
+def test_engine_excludes_current_partial_daily_bar() -> None:
+    provider = _Provider(
+        _series(
+            _bar("2026-12-01", 100.0),
+            _bar("2026-12-02", 999.0),
+            fetched_at="2026-12-02T12:00:00+00:00",
+        )
     )
+
+    report = OutcomeEngine(
+        provider, OutcomeParameters(horizons=(1,))
+    ).compute([_record()])
+
+    outcome = report.outcomes[0]
+    assert outcome.status == "pending"
+    assert outcome.target_close is None
+    assert outcome.error == "target bar is not available yet."
 
 
 def test_engine_reads_generated_at_when_technical_as_of_is_missing() -> None:
@@ -382,7 +402,31 @@ def test_store_upserts_and_lists_outcomes(tmp_path) -> None:
     assert store.list_outcomes(horizon=1)[0].return_pct == pytest.approx(9.9)
 
 
-def test_store_migrates_schema_v1_and_prunes_orphan_outcomes(tmp_path) -> None:
+def test_store_migrates_schema_v1_and_keeps_snapshots_readable(
+    tmp_path,
+) -> None:
+    path = tmp_path / "history.sqlite3"
+    store = SnapshotStore(path)
+    first, _ = store.save(_record(id=None, payload_sha256="first"))
+
+    connection = sqlite3.connect(path)
+    connection.execute("DROP TABLE snapshot_outcomes")
+    connection.execute("PRAGMA user_version = 1")
+    connection.close()
+    assert store.list_outcomes() == ()
+    assert store.list()[0].id == first.id
+
+    store.save(_record(id=None, payload_sha256="second"))
+    connection = sqlite3.connect(path)
+    assert connection.execute("PRAGMA user_version").fetchone()[0] == 2
+    assert connection.execute(
+        "SELECT 1 FROM sqlite_master "
+        "WHERE type = 'table' AND name = 'snapshot_outcomes'"
+    ).fetchone() is not None
+    connection.close()
+
+
+def test_store_prunes_outcomes_with_snapshots(tmp_path) -> None:
     path = tmp_path / "history.sqlite3"
     store = SnapshotStore(path, HistoryParameters(retention=1))
     first, _ = store.save(_record(id=None, payload_sha256="first"))
@@ -398,17 +442,9 @@ def test_store_migrates_schema_v1_and_prunes_orphan_outcomes(tmp_path) -> None:
     store.save_outcomes(report.outcomes)
     assert store.count_outcomes() == 1
 
-    connection = sqlite3.connect(path)
-    connection.execute("DROP TABLE snapshot_outcomes")
-    connection.execute("PRAGMA user_version = 1")
-    connection.close()
-    assert store.list_outcomes() == ()
-
     store.save(_record(id=None, payload_sha256="second"))
     assert store.count_outcomes() == 0
-    connection = sqlite3.connect(path)
-    assert connection.execute("PRAGMA user_version").fetchone()[0] == 2
-    connection.close()
+    assert store.list_outcomes() == ()
 
 
 def test_store_list_outcomes_validates_limit_and_filters(tmp_path) -> None:
@@ -449,6 +485,37 @@ def test_review_cli_emits_json_and_saves(monkeypatch, tmp_path, capsys) -> None:
     assert payload["summary"][0]["horizon_days"] == 1
     assert payload["summary"][0]["directional_hits"] == 1
     assert store.count_outcomes() == 1
+
+
+def test_review_cli_supports_format_json(
+    monkeypatch, tmp_path, capsys
+) -> None:
+    path = tmp_path / "history.sqlite3"
+    store = SnapshotStore(path)
+    saved, _ = store.save(_record(id=None, payload_sha256="format-hash"))
+    provider = _Provider(
+        _series(
+            _bar("2026-12-01", 100.0),
+            _bar("2026-12-02", 102.0),
+        )
+    )
+    monkeypatch.setattr("jarvis_ext.data.get_price_provider", lambda: provider)
+    monkeypatch.setattr(
+        "jarvis_ext.history.default_history_path", lambda: path
+    )
+    args = SimpleNamespace(
+        json=False,
+        format="json",
+        horizons="1",
+        limit=10,
+        save=False,
+    )
+
+    assert cli._cmd_review(args) == 0
+    payload = json.loads(capsys.readouterr().out)
+    assert payload["outcomes"][0]["snapshot_id"] == saved.id
+    assert payload["outcomes"][0]["status"] == "complete"
+    assert store.count_outcomes() == 0
 
 
 def test_review_cli_reports_no_saved_snapshots(
