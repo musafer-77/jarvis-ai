@@ -23,6 +23,7 @@ Append-only. Newest under "Unreleased".
 - Added `scripts/install-review-task.ps1` and registered `JARVIS Gold Outcome Review`, which runs `review outcomes --limit 500 --horizons 1,5 --save` daily at 07:00 local time with `StartWhenAvailable` and `IgnoreNew`.
 - Re-registered both tasks elevated. Monitor heartbeat remains 15 minutes and `LastTaskResult=0`; the review task was manually triggered, returned `LastTaskResult=0`, and refreshed outcomes.
 - Live state after the change: 29 snapshots, 58 stored outcomes, 4 completed `+1d`, 54 pending, 0 completed `+5d`. Committed as `9723702`.
+- Code-review fixes: shared `scripts/scheduled-task-common.ps1` for `pythonw.exe`/launcher resolution, uninstall, and principal setup; `scripts/check.ps1` now py-compiles and lints the launcher; added a launcher smoke test that runs `--help` and checks the log. 331 tests pass; both installers parse and pass `-WhatIf`; registered tasks unchanged and still `LastTaskResult=0`.
 
 ### 2026-12-07 - Phase 1: deterministic Gold specialist agent
 - Added `jarvis_ext/agents/gold.py` and registered `GoldAgent` as `gold`; it subclasses `ToolUsingAgent` but executes exactly one `gold_snapshot` call (`action=snapshot`, `symbol=XAU/USD`, `interval=1day`, `outputsize=250`).

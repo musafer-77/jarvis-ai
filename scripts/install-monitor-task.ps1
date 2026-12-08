@@ -8,30 +8,18 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
+. (Join-Path $PSScriptRoot "scheduled-task-common.ps1")
 $root = Split-Path -Parent $PSScriptRoot
-$launcher = Join-Path $root "scripts\run-jarvis-task.pyw"
-$pythonwCommand = Get-Command pythonw.exe -ErrorAction SilentlyContinue
-if ($null -eq $pythonwCommand) {
-    throw "pythonw.exe was not found on PATH."
-}
-$pythonw = $pythonwCommand.Source
 
 if ($Uninstall) {
-    $existing = Get-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue
-    if ($null -eq $existing) {
-        Write-Host "Scheduled task not found: $TaskName"
-        exit 0
-    }
     if ($PSCmdlet.ShouldProcess($TaskName, "Unregister scheduled task")) {
-        Unregister-ScheduledTask -TaskName $TaskName -Confirm:$false -ErrorAction Stop
-        Write-Host "Removed scheduled task: $TaskName"
+        Remove-JarvisScheduledTask -TaskName $TaskName | Out-Null
     }
     exit 0
 }
 
-if (-not (Test-Path -LiteralPath $launcher)) {
-    throw "JARVIS task launcher not found: $launcher"
-}
+$pythonw = Resolve-JarvisPythonw
+$launcher = Resolve-JarvisTaskLauncher -Root $root
 
 $action = New-ScheduledTaskAction `
     -Execute $pythonw `
@@ -53,10 +41,7 @@ $settings = New-ScheduledTaskSettingsSet `
     -AllowStartIfOnBatteries `
     -DontStopIfGoingOnBatteries
 
-$principal = New-ScheduledTaskPrincipal `
-    -UserId "$env:USERDOMAIN\$env:USERNAME" `
-    -LogonType Interactive `
-    -RunLevel Limited
+$principal = New-JarvisTaskPrincipal
 
 if ($PSCmdlet.ShouldProcess($TaskName, "Register scheduled task")) {
     Register-ScheduledTask `

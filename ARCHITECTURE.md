@@ -211,7 +211,10 @@ sleep is delegated to Task Scheduler. The registered monitor task was re-registe
 through `pythonw.exe`, so heartbeats do not open a console window; launcher output goes to
 `%LOCALAPPDATA%\JARVIS\scheduled-tasks.log`. A separate `JARVIS Gold Outcome Review` task runs
 `review outcomes --limit 500 --horizons 1,5 --save` daily at 07:00 local time, also through
-`pythonw.exe` and with `StartWhenAvailable`.
+`pythonw.exe` and with `StartWhenAvailable`. Both installers share
+`scripts/scheduled-task-common.ps1` for interpreter/launcher resolution, uninstall, and principal
+setup; `scripts/check.ps1` py-compiles and lints the launcher, and `tests/test_task_launcher.py`
+smoke-tests its import/log path.
 
 Alert rules: an alert is created only for a newly saved snapshot with at least one change at or
 above `[alerts].min_severity` (default `high`). Low/medium/high change severity maps to
