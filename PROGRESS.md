@@ -5,10 +5,10 @@ Updated every feature.
 ---
 
 ## Snapshot (2026-12-08)
-- **Phase:** Phase 1 close-out is committed; the Gold specialist agent is complete; snapshot outcome review is implemented, live-verified, committed as `9465024`, and review-hardened in `5af1914` and `b4ae613`; scheduled monitor/review tasks now run hidden through `pythonw.exe` (feature commit pending).
+- **Phase:** Phase 1 close-out is committed; the Gold specialist agent is complete; snapshot outcome review is implemented, live-verified, committed as `9465024`, and review-hardened in `5af1914` and `b4ae613`; scheduled monitor/review tasks now run hidden through `pythonw.exe`, committed as `9723702`.
 - **Status:** OpenJarvis `LlamaCppEngine` wired to local llama.cpp (`lfm3`, `:8080`); provider-neutral `market_price` + `macro` (FRED primary yields, Yahoo fallback/DXY) + `economic_calendar` + `news` + `technical_analysis` + `gold_snapshot` tools; `GoldAgent` registered through `jarvis_ext`; local SQLite snapshot history with schema v2 outcome rows; `review outcomes` computes deterministic `+1d`/`+5d` bar outcomes, excludes daily
 bars dated on or after `fetched_at`, marks complete/pending/unavailable, reports directional hit rate only for buy/sell bias, and optionally upserts outcomes; scheduled monitor, adaptive due gate, priority-tiered alerts, and optional Telegram remain as before, but the monitor and a new daily outcome-review task now run hidden through `pythonw.exe`; 330 pytest tests pass; live review read 29 saved snapshots, produced 58 outcome rows, saved them, and found 4 completed `+1d` outcomes (all `no_clear_direction`, so directional hit rate is still not meaningful) and 0 completed `+5d` outcomes (54 pending); live `monitor status` showed an open session, 29 history records, 20/700 credits, and healthy monitor/review tasks (`LastTaskResult=0`); live `gold_snapshot_v5` and `surprises --with-reactions` previously verified.
-- **Last committed feature:** `b4ae613` outcome-review baseline fix; `5af1914` outcome-review fixes; `9465024` snapshot outcome review; `efd6ff1` Gold-agent review fixes; `ba3a138` Gold specialist agent; prior `29acb99` Phase 1 close-out; `9f54861` alert review fixes; `9e49d0e` alert priority tiers/escalation; `d9f681d` re-registration docs; `c7f00e9` review-fix docs; `db98c9b` adaptive-scheduling review fixes; `b30d136` adaptive session-aware scheduling; prior `7ed9120` scheduled-task verification + installer hardening; `80a8513` scheduled monitor + local-first alerts; local snapshot history `0944a90` with review fixes `dcebe30`; observed post-release moves `e2b9097`; release surprises `09a5f4b` with review fixes `4e2ba63`.
+- **Last committed feature:** `9723702` hidden scheduled tasks + daily outcome refresh; `b4ae613` outcome-review baseline fix; `5af1914` outcome-review fixes; `9465024` snapshot outcome review; `efd6ff1` Gold-agent review fixes; `ba3a138` Gold specialist agent; prior `29acb99` Phase 1 close-out; `9f54861` alert review fixes; `9e49d0e` alert priority tiers/escalation; `d9f681d` re-registration docs; `c7f00e9` review-fix docs; `db98c9b` adaptive-scheduling review fixes; `b30d136` adaptive session-aware scheduling; prior `7ed9120` scheduled-task verification + installer hardening; `80a8513` scheduled monitor + local-first alerts; local snapshot history `0944a90` with review fixes `dcebe30`; observed post-release moves `e2b9097`; release surprises `09a5f4b` with review fixes `4e2ba63`.
 - **Next step:** decide whether to deepen outcome analytics (longer horizons, more symbols, pattern summaries) or move to the next approved slice.
 
 ## Done
@@ -116,7 +116,7 @@ bars dated on or after `fetched_at`, marks complete/pending/unavailable, reports
 
 ## In progress
 - Snapshot outcome review is implemented, live-verified, committed (`9465024`), and review-hardened (`5af1914`, `b4ae613`).
-- Hidden scheduled-task execution and daily outcome refresh are implemented and live-verified; commit is pending.
+- Hidden scheduled-task execution and daily outcome refresh are implemented, live-verified, and committed as `9723702`.
 - Gold specialist agent is complete: implemented, live-verified, committed (`ba3a138`), and review-hardened (`efd6ff1`).
 - Live Telegram send verification remains optional.
 - News verification/corroboration and release revisions/causal attribution remain deferred.

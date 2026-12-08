@@ -22,7 +22,7 @@ last success `2026-12-08T14:40:51+00:00`; `monitor run --check` skipped correctl
 `+1d` outcomes (all `no_clear_direction`, so no meaningful hit rate yet), 54 pending, and 0 completed `+5d` outcomes.
 Daily bars dated on or after `fetched_at` are excluded. The source currently includes weekend daily rows, so horizons
 are bar counts, not exchange-session days. 330 tests pass. The
-feature commit is `9465024`; code-review fixes are committed as `5af1914` and `b4ae613`. Telegram live send remains unverified. Prior slices: `d9f681d` re-registration docs; `b3211cc` docs; `7ed9120` task verification + installer hardening; `80a8513` monitor/alerts; `0944a90` + `dcebe30` history; `e2b9097` post-release moves; `09a5f4b` + `4e2ba63` release surprises.
+feature commit is `9465024`; code-review fixes are committed as `5af1914` and `b4ae613`. Hidden scheduled tasks and daily outcome refresh are committed as `9723702`. Telegram live send remains unverified. Prior slices: `d9f681d` re-registration docs; `b3211cc` docs; `7ed9120` task verification + installer hardening; `80a8513` monitor/alerts; `0944a90` + `dcebe30` history; `e2b9097` post-release moves; `09a5f4b` + `4e2ba63` release surprises.
 
 ## Next action
 1. (Done) Runtime verified: llama.cpp CUDA b12900, LFM3 AD-Q4_K_M, `-ngl 99`, ctx 16384, ~50 t/s (RESEARCH §9, ADR-012).
@@ -55,7 +55,7 @@ feature commit is `9465024`; code-review fixes are committed as `5af1914` and `b
 28. (Done) Snapshot outcome review: `jarvis_ext/review/`, schema v2 `snapshot_outcomes`, `review outcomes --limit --horizons --save --format`, deterministic complete/pending/unavailable outcomes, bars dated on or after `fetched_at` excluded, target missing is pending, directional hit rate for buy/sell only, text/JSON summaries, ADR-029; committed as `9465024`; 20 review tests, 330 total tests pass; live full-history review saved 58 rows across 29 snapshots (4 complete `+1d`, 54 pending, 0 complete `+5d`).
 29. (Done) Outcome-review code-review fixes committed as `5af1914`: shared group-field labels, shared positive-int validation, partial-current-bar exclusion, missing target pending, split migration/prune tests, read-only v1 listing coverage, and `--format json` CLI coverage.
 30. (Done) Second review pass committed as `b4ae613`: current-day baseline with no completed bars is pending, and the partial/future exclusion is documented as on-or-after `fetched_at`.
-31. (Done) Hidden scheduled tasks + daily outcome refresh: `scripts/run-jarvis-task.pyw` runs under `pythonw.exe`; monitor action switched and re-registered; `JARVIS Gold Outcome Review` registered daily at 07:00 local with `--limit 500 --horizons 1,5 --save`; both `LastTaskResult=0`; launcher output at `%LOCALAPPDATA%\JARVIS\scheduled-tasks.log`.
+31. (Done) Hidden scheduled tasks + daily outcome refresh: `scripts/run-jarvis-task.pyw` runs under `pythonw.exe`; monitor action switched and re-registered; `JARVIS Gold Outcome Review` registered daily at 07:00 local with `--limit 500 --horizons 1,5 --save`; both `LastTaskResult=0`; launcher output at `%LOCALAPPDATA%\JARVIS\scheduled-tasks.log`; committed as `9723702`.
 32. Next: choose whether to deepen outcome analytics (longer horizons, more symbols, pattern summaries) or take the next approved slice. Live Telegram send verification remains optional; do not start a different slice without confirmation.
 
 ## Alert priority/escalation brief (implemented)
