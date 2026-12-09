@@ -26,7 +26,7 @@ try { (Invoke-WebRequest -UseBasicParsing http://127.0.0.1:8765/healthz -Timeout
 ```
 
 ## Current state (2026-12-09 21:06 IST)
-- Last commits: `6677931` docs record dashboard chart commit; `a8b25ad` dashboard price chart and table polish; `1ce6652` live monitor state docs; `4225b8b` dashboard commit hash docs; `ae15511` read-only local dashboard; `9e802be` docs catch-up hash; `f92e0b0` docs verified catch-up; `db4a1ec` docs hash follow-up; `9182ee5` docs pickup refresh; `bdbf10f` scheduled-task review fixes; `9723702` hidden scheduled tasks + daily outcome refresh.
+- Last commits: `6187dae` docs refresh handoff for dashboard chart slice; `6677931` docs record dashboard chart commit; `a8b25ad` dashboard price chart and table polish; `1ce6652` live monitor state docs; `4225b8b` dashboard commit hash docs; `ae15511` read-only local dashboard; `9e802be` docs catch-up hash; `f92e0b0` docs verified catch-up; `db4a1ec` docs hash follow-up; `9182ee5` docs pickup refresh; `bdbf10f` scheduled-task review fixes; `9723702` hidden scheduled tasks + daily outcome refresh.
 - `.\scripts\check.ps1`: 341 passed, ruff and compileall clean.
 - Monitor: 44 history records, 24/700 credits today, 6 runs today. Latest #44 is `no_clear_direction/low`, sideways. Last success `2026-12-09T15:00:09+00:00` (`20:30 IST`); last attempt `15:30:08Z` (`21:00 IST`) has no newer success; last error `14:37:26Z` (`20:07 IST`, Twelve Data unreachable). The due gate currently reports `due=yes (interval)` and `next_due=never`; 0 pending alerts, 3 alert conditions.
 - Tasks: both `LastTaskResult=0`. `JARVIS Gold Monitor` last ran `21:00:06`, next runs `21:15:05` local. `JARVIS Gold Outcome Review` caught up its missed 07:00 slot at 13:33 local; next run is `2026-12-10 07:00` local.
@@ -92,7 +92,7 @@ feature commit is `9465024`; code-review fixes are committed as `5af1914` and `b
 33. (Done) Verified the first automatic review catch-up: the 07:00 slot was missed while the laptop was unavailable, `StartWhenAvailable` ran it at 13:33 local (`LastTaskResult=0`, `NumberOfMissedRuns=0`), and `review outcomes --limit 500 --horizons 1,5 --save` stored 78 rows across all 39 snapshots.
 34. (Done) Read-only local dashboard: `jarvis_ext/ui/` data model, stdlib loopback server, escaped server-rendered HTML/CSS, `/api/dashboard.json`, `jarvis dashboard`, newest-first alert-condition listing, 9 tests, 340 total tests, headless-Edge visual smoke checks (ADR-031).
 35. (Done) Dashboard follow-ups: server-rendered SVG price path from saved closes, `?window=12|24|48|all` filter, chart change/low-high/range/latest meta, keyboard-focusable table regions, sticky first column, mobile scroll hint, wrapped verdicts, 60-record load cap, 341 total tests, 1440/500 px visual checks (ADR-032).
-36. (Done) Refreshed pickup docs for the dashboard chart slice: live monitor/task/outcome counts, running dashboard health/restart commands, and stale test/chart/dashboard references across the living docs.
+36. (Done) Refreshed pickup docs for the dashboard chart slice: live monitor/task/outcome counts, running dashboard health/restart commands, and stale test/chart/dashboard references across the living docs; committed as `6187dae`.
 
 ## Alert priority/escalation brief (implemented)
 - Build on `AlertPolicy`, `AlertService`, `AlertStateStore`, and `MonitorRunner`; do not change `gold_snapshot_v5` decision rules.

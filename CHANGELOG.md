@@ -7,7 +7,7 @@ Append-only. Newest under "Unreleased".
 ### 2026-12-09 - Docs: pickup refresh for dashboard chart slice
 - Refreshed `HANDOFF.md`, `PROGRESS.md`, `TODO.md`, `TASKS.md`, and `ROADMAP.md` to the live state observed at `2026-12-09 21:06 IST`: 44 history records, latest `#44 no_clear_direction/low`, 24/700 credits, last success `20:30`, last attempt `21:00`, last error `20:07`, 78 outcomes across 39 snapshots, and `#40-44` unreviewed.
 - Recorded the running dashboard at `http://127.0.0.1:8765/` (PID `17984`, `/healthz` OK) plus the manual start command and the docs-only no-restart rule; both scheduled tasks remain `LastTaskResult=0`.
-- Added dashboard context to `AGENTS.md` and `PROJECT_MASTER.md`; removed stale chart/test-count references from `ARCHITECTURE.md` and `DECISIONS.md`.
+- Added dashboard context to `AGENTS.md` and `PROJECT_MASTER.md`; removed stale chart/test-count references from `ARCHITECTURE.md` and `DECISIONS.md`. Committed as `6187dae`.
 
 ### 2026-12-09 - Phase 1: dashboard price chart and table polish
 - Added a server-rendered SVG price path from saved snapshot closes, with `?window=12|24|48|all` filtering (default 24) and a 60-record load cap. The chart shows window change, low/high, time range, and latest close; it uses no JavaScript, chart library, fetch, or external asset.
