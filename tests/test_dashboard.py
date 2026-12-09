@@ -226,6 +226,20 @@ def test_render_dashboard_is_escaped_and_uses_saved_state(
     assert "&lt;script&gt;alert(1)&lt;/script&gt;" in text
     assert "<script>" not in text
     assert "Auto-refresh 60s" in text
+    assert 'class="price-chart"' in text
+    assert 'href="?window=12#price-path"' in text
+    assert 'href="?window=all#price-path"' in text
+    assert "2 of 2 saved snapshots" in text
+
+
+def test_render_dashboard_marks_active_window(tmp_path: Path) -> None:
+    text = render_dashboard(_dashboard(tmp_path), snapshot_window=12)
+
+    assert (
+        'class="segment is-active" href="?window=12#price-path"'
+        in text
+    )
+    assert 'href="?window=24#price-path" aria-current="page"' not in text
 
 
 def test_read_activity_returns_latest_headers(tmp_path: Path) -> None:
@@ -258,6 +272,19 @@ def test_server_serves_dashboard_json_and_css(tmp_path: Path) -> None:
             assert response.status == 200
             assert "text/html" in response.headers["Content-Type"]
             assert response.headers["X-Frame-Options"] == "DENY"
+        with urllib.request.urlopen(
+            server.url + "?window=12", timeout=5
+        ) as response:
+            filtered = response.read().decode("utf-8")
+            assert response.status == 200
+            assert (
+                'class="segment is-active" '
+                'href="?window=12#price-path"' in filtered
+            )
+        with urllib.request.urlopen(
+            server.url + "?window=bogus", timeout=5
+        ) as response:
+            assert response.status == 200
         with urllib.request.urlopen(
             server.url + "api/dashboard.json", timeout=5
         ) as response:

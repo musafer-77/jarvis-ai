@@ -44,7 +44,7 @@ from jarvis_ext.ui.types import (
 
 ROOT = Path(__file__).resolve().parents[2]
 CONFIG_PATH = ROOT / "config" / "jarvis.toml"
-RECENT_RECORD_LIMIT = 12
+RECORD_LIMIT = 60
 OUTCOME_LIMIT = 1_000
 RECENT_CONDITION_LIMIT = 8
 RECENT_TASK_LIMIT = 8
@@ -79,7 +79,7 @@ def load_dashboard(
     history_count = 0
     if history is not None:
         try:
-            records = history.list(limit=RECENT_RECORD_LIMIT)
+            records = history.list(limit=RECORD_LIMIT)
             history_count = history.count()
         except (HistoryError, ValueError) as exc:
             warnings.append(f"Snapshot history is unavailable: {exc}")

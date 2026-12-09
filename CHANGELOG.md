@@ -4,6 +4,11 @@ Append-only. Newest under "Unreleased".
 
 ## Unreleased
 
+### 2026-12-09 - Phase 1: dashboard price chart and table polish
+- Added a server-rendered SVG price path from saved snapshot closes, with `?window=12|24|48|all` filtering (default 24) and a 60-record load cap. The chart shows window change, low/high, time range, and latest close; it uses no JavaScript, chart library, fetch, or external asset.
+- Polished tables with keyboard-focusable scroll regions, ARIA labels, a sticky first column, a mobile scroll hint, wrapped outcome verdicts, and a 12-row cap on the recent-snapshots table while the chart can use up to 60 loaded snapshots.
+- Added chart/filter/server-query tests; 341 pytest tests pass; `scripts/check.ps1` passes. Visually verified at 1440 px and 500 px.
+
 ### 2026-12-09 - Phase 1: read-only local dashboard
 - Added `jarvis_ext/ui/`: `DashboardData` assembly, server-rendered HTML, CSS, and a stdlib `ThreadingHTTPServer` bound to IPv4 loopback. No FastAPI/uvicorn dependency and no external assets, fonts, or CDNs.
 - Added `jarvis dashboard [--host 127.0.0.1] [--port 8765] [--refresh-seconds 20]` with `/`, `/api/dashboard.json`, `/static/dashboard.css`, and `/healthz`.

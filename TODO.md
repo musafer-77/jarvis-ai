@@ -5,7 +5,8 @@ Granular, current work. Phase-level view in `TASKS.md`. Updated every feature.
 ## Now
 - [x] Verified the missed review: the `2026-12-09 07:00` slot was missed while the laptop was unavailable, `StartWhenAvailable` caught up at 13:33 local (`LastTaskResult=0`), and 78 outcomes now cover snapshots #1-39.
 - [x] Added the read-only local dashboard (`jarvis dashboard`): snapshots, changes, outcomes, alerts, monitor state, task health, launcher activity, JSON/API, loopback-only, escaped text, and 9 tests; 340 tests pass.
-- [ ] Confirm the `2026-12-10 07:00` review result and the review of snapshots #40-41; `WakeToRun` is false, so 07:00 is best-effort while asleep.
+- [x] Added dashboard follow-ups: server-rendered SVG price path, `?window=12|24|48|all` filter, keyboard-focusable tables, sticky first column, mobile scroll hint, and wrapped verdicts; 341 tests pass.
+- [ ] Confirm the `2026-12-10 07:00` review result and the review of snapshots #40-43; `WakeToRun` is false, so 07:00 is best-effort while asleep.
 - [ ] Decide the next slice: deepen outcome analytics (longer horizons, additional symbols, pattern summaries, calibration) or take the next approved slice. Ask the user first.
 - [ ] Keep the monitor on its hidden 15-minute heartbeat; do not reintroduce a visible console.
 

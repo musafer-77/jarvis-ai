@@ -10,7 +10,7 @@ import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Callable
-from urllib.parse import urlsplit
+from urllib.parse import parse_qs, urlsplit
 
 from jarvis_ext.ui.data import load_dashboard
 from jarvis_ext.ui.render import render_dashboard
@@ -151,9 +151,10 @@ class _DashboardHandler(BaseHTTPRequestHandler):
     sys_version = ""
 
     def do_GET(self) -> None:
-        path = urlsplit(self.path).path
+        parts = urlsplit(self.path)
+        path = parts.path
         if path in ("/", "/index.html"):
-            self._send_dashboard()
+            self._send_dashboard(_parse_window(parts.query))
         elif path == "/api/dashboard.json":
             self._send_json()
         elif path == "/static/dashboard.css":
@@ -168,9 +169,12 @@ class _DashboardHandler(BaseHTTPRequestHandler):
         else:
             self._send_not_found()
 
-    def _send_dashboard(self) -> None:
+    def _send_dashboard(self, snapshot_window: int | None) -> None:
         try:
-            body = render_dashboard(self._dashboard().data()).encode("utf-8")
+            body = render_dashboard(
+                self._dashboard().data(),
+                snapshot_window=snapshot_window,
+            ).encode("utf-8")
         except DashboardError as exc:
             self._send_problem(503, str(exc))
             return
@@ -271,6 +275,18 @@ class _DashboardHandler(BaseHTTPRequestHandler):
 
     def log_message(self, format: str, *args: object) -> None:
         return
+
+
+def _parse_window(query: str) -> int | None:
+    values = parse_qs(query).get("window")
+    if not values:
+        return None
+    raw = values[0].strip().lower()
+    if raw == "all":
+        return 0
+    if raw in ("12", "24", "48"):
+        return int(raw)
+    return None
 
 
 __all__ = ["DashboardServer"]

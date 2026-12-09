@@ -51,9 +51,16 @@ _PRIORITY_CLASSES = {
     "normal": "neutral",
     "info": "muted",
 }
+_HISTORY_TABLE_LIMIT = 12
+_PRICE_WINDOWS = ((12, "12"), (24, "24"), (48, "48"), (0, "All"))
+_DEFAULT_PRICE_WINDOW = 24
 
 
-def render_dashboard(data: DashboardData) -> str:
+def render_dashboard(
+    data: DashboardData,
+    *,
+    snapshot_window: int | None = None,
+) -> str:
     payload = data.latest_payload or {}
     latest = data.latest
     technical = _obj(payload.get("technical"))
@@ -100,6 +107,7 @@ def render_dashboard(data: DashboardData) -> str:
         )
     parts.append(_hero(data, latest, technical, event_risk))
     parts.append(_stat_grid(data, event_risk, quality))
+    parts.append(_price_panel(data, _window_value(snapshot_window)))
     parts.append(
         '<div class="columns">'
         + _market_panel(macro, weekly, four_hour)
@@ -258,6 +266,137 @@ def _stat_grid(
     return f'<section class="stat-grid" aria-label="Summary">{items}</section>'
 
 
+def _window_value(value: int | None) -> int:
+    if value is None:
+        return _DEFAULT_PRICE_WINDOW
+    if value == 0:
+        return 0
+    if value in (12, 24, 48):
+        return value
+    return _DEFAULT_PRICE_WINDOW
+
+
+def _price_panel(data: DashboardData, window: int) -> str:
+    selected = data.records if window == 0 else data.records[:window]
+    count = len(selected)
+    subtitle = (
+        f"{count} of {data.history_count} saved snapshots - close only"
+    )
+    actions = _window_filter(window)
+    if count < 2:
+        body = (
+            '<p class="empty">Save at least two snapshots to draw the '
+            "price path.</p>"
+        )
+    else:
+        body = _price_chart(tuple(reversed(selected))) + _chart_meta(
+            tuple(reversed(selected))
+        )
+    return _panel(
+        "Price path",
+        body,
+        subtitle,
+        actions=actions,
+        panel_id="price-path",
+    )
+
+
+def _window_filter(active: int) -> str:
+    links = []
+    for value, label in _PRICE_WINDOWS:
+        href = (
+            "?window=all#price-path"
+            if value == 0
+            else f"?window={value}#price-path"
+        )
+        aria = (
+            "Show all loaded snapshots"
+            if value == 0
+            else f"Show last {value} snapshots"
+        )
+        current = ' aria-current="page"' if active == value else ""
+        active_class = " is-active" if active == value else ""
+        links.append(
+            f'<a class="segment{active_class}" href="{href}" '
+            f'aria-label="{aria}"{current}>{label}</a>'
+        )
+    return (
+        '<nav class="segmented" aria-label="Price path window">'
+        + "".join(links)
+        + "</nav>"
+    )
+
+
+def _price_chart(records: tuple[SnapshotHistoryRecord, ...]) -> str:
+    width, height = 960.0, 220.0
+    pad_x, pad_y = 6.0, 12.0
+    plot_bottom = height - pad_y
+    closes = [record.close for record in records]
+    low, high = min(closes), max(closes)
+    span = high - low
+    if span <= 0:
+        span = max(abs(high) * 0.01, 1.0)
+    step = (width - 2 * pad_x) / (len(records) - 1)
+    points: list[tuple[float, float]] = []
+    for index, close in enumerate(closes):
+        x = pad_x + index * step
+        y = pad_y + (high - close) / span * (height - 2 * pad_y)
+        points.append((x, y))
+    point_text = " ".join(f"{x:.1f},{y:.1f}" for x, y in points)
+    area = (
+        f"M {points[0][0]:.1f},{plot_bottom:.1f} "
+        + " ".join(f"L {x:.1f},{y:.1f}" for x, y in points)
+        + f" L {points[-1][0]:.1f},{plot_bottom:.1f} Z"
+    )
+    grid = "".join(
+        f'<line class="chart-grid" x1="0" y1="{pad_y + index * (height - 2 * pad_y) / 4:.1f}" '
+        f'x2="{width:.1f}" y2="{pad_y + index * (height - 2 * pad_y) / 4:.1f}"/>'
+        for index in range(5)
+    )
+    last_x, last_y = points[-1]
+    description = (
+        f"Gold close from {_fmt_time(records[0].generated_at)} to "
+        f"{_fmt_time(records[-1].generated_at)}; "
+        f"{len(records)} snapshots; low {_num(low)}, high {_num(high)}, "
+        f"latest {_num(records[-1].close)}."
+    )
+    return (
+        '<div class="chart-frame">'
+        f'<svg class="price-chart" viewBox="0 0 {width:.0f} {height:.0f}" '
+        'role="img" aria-label="'
+        + _e(description)
+        + '">'
+        "<title>Gold price path</title><desc>"
+        + _e(description)
+        + "</desc>"
+        + grid
+        + f'<path class="chart-area" d="{area}"/>'
+        + f'<polyline class="chart-line" points="{point_text}"/>'
+        + f'<circle class="chart-dot" cx="{last_x:.1f}" cy="{last_y:.1f}" r="4.5"/>'
+        + "</svg></div>"
+    )
+
+
+def _chart_meta(records: tuple[SnapshotHistoryRecord, ...]) -> str:
+    first, last = records[0], records[-1]
+    delta = last.close - first.close
+    delta_pct = (delta / first.close * 100.0) if first.close else None
+    return (
+        '<div class="chart-meta">'
+        '<div><span>Window change</span><strong class="'
+        + _move_class(delta)
+        + '">'
+        + _num(delta)
+        + f" ({_pct(delta_pct)})</strong></div>"
+        f"<div><span>Low / high</span><strong>{_num(min(r.close for r in records))}"
+        f" / {_num(max(r.close for r in records))}</strong></div>"
+        f"<div><span>Range</span><strong>{_fmt_time(first.generated_at)}"
+        f" - {_fmt_time(last.generated_at)}</strong></div>"
+        f"<div><span>Latest</span><strong>{_num(last.close)}</strong></div>"
+        "</div>"
+    )
+
+
 def _market_panel(
     macro: dict[str, dict[str, Any]],
     weekly: dict[str, Any],
@@ -408,6 +547,7 @@ def _news_panel(news: dict[str, Any]) -> str:
 def _history_panel(data: DashboardData) -> str:
     if not data.records:
         return _panel("Recent snapshots", '<p class="empty">No saved snapshots.</p>')
+    records = data.records[:_HISTORY_TABLE_LIMIT]
     header = (
         "<thead><tr><th>#</th><th>Time</th><th>Bias</th><th>Conf.</th>"
         "<th>Regime</th><th>Close</th><th>Chg</th><th>Event</th></tr></thead>"
@@ -434,16 +574,16 @@ def _history_panel(data: DashboardData) -> str:
         + "</td><td>"
         + _e(record.event_risk_level or "unknown")
         + "</td></tr>"
-        for record in data.records
+        for record in records
     )
-    table = (
-        '<div class="table-wrap"><table class="data-table">'
-        f"{header}<tbody>{rows}</tbody></table></div>"
+    table = _table(
+        f'<table class="data-table">{header}<tbody>{rows}</tbody></table>',
+        "Recent snapshots",
     )
     return _panel(
         "Recent snapshots",
         table,
-        f"Showing up to {len(data.records)} of {data.history_count}.",
+        f"Latest {len(records)} of {data.history_count} saved.",
     )
 
 
@@ -481,16 +621,17 @@ def _outcomes_panel(data: DashboardData) -> str:
         + _move_class(outcome.return_pct)
         + '">'
         + _pct(outcome.return_pct)
-        + "</td><td>"
+        + '</td><td class="wrap">'
         + _e(_verdict(outcome))
         + "</td></tr>"
         for outcome in data.outcomes[:8]
     )
-    table = (
-        '<div class="table-wrap"><table class="data-table">'
+    table = _table(
+        '<table class="data-table">'
         "<thead><tr><th>Snap</th><th>Horizon</th><th>Status</th>"
         "<th>Bias</th><th>Return</th><th>Verdict</th></tr></thead>"
-        f"<tbody>{rows}</tbody></table></div>"
+        f"<tbody>{rows}</tbody></table>",
+        "Recent outcomes",
     )
     return _panel(
         "Outcomes",
@@ -531,11 +672,12 @@ def _alerts_panel(data: DashboardData) -> str:
             + "</td></tr>"
             for condition in alerts.conditions
         )
-        table = (
-            '<div class="table-wrap"><table class="data-table">'
+        table = _table(
+            '<table class="data-table">'
             "<thead><tr><th>Priority</th><th>Severity</th><th>Last seen</th>"
             "<th>Last sent</th><th>Suppressed</th><th>Snap</th></tr></thead>"
-            f"<tbody>{rows}</tbody></table></div>"
+            f"<tbody>{rows}</tbody></table>",
+            "Alert conditions",
         )
         body = summary + table
     return _panel(
@@ -562,11 +704,12 @@ def _health_panel(data: DashboardData) -> str:
         + "</td></tr>"
         for task in data.tasks
     )
-    task_table = (
-        '<div class="table-wrap"><table class="data-table">'
+    task_table = _table(
+        '<table class="data-table">'
         "<thead><tr><th>Task</th><th>State</th><th>Last run</th>"
         "<th>Next run</th><th>Missed</th></tr></thead>"
-        f"<tbody>{task_rows or _empty_row(5)}</tbody></table></div>"
+        f"<tbody>{task_rows or _empty_row(5)}</tbody></table>",
+        "Scheduled task health",
     )
     state = data.monitor_state
     monitor = (
@@ -601,11 +744,24 @@ def _health_panel(data: DashboardData) -> str:
     )
 
 
-def _panel(title: str, body: str, sub: str | None = None) -> str:
+def _panel(
+    title: str,
+    body: str,
+    sub: str | None = None,
+    *,
+    actions: str = "",
+    panel_id: str | None = None,
+) -> str:
     subtitle = f'<p class="panel-sub">{_e(sub)}</p>' if sub else ""
+    tools = (
+        f'<div class="panel-tools">{subtitle}{actions}</div>'
+        if subtitle or actions
+        else ""
+    )
+    id_attr = f' id="{_e(panel_id)}"' if panel_id else ""
     return (
-        '<section class="panel">'
-        f'<header class="panel-head"><h2>{_e(title)}</h2>{subtitle}</header>'
+        f'<section class="panel"{id_attr}>'
+        f'<header class="panel-head"><h2>{_e(title)}</h2>{tools}</header>'
         f'<div class="panel-body">{body}</div>'
         "</section>"
     )
@@ -637,6 +793,15 @@ def _macro_map(value: object) -> dict[str, dict[str, Any]]:
         for item in value
         if isinstance(item, dict) and item.get("key")
     }
+
+
+def _table(table: str, label: str) -> str:
+    return (
+        '<div class="table-wrap" tabindex="0" role="region" '
+        f'aria-label="{_e(label)}">'
+        '<p class="table-hint">Scroll sideways for all columns.</p>'
+        f"{table}</div>"
+    )
 
 
 def _empty_row(columns: int) -> str:

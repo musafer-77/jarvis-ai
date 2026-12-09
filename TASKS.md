@@ -18,9 +18,10 @@ Phase-level view. Day-to-day actions live in `TODO.md`. Status: TODO / IN PROGRE
 - [x] Confirm llama.cpp LFM3 support + MX450 offload settings
 
 ## Phase 1 — v0 "Gold Snapshot" (IN PROGRESS)
-**Current stop point (2026-12-09):** hidden scheduled tasks and daily outcome refresh are complete (`9723702`, review fixes `bdbf10f`); the read-only local dashboard is implemented, tested, and visually smoke-checked; 340 tests pass; both tasks are healthy, and the review task's missed 07:00 slot was caught up by `StartWhenAvailable` at 13:33 local (`LastTaskResult=0`, 78 outcomes across snapshots #1-39; #40 is unreviewed). Next is a user decision on outcome analytics vs the next approved slice. See `HANDOFF.md` for live counts and `TODO.md` for the immediate checklist.
+**Current stop point (2026-12-09):** hidden scheduled tasks and daily outcome refresh are complete (`9723702`, review fixes `bdbf10f`); the read-only local dashboard is implemented, tested, and visually checked, including the SVG price path, 12/24/48/all filter, and responsive table polish; 341 tests pass; both tasks are healthy, and the review task's missed 07:00 slot was caught up by `StartWhenAvailable` at 13:33 local (`LastTaskResult=0`, 78 outcomes across snapshots #1-39; #40-43 are unreviewed). Next is a user decision on outcome analytics vs the next approved slice. See `HANDOFF.md` for live counts and `TODO.md` for the immediate checklist.
 - [x] Verify the missed automatic review: the 07:00 slot was missed while the laptop was unavailable, `StartWhenAvailable` ran it at 13:33 local, and snapshots #30-39 are now stored in the outcome table
 - [x] Read-only local dashboard: stdlib loopback server, server-rendered HTML/CSS, JSON API, snapshot/outcome/alert/monitor/task-health/activity views, escaped text, 9 tests (ADR-031)
+- [x] Dashboard follow-ups: server-rendered SVG price path, 12/24/48/all window filter, keyboard-scrollable tables, sticky first column, mobile scroll hint, wrapped verdicts (ADR-032)
 - [ ] Next decision: outcome analytics vs next approved slice (requires user confirmation)
 - [x] Install/configure llama.cpp + LFM3 (Q4) locally
 - [x] Benchmark tok/s + RAM on this laptop
