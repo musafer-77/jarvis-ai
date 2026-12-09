@@ -18,6 +18,7 @@ Read it fully before starting any task. It overrides convenience.
 - Disk: ~682 GB free on C:.
 - Python: 3.11.9 (system). `uv` is NOT installed yet.
 - The laptop is **not** on 24/7. Design for interruption and catch-up.
+- Scheduled tasks: `JARVIS Gold Monitor` runs every 15 minutes and `JARVIS Gold Outcome Review` runs daily at 07:00 local. Both use `pythonw.exe` and `scripts\run-jarvis-task.pyw`; do not reintroduce a visible console. Launcher output goes to `%LOCALAPPDATA%\JARVIS\scheduled-tasks.log`. Re-registration requires an elevated PowerShell.
 
 ---
 

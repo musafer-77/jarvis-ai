@@ -214,7 +214,11 @@ through `pythonw.exe`, so heartbeats do not open a console window; launcher outp
 `pythonw.exe` and with `StartWhenAvailable`. Both installers share
 `scripts/scheduled-task-common.ps1` for interpreter/launcher resolution, uninstall, and principal
 setup; `scripts/check.ps1` py-compiles and lints the launcher, and `tests/test_task_launcher.py`
-smoke-tests its import/log path.
+smoke-tests its import/log path. The 07:00 review can coincide with a monitor heartbeat; both write
+`snapshot_history.sqlite3` and the same launcher log. WAL plus `busy_timeout=5000` is the only
+concurrency mitigation; there is no cross-task lock. A manual review trigger is verified, but the
+first automatic 2026-12-09 07:00 occurrence was missed despite `StartWhenAvailable`, so catch-up is
+not yet proven.
 
 Alert rules: an alert is created only for a newly saved snapshot with at least one change at or
 above `[alerts].min_severity` (default `high`). Low/medium/high change severity maps to

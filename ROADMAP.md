@@ -39,12 +39,14 @@ hardware/model loop → OpenJarvis config → data adapters → deterministic to
 5. (Done) Observed post-release moves: 15-minute completed bars, 30m/2h windows, overlap detection, context-only; `gold_snapshot_v5`.
 6. (Done) Local snapshot history: SQLite store, opt-in `snapshot --save`, `history` text/JSON, deterministic changes.
 7. (Done) Scheduled monitor + local-first alerts: Windows Task Scheduler script, `monitor run`/`status`, high-only policy, cooldown/dedupe, SQLite delivery state/retries, JSONL log, optional Telegram (ADR-025).
-8. (Done) Adaptive session-aware monitoring: due gate, America/New_York session gating, high-impact event hot windows, daily credit budget, local monitor state, `--check`/`--force`/`--ignore-budget` (ADR-026). The installer and the registered task now use a 15-minute heartbeat (re-registered elevated on 2026-12-06).
+8. (Done) Adaptive session-aware monitoring: due gate, America/New_York session gating, high-impact event hot windows, daily credit budget, local monitor state, `--check`/`--force`/`--ignore-budget` (ADR-026). The installer and the registered task use a 15-minute heartbeat (re-registered elevated on 2026-12-06; action later moved to hidden `pythonw.exe` on 2026-12-08, ADR-030).
 9. (Done) Alert priority tiers + escalation: `info`/`normal`/`high`/`critical`, log/Telegram routing, per-tier cooldowns, persistent escalation after three suppressions with a 120-minute floor, `alert_conditions` schema v2, and `[alerts]` config (ADR-027).
 10. (Done) Phase 1 close-out: `pyproject.toml` ruff/pytest config, `scripts/check.ps1`, snapshot/monitor timeout tests, and live monitor/task verification.
 11. (Done) Gold specialist agent: one deterministic `gold_snapshot` prefetch, one model explanation, honest errors/fallback, explicit `ask --agent gold` (ADR-028).
 12. (Done) Snapshot outcome review: deterministic `+1d`/`+5d` bar outcomes, complete/pending/unavailable, directional hit rate for buy/sell only, schema v2 `snapshot_outcomes`, opt-in `review outcomes --save` (ADR-029).
 13. (Done) Hidden scheduled tasks + daily outcome refresh: `pythonw.exe` launcher, console-free 15-minute monitor, and a separate 07:00 daily review task using `review outcomes --save` (ADR-030).
+14. (Next) Fix/verify the missed `JARVIS Gold Outcome Review` run: investigate `NumberOfMissedRuns=1`, trigger it or verify the `2026-12-10 07:00` run, and confirm snapshots #30-39 are stored.
+15. (Next) User decision: deepen outcome analytics (longer horizons, more symbols, pattern summaries, calibration) or take the next approved slice. Do not start without confirmation.
 
 ## First milestone (v0) — why
 
@@ -63,5 +65,6 @@ Prove the three riskiest unknowns before scaling: (1) does LFM3 run acceptably o
 - Forex Factory excluded: terms prohibit copying/redistribution and it lacks actuals.
 - Adaptive event windows read the latest saved snapshot payload, so a newly announced event may not trigger hot cadence until the next run; a dedicated calendar poll is future work.
 - The daily credit budget uses an estimated 3-4 credits per snapshot; the cap is approximate.
-- The 15-minute heartbeat and daily 07:00 review task were re-registered through `pythonw.exe` on 2026-12-08; future changes to either task still require an elevated Task Scheduler registration. The review task consumes about one Twelve Data credit per day outside the monitor's 700/day accounting.
+- The 15-minute heartbeat and daily 07:00 review task were re-registered through `pythonw.exe` on 2026-12-08; future changes to either task still require an elevated Task Scheduler registration. The review task consumes about one Twelve Data credit per day outside the monitor's 700/day accounting. The 07:00 review can overlap a monitor heartbeat; both write the same history SQLite database and launcher log, so WAL plus `busy_timeout=5000` is the only concurrency mitigation.
+- The review task missed its first automatic run on 2026-12-09 (`NumberOfMissedRuns=1`) despite `StartWhenAvailable`; snapshots #30-39 remain unreviewed. Investigate Task Scheduler catch-up before relying on the daily schedule.
 - Small-model reasoning quality (mitigate with deterministic tools).

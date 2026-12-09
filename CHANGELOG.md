@@ -4,6 +4,13 @@ Append-only. Newest under "Unreleased".
 
 ## Unreleased
 
+### 2026-12-09 - Docs: pickup-state refresh
+- Refreshed `HANDOFF.md`, `PROGRESS.md`, `TODO.md`, and `TASKS.md` to the live state observed at `2026-12-09 13:33 IST`: 39 history records, 4/700 monitor credits today, 331 tests, and 58 stored outcome rows across 29 snapshots.
+- Recorded the review-task miss: `JARVIS Gold Outcome Review` did not run at `2026-12-09 07:00` despite `StartWhenAvailable` (`NumberOfMissedRuns=1`), so snapshots #30-39 remain unreviewed; next run is `2026-12-10 07:00`.
+- Clarified current task actions and dates: both tasks run hidden through `pythonw.exe`; the 2026-12-06 heartbeat registration is historical; ADR-030 supersedes the PowerShell action, not the schedule.
+- Added the shared-history concurrency caveat: the 07:00 review can overlap a monitor heartbeat, and WAL plus `busy_timeout=5000` is the only mitigation.
+- Added the actual next action: investigate or trigger the missed review, then ask the user to choose outcome analytics vs the next approved slice.
+
 ### 2026-12-07 - Phase 1: snapshot outcome review
 - Added `jarvis_ext/review/`: `OutcomeParameters`, `OutcomeEngine`, text/JSON rendering, horizon parsing, summary by horizon, and grouping by bias/confidence/regime/event risk.
 - Baseline date comes from the saved payload's `technical.as_of`, falling back to `generated_at`; baseline close is the saved snapshot close. A horizon is the daily bar exactly N rows after the baseline. Daily bars dated on or after `fetched_at` are excluded as potentially partial or future. Statuses are `complete`, `pending`, and `unavailable`; a missing future target is pending until enough bars arrive.

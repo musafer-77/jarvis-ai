@@ -4,12 +4,12 @@ Updated every feature.
 
 ---
 
-## Snapshot (2026-12-08)
+## Snapshot (2026-12-09)
 - **Phase:** Phase 1 close-out is committed; the Gold specialist agent is complete; snapshot outcome review is implemented, live-verified, committed as `9465024`, and review-hardened in `5af1914` and `b4ae613`; scheduled monitor/review tasks now run hidden through `pythonw.exe`, committed as `9723702`, with review fixes in `bdbf10f`.
 - **Status:** OpenJarvis `LlamaCppEngine` wired to local llama.cpp (`lfm3`, `:8080`); provider-neutral `market_price` + `macro` (FRED primary yields, Yahoo fallback/DXY) + `economic_calendar` + `news` + `technical_analysis` + `gold_snapshot` tools; `GoldAgent` registered through `jarvis_ext`; local SQLite snapshot history with schema v2 outcome rows; `review outcomes` computes deterministic `+1d`/`+5d` bar outcomes, excludes daily
-bars dated on or after `fetched_at`, marks complete/pending/unavailable, reports directional hit rate only for buy/sell bias, and optionally upserts outcomes; scheduled monitor, adaptive due gate, priority-tiered alerts, and optional Telegram remain as before, but the monitor and a new daily outcome-review task now run hidden through `pythonw.exe`; 331 pytest tests pass; live review read 29 saved snapshots, produced 58 outcome rows, saved them, and found 4 completed `+1d` outcomes (all `no_clear_direction`, so directional hit rate is still not meaningful) and 0 completed `+5d` outcomes (54 pending); live `monitor status` showed an open session, 29 history records, 20/700 credits, and healthy monitor/review tasks (`LastTaskResult=0`); live `gold_snapshot_v5` and `surprises --with-reactions` previously verified.
+bars dated on or after `fetched_at`, marks complete/pending/unavailable, reports directional hit rate only for buy/sell bias, and optionally upserts outcomes; scheduled monitor, adaptive due gate, priority-tiered alerts, and optional Telegram remain as before, but the monitor and a new daily outcome-review task now run hidden through `pythonw.exe`; 331 pytest tests pass; stored outcomes are 58 rows across 29 snapshots (4 complete `+1d`, 25 pending `+1d`, 29 pending `+5d`), snapshots #30-39 await review, and directional hit rate is still not meaningful; live `monitor status` showed an open session, 39 history records, 4/700 credits today, last success `2026-12-09T07:56:31+00:00`, next due `2026-12-09T08:26:31+00:00`, 0 pending alerts, and a healthy monitor task; the review task missed its `2026-12-09 07:00` run (`NumberOfMissedRuns=1`) and next runs `2026-12-10 07:00`; live `gold_snapshot_v5` and `surprises --with-reactions` previously verified.
 - **Last committed feature:** `bdbf10f` scheduled-task review fixes; `9723702` hidden scheduled tasks + daily outcome refresh; `b4ae613` outcome-review baseline fix; `5af1914` outcome-review fixes; `9465024` snapshot outcome review; `efd6ff1` Gold-agent review fixes; `ba3a138` Gold specialist agent; prior `29acb99` Phase 1 close-out; `9f54861` alert review fixes; `9e49d0e` alert priority tiers/escalation; `d9f681d` re-registration docs; `c7f00e9` review-fix docs; `db98c9b` adaptive-scheduling review fixes; `b30d136` adaptive session-aware scheduling; prior `7ed9120` scheduled-task verification + installer hardening; `80a8513` scheduled monitor + local-first alerts; local snapshot history `0944a90` with review fixes `dcebe30`; observed post-release moves `e2b9097`; release surprises `09a5f4b` with review fixes `4e2ba63`.
-- **Next step:** decide whether to deepen outcome analytics (longer horizons, more symbols, pattern summaries) or move to the next approved slice.
+- **Next step:** investigate/trigger the missed outcome-review run and confirm snapshots #30-39 are stored; then ask the user whether to deepen outcome analytics or take the next approved slice.
 
 ## Done
 - Hardware/environment detected and recorded.
@@ -115,10 +115,9 @@ bars dated on or after `fetched_at`, marks complete/pending/unavailable, reports
 - Registered `JARVIS Gold Outcome Review`, which runs `review outcomes --limit 500 --horizons 1,5 --save` daily at 07:00 local time with `StartWhenAvailable` and `IgnoreNew`; a manual trigger returned `LastTaskResult=0` and refreshed the stored outcomes.
 - Code-review fixes committed as `bdbf10f`: shared `scripts/scheduled-task-common.ps1`, launcher py_compile/ruff coverage in `scripts/check.ps1`, and a launcher log smoke test; 331 tests pass; both installers parse and pass `-WhatIf`; registered tasks still report `LastTaskResult=0`.
 
-## In progress
-- Snapshot outcome review is implemented, live-verified, committed (`9465024`), and review-hardened (`5af1914`, `b4ae613`).
-- Hidden scheduled-task execution and daily outcome refresh are implemented, live-verified, committed as `9723702`, and review-hardened in `bdbf10f`.
-- Gold specialist agent is complete: implemented, live-verified, committed (`ba3a138`), and review-hardened (`efd6ff1`).
+## Open work
+- **Next decision:** deepen outcome analytics (longer horizons, more symbols, pattern summaries, calibration) or start the next approved slice. Do not start a different slice without user confirmation.
+- Investigate why the `2026-12-09 07:00` review task was missed despite `StartWhenAvailable`; trigger it manually or confirm the `2026-12-10 07:00` run includes snapshots #30-39 with `LastTaskResult=0`.
 - Live Telegram send verification remains optional.
 - News verification/corroboration and release revisions/causal attribution remain deferred.
 
@@ -130,8 +129,9 @@ bars dated on or after `fetched_at`, marks complete/pending/unavailable, reports
 - Per-timeframe TA calibration remains unverified; weekly/4H currently reuse daily `TAParameters`.
 - Project ruff/pytest config is committed in `pyproject.toml`; `scripts/check.ps1` runs `compileall`, `ruff`, and pytest. Mypy is not adopted. Root `pytest` now discovers `tests/` only; `python -m pytest tests` remains the documented form.
 - The Gold agent needs a live llama-server for its model explanation, but its tool prefetch and error paths do not; live verification started the server, then stopped PID 2656 afterward.
-- Registering a Windows scheduled task requires an elevated shell on this machine; non-elevated `Register-ScheduledTask` and `schtasks` both return access denied. The task was re-registered at a 15-minute heartbeat on 2026-12-06 after the earlier UAC cancellation.
+- Registering a Windows scheduled task requires an elevated shell on this machine; non-elevated `Register-ScheduledTask` and `schtasks` both return access denied. Both tasks were re-registered on 2026-12-08 through the hidden `pythonw.exe` launcher. The 07:00 review can coincide with a monitor heartbeat; both write `snapshot_history.sqlite3` and the same log, mitigated only by WAL plus `busy_timeout=5000`, not by a cross-task lock.
+- The `JARVIS Gold Outcome Review` task missed its first automatic `2026-12-09 07:00` run (`NumberOfMissedRuns=1`) even though `StartWhenAvailable` is enabled; snapshots #30-39 remain unreviewed until it is triggered or the next run succeeds.
 
 ## Not implemented
-- Most of `ARCHITECTURE.md` is still PLANNED; engine wiring, the price/macro/FRED/calendar/news/release adapters, deterministic TA, Gold Snapshot v5 with weekly/4H, headline and release-surprise context, observed post-release moves, scheduled-event risk, local snapshot history, snapshot outcome review, scheduled monitor runs, local-first alert delivery with priority tiers/escalation, adaptive session-aware scheduling, and the Gold specialist agent are IMPLEMENTED.
+- Most of `ARCHITECTURE.md` is still PLANNED; engine wiring, the price/macro/FRED/calendar/news/release adapters, deterministic TA, Gold Snapshot v5 with weekly/4H, headline and release-surprise context, observed post-release moves, scheduled-event risk, local snapshot history, snapshot outcome review, daily outcome refresh, scheduled monitor runs, hidden `pythonw.exe` task execution, local-first alert delivery with priority tiers/escalation, adaptive session-aware scheduling, and the Gold specialist agent are IMPLEMENTED.
 - News verification/sentiment/corroboration, release revisions/causal attribution, DXY/yield intraday reactions, FedWatch, geopolitics, remaining specialist agents, master synthesis, desktop alert delivery, durable outcome-pattern analytics, and the dashboard remain PLANNED.

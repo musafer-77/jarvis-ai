@@ -2,6 +2,11 @@
 
 Granular, current work. Phase-level view in `TASKS.md`. Updated every feature.
 
+## Now
+- [ ] Investigate why `JARVIS Gold Outcome Review` missed its `2026-12-09 07:00` run (`NumberOfMissedRuns=1`), then trigger it manually or verify the `2026-12-10 07:00` run. Confirm `LastTaskResult=0` and that snapshots #30-39 are stored.
+- [ ] Decide the next slice: deepen outcome analytics (longer horizons, additional symbols, pattern summaries, calibration) or take the next approved slice. Ask the user first.
+- [ ] Keep the monitor on its hidden 15-minute heartbeat; do not reintroduce a visible console.
+
 ## Phase 0 — done
 - [x] Scaffold 12 project docs
 - [x] Clone OpenJarvis into `openjarvis/` (@ `2e3203b`)
@@ -41,7 +46,7 @@ Granular, current work. Phase-level view in `TASKS.md`. Updated every feature.
 - [x] Scheduler-driven snapshot runs and alert evaluation (Task Scheduler script + `monitor run`/`status`)
 - [x] Register the Windows scheduled task (elevated) and verify one scheduled run: `State=Ready`, `LastTaskResult=0`, history advanced to 3 records
 - [x] Adaptive session-aware monitoring: 15-minute heartbeat + due gate, session gating, event hot windows, 700-credit daily budget, monitor state (ADR-026)
-- [x] Re-register the Windows task at a 15-minute heartbeat (elevated; re-registered 2026-12-06; `LastTaskResult=0`)
+- [x] Re-register the Windows task at a 15-minute heartbeat (elevated; re-registered 2026-12-06; action later moved to hidden `pythonw.exe` on 2026-12-08, ADR-030)
 - [x] Alert priority tiers + escalation (ADR-027): info/normal/high/critical, routing, per-tier cooldowns, escalate after 3 suppressions, `alert_conditions` schema v2
 - [x] Gold specialist agent: deterministic one-shot `gold_snapshot` prefetch + one model explanation, honest errors/fallback, `ask --agent gold` (ADR-028)
 - [x] Snapshot outcome tracking/review: deterministic `+1d`/`+5d` measurement, complete/pending/unavailable, directional hit rate for buy/sell only, schema v2 `snapshot_outcomes`, opt-in `review outcomes --save` (ADR-029)

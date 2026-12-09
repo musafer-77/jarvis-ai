@@ -18,6 +18,9 @@ Phase-level view. Day-to-day actions live in `TODO.md`. Status: TODO / IN PROGRE
 - [x] Confirm llama.cpp LFM3 support + MX450 offload settings
 
 ## Phase 1 — v0 "Gold Snapshot" (IN PROGRESS)
+**Current stop point (2026-12-09):** hidden scheduled tasks and daily outcome refresh are complete (`9723702`, review fixes `bdbf10f`); 331 tests pass; the monitor is healthy, but the review task missed its first automatic 07:00 run (`NumberOfMissedRuns=1`) and snapshots #30-39 are unreviewed. Next is to fix/verify that review, then get a user decision on outcome analytics vs the next approved slice. See `HANDOFF.md` for live counts and `TODO.md` for the immediate checklist.
+- [ ] Fix/verify the missed automatic review: investigate `NumberOfMissedRuns=1` on 2026-12-09, trigger manually or verify the 2026-12-10 run, and confirm snapshots #30-39 are stored
+- [ ] Next decision: outcome analytics vs next approved slice (requires user confirmation)
 - [x] Install/configure llama.cpp + LFM3 (Q4) locally
 - [x] Benchmark tok/s + RAM on this laptop
 - [x] Wire OpenJarvis Engine to llama.cpp server
@@ -37,9 +40,9 @@ Phase-level view. Day-to-day actions live in `TODO.md`. Status: TODO / IN PROGRE
 - [x] Observed post-release moves: 15-minute completed bars, 30m/2h windows, overlap/pending/unavailable states, context-only in `gold_snapshot_v5`
 - [x] Local snapshot history: SQLite store, opt-in save, history CLI, retention/deduplication, deterministic changes
 - [x] Scheduled monitor + local-first alerts: Task Scheduler script, `monitor run`/`status`, high-only policy, cooldown/dedupe, SQLite delivery state/retries, JSONL log, optional Telegram
-- [x] Verified the Windows scheduled task: registered at logon + 30-minute repetition; one scheduled run completed with `LastTaskResult=0`; Telegram live send still deferred
+- [x] Initial Windows task verified: registered at logon + 30-minute repetition; one scheduled run completed with `LastTaskResult=0` (later superseded by the 15-minute hidden action)
 - [x] Adaptive session-aware monitoring: 15-minute heartbeat + due gate, America/New_York session gating, high-impact event hot windows, daily credit budget, monitor state (ADR-026)
-- [x] Re-register the Windows scheduled task at a 15-minute heartbeat (elevated; re-registered 2026-12-06; `LastTaskResult=0`)
+- [x] Re-register the Windows scheduled task at a 15-minute heartbeat (elevated; re-registered 2026-12-06; action later moved to hidden `pythonw.exe` on 2026-12-08, ADR-030)
 - [x] Alert priority tiers + escalation: info/normal/high/critical, log/Telegram routing, per-tier cooldowns, persistent escalation, `alert_conditions` schema v2 (ADR-027)
 - [x] Gold specialist agent: one deterministic `gold_snapshot` prefetch + one model explanation, honest errors/fallback, explicit `ask --agent gold` (ADR-028)
 - [x] Snapshot outcome tracking/review: deterministic daily-bar outcomes, complete/pending/unavailable, directional hit rate for buy/sell only, schema v2 `snapshot_outcomes`, opt-in `review outcomes --save` (ADR-029)
