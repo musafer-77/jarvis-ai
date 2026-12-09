@@ -9,7 +9,7 @@ Append-only. Newest under "Unreleased".
 - Added `review analytics [--horizons] [--min-samples] [--symbol] [--format text|json] [--json]`; it reads the local outcome table and never saves or fetches. Below the directional-sample threshold it explicitly reports `insufficient (n<...)` instead of a meaningful hit rate.
 - The dashboard outcomes panel now shows calibration and context-pattern tables (horizon, confidence/pattern, complete, hits, hit rate, 95% CI, sample adequacy) and serializes them under `outcomes.analytics` in `/api/dashboard.json`.
 - The daily `JARVIS Gold Outcome Review` task now computes `--horizons 1,5,10,20`; re-registration is elevated and documented in `HANDOFF.md`.
-- Added 13 tests (analytics unit + CLI read-only + dashboard rendering); 354 tests pass; `scripts/check.ps1` passes. Live analytics read 78 stored rows across +1d/+5d with no directional calls yet. Added ADR-033.
+- Added 13 tests (analytics unit + CLI read-only + dashboard rendering); 354 tests pass; `scripts/check.ps1` passes. Live analytics read 78 stored rows across +1d/+5d with no directional calls yet. Added ADR-033. Committed as `3e60956`.
 
 ### 2026-12-09 - Docs: pickup refresh for dashboard chart slice
 - Refreshed `HANDOFF.md`, `PROGRESS.md`, `TODO.md`, `TASKS.md`, and `ROADMAP.md` to the live state observed at `2026-12-09 21:06 IST`: 44 history records, latest `#44 no_clear_direction/low`, 24/700 credits, last success `20:30`, last attempt `21:00`, last error `20:07`, 78 outcomes across 39 snapshots, and `#40-44` unreviewed.
