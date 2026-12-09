@@ -9,7 +9,11 @@ from pathlib import Path
 import pytest
 
 from jarvis_ext.alerts import Alert, AlertStateStore
-from jarvis_ext.history import SnapshotHistoryRecord, SnapshotStore
+from jarvis_ext.history import (
+    SnapshotHistoryRecord,
+    SnapshotOutcome,
+    SnapshotStore,
+)
 from jarvis_ext.monitor import MonitorStateStore
 from jarvis_ext.ui.data import CONFIG_PATH, load_dashboard
 from jarvis_ext.ui.health import read_activity
@@ -150,6 +154,67 @@ def _dashboard(tmp_path: Path):
         task_loader=lambda: (),
         activity_loader=lambda: (),
     )
+
+
+def _outcome(
+    *,
+    snapshot_id: int,
+    confidence: str = "high",
+    return_pct: float = 1.0,
+    bias: str = "buy_bias",
+) -> SnapshotOutcome:
+    return SnapshotOutcome(
+        id=None,
+        snapshot_id=snapshot_id,
+        payload_sha256=f"outcome-{snapshot_id}",
+        symbol="XAU/USD",
+        interval="1day",
+        generated_at="2026-12-09T07:30:00+00:00",
+        baseline_date="2026-12-01",
+        horizon_days=1,
+        status="complete",
+        target_date="2026-12-02",
+        baseline_close=2500.0,
+        target_close=2500.0 + return_pct,
+        return_pct=return_pct,
+        bias=bias,
+        confidence=confidence,
+        regime="trending_up",
+        event_risk_level="low",
+        source="fake",
+        error=None,
+        computed_at="2026-12-09T08:00:00+00:00",
+    )
+
+
+def test_dashboard_renders_outcome_analytics(tmp_path: Path) -> None:
+    history, alert_store, monitor = _seed(tmp_path)
+    history.save_outcomes(
+        [
+            _outcome(snapshot_id=1, confidence="high", return_pct=2.0),
+            _outcome(snapshot_id=2, confidence="medium", return_pct=-1.0, bias="sell_bias"),
+        ]
+    )
+    data = load_dashboard(
+        config_path=CONFIG_PATH,
+        history_store=history,
+        alert_store=alert_store,
+        monitor_state_store=monitor,
+        now=lambda: NOW,
+        task_loader=lambda: (),
+        activity_loader=lambda: (),
+    )
+
+    text = render_dashboard(data)
+
+    assert "Calibration" in text
+    assert "Context patterns" in text
+    assert "95% CI" in text
+    assert "n&lt;10" in text
+    assert "trending_up / buy_bias" in text
+    analytics = data.to_dict()["outcomes"]["analytics"]
+    assert analytics[0]["horizon_days"] == 1
+    assert analytics[0]["calibration"][0]["confidence"] == "high"
 
 
 def test_load_dashboard_assembles_local_state(tmp_path: Path) -> None:

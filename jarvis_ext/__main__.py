@@ -440,6 +440,51 @@ def _cmd_review(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_review_analytics(args: argparse.Namespace) -> int:
+    from jarvis_ext.history import (
+        HistoryError,
+        SnapshotStore,
+        default_history_path,
+    )
+    from jarvis_ext.review import (
+        analytics_report_json,
+        analyze_outcomes,
+        parse_horizons,
+        render_analytics_report,
+    )
+
+    if getattr(args, "json", False):
+        args.format = "json"
+    try:
+        horizons = (
+            parse_horizons(args.horizons) if args.horizons else None
+        )
+        store = SnapshotStore(default_history_path())
+        outcomes = store.list_outcomes(
+            limit=args.limit, symbol=args.symbol
+        )
+    except (HistoryError, ValueError) as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
+    if horizons is not None:
+        wanted = set(horizons)
+        outcomes = tuple(
+            outcome
+            for outcome in outcomes
+            if outcome.horizon_days in wanted
+        )
+    if not outcomes:
+        print("No stored outcomes to analyze.")
+        return 0
+    report = analyze_outcomes(outcomes, min_samples=args.min_samples)
+    if args.format == "json":
+        payload = analytics_report_json(report)
+        print(json.dumps(payload, ensure_ascii=True, indent=2, default=str))
+    else:
+        print(render_analytics_report(report))
+    return 0
+
+
 def _print_schedule(decision: object | None, *, checked: bool) -> None:
     if decision is None:
         print("monitor skipped: no schedule decision.", file=sys.stderr)
@@ -857,6 +902,28 @@ def main(argv: list[str] | None = None) -> int:
         help="Alias for --format json.",
     )
     review_outcomes.set_defaults(func=_cmd_review)
+
+    review_analytics = review_sub.add_parser(
+        "analytics",
+        help="Summarize stored outcome calibration and context patterns",
+    )
+    review_analytics.add_argument("--limit", type=int, default=5000)
+    review_analytics.add_argument(
+        "--horizons",
+        default="",
+        help="Comma-separated horizons to include; empty means all stored.",
+    )
+    review_analytics.add_argument("--min-samples", type=int, default=10)
+    review_analytics.add_argument("--symbol", default=None)
+    review_analytics.add_argument(
+        "--format", choices=["text", "json"], default="text"
+    )
+    review_analytics.add_argument(
+        "--json",
+        action="store_true",
+        help="Alias for --format json.",
+    )
+    review_analytics.set_defaults(func=_cmd_review_analytics)
 
     monitor = sub.add_parser(
         "monitor", help="Run scheduled Gold Snapshot monitoring and alerts"

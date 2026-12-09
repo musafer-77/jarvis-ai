@@ -14,7 +14,7 @@ from jarvis_ext.history.types import (
 from jarvis_ext.monitor.config import MonitorConfig
 from jarvis_ext.monitor.schedule import ScheduleDecision
 from jarvis_ext.monitor.state import MonitorState
-from jarvis_ext.review.types import OutcomeStats
+from jarvis_ext.review.types import OutcomeAnalytics, OutcomeStats
 
 
 class DashboardError(RuntimeError):
@@ -105,6 +105,7 @@ class DashboardData:
     alerts: AlertOverview
     monitor_state: MonitorState
     decision: ScheduleDecision
+    outcome_analytics: tuple[OutcomeAnalytics, ...] = ()
     tasks: tuple[TaskHealth, ...] = ()
     activity: tuple[ActivityEntry, ...] = ()
     warnings: tuple[str, ...] = ()
@@ -135,6 +136,9 @@ class DashboardData:
                 ],
                 "recent": [
                     outcome.to_dict() for outcome in self.outcomes
+                ],
+                "analytics": [
+                    item.to_dict() for item in self.outcome_analytics
                 ],
             },
             "alerts": self.alerts.to_dict(),

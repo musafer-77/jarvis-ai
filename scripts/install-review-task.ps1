@@ -25,7 +25,7 @@ $at = (Get-Date).Date.Add($time)
 
 $action = New-ScheduledTaskAction `
     -Execute $pythonw `
-    -Argument "`"$launcher`" review outcomes --limit 500 --horizons 1,5 --save" `
+    -Argument "`"$launcher`" review outcomes --limit 500 --horizons 1,5,10,20 --save" `
     -WorkingDirectory $root
 
 $triggers = @(

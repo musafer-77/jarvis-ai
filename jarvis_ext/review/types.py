@@ -10,6 +10,8 @@ from jarvis_ext.history.types import SnapshotOutcome
 DEFAULT_HORIZONS = (1, 5)
 MAX_HORIZON = 30
 DEFAULT_REVIEW_OUTPUTSIZE = MAX_OUTPUTSIZE
+DEFAULT_MIN_DIRECTIONAL_SAMPLES = 10
+DEFAULT_PATTERN_FIELDS = ("regime", "bias")
 OUTCOME_GROUP_FIELDS = (
     ("bias", "bias"),
     ("confidence", "confidence"),
@@ -17,6 +19,8 @@ OUTCOME_GROUP_FIELDS = (
     ("event_risk_level", "event risk"),
 )
 OUTCOME_GROUP_NAMES = tuple(field for field, _ in OUTCOME_GROUP_FIELDS)
+_FIELD_LABELS = dict(OUTCOME_GROUP_FIELDS)
+_CONFIDENCE_ORDER = ("high", "medium", "low")
 
 
 @dataclass(frozen=True, slots=True)
@@ -85,6 +89,79 @@ class OutcomeReport:
     warnings: tuple[str, ...]
 
 
+@dataclass(frozen=True, slots=True)
+class CalibrationBand:
+    confidence: str
+    complete: int
+    samples: int
+    hits: int
+    hit_rate: float | None
+    hit_rate_low: float | None
+    hit_rate_high: float | None
+    sufficient: bool
+    average_return_pct: float | None = None
+    median_return_pct: float | None = None
+
+    def to_dict(self) -> dict[str, object]:
+        return asdict(self)
+
+
+@dataclass(frozen=True, slots=True)
+class PatternRow:
+    fields: tuple[str, ...]
+    values: tuple[str, ...]
+    complete: int
+    samples: int
+    hits: int
+    hit_rate: float | None
+    hit_rate_low: float | None
+    hit_rate_high: float | None
+    sufficient: bool
+    average_return_pct: float | None = None
+    median_return_pct: float | None = None
+
+    @property
+    def label(self) -> str:
+        return " / ".join(self.values)
+
+    def to_dict(self) -> dict[str, object]:
+        data = asdict(self)
+        data["fields"] = list(self.fields)
+        data["values"] = list(self.values)
+        data["label"] = self.label
+        return data
+
+
+@dataclass(frozen=True, slots=True)
+class OutcomeAnalytics:
+    horizon_days: int
+    stats: OutcomeStats
+    calibration: tuple[CalibrationBand, ...]
+    patterns: tuple[PatternRow, ...]
+    min_samples: int
+
+    def to_dict(self) -> dict[str, object]:
+        return {
+            "horizon_days": self.horizon_days,
+            "stats": self.stats.to_dict(),
+            "calibration": [band.to_dict() for band in self.calibration],
+            "patterns": [row.to_dict() for row in self.patterns],
+            "min_samples": self.min_samples,
+        }
+
+
+@dataclass(frozen=True, slots=True)
+class OutcomeAnalyticsReport:
+    horizons: tuple[OutcomeAnalytics, ...]
+    warnings: tuple[str, ...] = ()
+
+    def to_dict(self) -> dict[str, object]:
+        return {
+            "horizons": [item.to_dict() for item in self.horizons],
+            "warnings": list(self.warnings),
+        }
+
+
 def parse_horizons(value: str) -> tuple[int, ...]:
     if not isinstance(value, str) or not value.strip():
         raise ValueError("horizons must look like 1,5.")
@@ -103,13 +180,19 @@ def parse_horizons(value: str) -> tuple[int, ...]:
 
 
 __all__ = [
+    "CalibrationBand",
     "DEFAULT_HORIZONS",
+    "DEFAULT_MIN_DIRECTIONAL_SAMPLES",
+    "DEFAULT_PATTERN_FIELDS",
     "DEFAULT_REVIEW_OUTPUTSIZE",
     "MAX_HORIZON",
     "OUTCOME_GROUP_FIELDS",
     "OUTCOME_GROUP_NAMES",
+    "OutcomeAnalytics",
+    "OutcomeAnalyticsReport",
     "OutcomeParameters",
     "OutcomeReport",
     "OutcomeStats",
+    "PatternRow",
     "parse_horizons",
 ]

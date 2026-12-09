@@ -6,9 +6,14 @@ from jarvis_ext.history.types import SnapshotOutcome
 from jarvis_ext.review.engine import group_outcomes, summarize_outcomes
 from jarvis_ext.review.types import (
     OUTCOME_GROUP_FIELDS,
+    CalibrationBand,
+    OutcomeAnalyticsReport,
     OutcomeReport,
     OutcomeStats,
+    PatternRow,
 )
+
+_FIELD_LABELS = dict(OUTCOME_GROUP_FIELDS)
 
 
 def render_outcome_report(report: OutcomeReport) -> str:
@@ -61,6 +66,88 @@ def outcome_report_json(report: OutcomeReport) -> dict[str, object]:
         "warnings": list(report.warnings),
         "summary": summary,
     }
+
+
+def render_analytics_report(report: OutcomeAnalyticsReport) -> str:
+    lines: list[str] = []
+    if not report.horizons:
+        lines.append("No stored outcomes to analyze.")
+    else:
+        min_samples = report.horizons[0].min_samples
+        lines.append(
+            f"Outcome analytics: {len(report.horizons)} horizon(s), "
+            f"minimum directional samples {min_samples}"
+        )
+        for item in report.horizons:
+            lines.append("")
+            lines.append(f"+{item.horizon_days}d: {_summary_line(item.stats)}")
+            lines.append("  Calibration:")
+            if item.calibration:
+                for band in item.calibration:
+                    lines.append(f"    {_band_line(band, min_samples)}")
+            else:
+                lines.append("    no completed outcomes")
+            label = " / ".join(
+                _FIELD_LABELS.get(field, field) for field in item.patterns[0].fields
+            ) if item.patterns else ""
+            lines.append(f"  Patterns ({label or 'regime / bias'}):")
+            if item.patterns:
+                for row in item.patterns:
+                    lines.append(f"    {_pattern_line(row, min_samples)}")
+            else:
+                lines.append("    no completed outcomes")
+    if report.warnings:
+        lines.append("")
+        lines.append("Warnings:")
+        for warning in report.warnings:
+            lines.append(f"  - {warning}")
+    return "\n".join(lines)
+
+
+def analytics_report_json(report: OutcomeAnalyticsReport) -> dict[str, object]:
+    return report.to_dict()
+
+
+def _band_line(band: CalibrationBand, min_samples: int) -> str:
+    parts = [f"{band.confidence}:"]
+    if band.samples == 0:
+        parts.append("no directional calls")
+    else:
+        parts.append(
+            f"{band.hits}/{band.samples} ({_ratio(band.hit_rate)}) "
+            f"95% CI {_interval(band.hit_rate_low, band.hit_rate_high)}"
+        )
+    if band.average_return_pct is not None:
+        parts.append(f"avg {_return_pct(band.average_return_pct)}")
+    if band.sufficient:
+        parts.append("sufficient")
+    else:
+        parts.append(f"insufficient (n<{min_samples})")
+    return " ".join(parts)
+
+
+def _pattern_line(row: PatternRow, min_samples: int) -> str:
+    parts = [f"{row.label}:"]
+    if row.samples == 0:
+        parts.append(f"{row.complete} complete, no directional calls")
+    else:
+        parts.append(
+            f"{row.hits}/{row.samples} ({_ratio(row.hit_rate)}) "
+            f"95% CI {_interval(row.hit_rate_low, row.hit_rate_high)}"
+        )
+    if row.average_return_pct is not None:
+        parts.append(f"avg {_return_pct(row.average_return_pct)}")
+    if row.sufficient:
+        parts.append("sufficient")
+    else:
+        parts.append(f"insufficient (n<{min_samples})")
+    return " ".join(parts)
+
+
+def _interval(low: float | None, high: float | None) -> str:
+    if low is None or high is None:
+        return "n/a"
+    return f"{low * 100.0:.1f}%-{high * 100.0:.1f}%"
 
 
 def _summary_line(stats: OutcomeStats) -> str:
@@ -133,4 +220,9 @@ def _return_pct(value: float | None) -> str:
     return f"{value:+.2f}%"
 
 
-__all__ = ["outcome_report_json", "render_outcome_report"]
+__all__ = [
+    "analytics_report_json",
+    "outcome_report_json",
+    "render_analytics_report",
+    "render_outcome_report",
+]

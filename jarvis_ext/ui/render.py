@@ -7,7 +7,7 @@ from datetime import datetime, timezone
 from typing import Any
 
 from jarvis_ext.history.types import SnapshotHistoryRecord, SnapshotOutcome
-from jarvis_ext.review.types import OutcomeStats
+from jarvis_ext.review.types import OutcomeAnalytics, OutcomeStats
 from jarvis_ext.ui.types import DashboardData
 
 _BIAS_LABELS = {
@@ -633,11 +633,122 @@ def _outcomes_panel(data: DashboardData) -> str:
         f"<tbody>{rows}</tbody></table>",
         "Recent outcomes",
     )
+    body = (
+        f'<div class="outcome-grid">{cards}</div>'
+        + _analytics_block(data.outcome_analytics)
+        + table
+    )
     return _panel(
         "Outcomes",
-        f'<div class="outcome-grid">{cards}</div>{table}',
-        "Directional hit rate only for buy/sell calls.",
+        body,
+        "Directional hit rate only for buy/sell calls; sample-size aware.",
     )
+
+
+def _analytics_block(items: tuple[OutcomeAnalytics, ...]) -> str:
+    if not items:
+        return ""
+    parts: list[str] = []
+    calibration = _calibration_table(items)
+    if calibration:
+        parts.append('<h3 class="subhead">Calibration</h3>' + calibration)
+    patterns = _pattern_table(items)
+    if patterns:
+        parts.append('<h3 class="subhead">Context patterns</h3>' + patterns)
+    return "".join(parts)
+
+
+def _calibration_table(items: tuple[OutcomeAnalytics, ...]) -> str:
+    rows: list[str] = []
+    for item in items:
+        for band in item.calibration:
+            if band.complete == 0:
+                continue
+            rows.append(
+                "<tr><td>+"
+                + _e(str(item.horizon_days))
+                + "d</td><td>"
+                + _e(band.confidence)
+                + '</td><td class="num">'
+                + _e(str(band.complete))
+                + '</td><td class="num">'
+                + _e(f"{band.hits}/{band.samples}")
+                + '</td><td class="num">'
+                + _e(_rate(band.hit_rate))
+                + '</td><td class="wrap">'
+                + _e(_ci_text(band.hit_rate_low, band.hit_rate_high))
+                + "</td><td>"
+                + _sample_badge(band.sufficient, item.min_samples)
+                + "</td></tr>"
+            )
+    if not rows:
+        return ""
+    return _table(
+        '<table class="data-table"><thead><tr>'
+        "<th>Horizon</th><th>Confidence</th><th>Complete</th><th>Hits</th>"
+        "<th>Hit rate</th><th>95% CI</th><th>Sample</th></tr></thead>"
+        f"<tbody>{''.join(rows)}</tbody></table>",
+        "Confidence calibration",
+    )
+
+
+def _pattern_table(items: tuple[OutcomeAnalytics, ...]) -> str:
+    flat = [
+        (item.horizon_days, item.min_samples, row)
+        for item in items
+        for row in item.patterns
+        if row.complete
+    ]
+    if not flat:
+        return ""
+    flat.sort(key=lambda entry: (-entry[2].samples, -entry[2].complete, entry[2].values))
+    rows = "".join(
+        "<tr><td>+"
+        + _e(str(horizon))
+        + "d</td><td>"
+        + _e(row.label)
+        + '</td><td class="num">'
+        + _e(str(row.complete))
+        + '</td><td class="num">'
+        + _e(f"{row.hits}/{row.samples}")
+        + '</td><td class="num">'
+        + _e(_rate(row.hit_rate))
+        + '</td><td class="wrap">'
+        + _e(_ci_text(row.hit_rate_low, row.hit_rate_high))
+        + "</td><td>"
+        + _sample_badge(row.sufficient, min_samples)
+        + "</td></tr>"
+        for horizon, min_samples, row in flat[:12]
+    )
+    return _table(
+        '<table class="data-table"><thead><tr>'
+        "<th>Horizon</th><th>Pattern</th><th>Complete</th><th>Hits</th>"
+        "<th>Hit rate</th><th>95% CI</th><th>Sample</th></tr></thead>"
+        f"<tbody>{rows}</tbody></table>",
+        "Context patterns",
+    )
+
+
+def _sample_badge(sufficient: bool, min_samples: int) -> str:
+    if sufficient:
+        return '<span class="badge positive">sufficient</span>'
+    return (
+        '<span class="badge warning">n&lt;'
+        + _e(str(min_samples))
+        + "</span>"
+    )
+
+
+def _rate(value: float | None) -> str:
+    if value is None:
+        return "n/a"
+    return f"{value * 100.0:.1f}%"
+
+
+def _ci_text(low: float | None, high: float | None) -> str:
+    if low is None or high is None:
+        return "n/a"
+    return f"{low * 100.0:.1f}%-{high * 100.0:.1f}%"
 
 
 def _alerts_panel(data: DashboardData) -> str:

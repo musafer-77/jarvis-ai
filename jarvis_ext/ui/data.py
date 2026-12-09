@@ -28,7 +28,9 @@ from jarvis_ext.monitor import (
     default_monitor_state_path,
     load_monitor_config,
 )
+from jarvis_ext.review.analytics import analyze_outcomes
 from jarvis_ext.review.engine import summarize_outcomes
+from jarvis_ext.review.types import OutcomeAnalytics
 from jarvis_ext.ui.health import (
     TASK_NAMES,
     load_task_health,
@@ -93,10 +95,13 @@ def load_dashboard(
 
     outcomes = ()
     outcome_summary = {}
+    outcome_analytics: tuple[OutcomeAnalytics, ...] = ()
     if history is not None:
         try:
             outcomes = history.list_outcomes(limit=OUTCOME_LIMIT)
             outcome_summary = summarize_outcomes(outcomes)
+            if outcomes:
+                outcome_analytics = analyze_outcomes(outcomes).horizons
         except (HistoryError, ValueError) as exc:
             warnings.append(f"Outcome history is unavailable: {exc}")
 
@@ -127,6 +132,7 @@ def load_dashboard(
         changes=changes,
         outcomes=outcomes,
         outcome_summary=outcome_summary,
+        outcome_analytics=outcome_analytics,
         alerts=alerts,
         monitor_state=monitor,
         decision=decision,

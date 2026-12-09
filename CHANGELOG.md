@@ -4,6 +4,13 @@ Append-only. Newest under "Unreleased".
 
 ## Unreleased
 
+### 2026-12-09 - Phase 15: deterministic outcome analytics
+- Added `jarvis_ext/review/analytics.py`: Wilson 95% intervals, confidence calibration, cross-field pattern summaries, and per-horizon analytics over stored `snapshot_outcomes`. Everything is read-only, stdlib-only, and offline; it never fetches price data or writes state.
+- Added `review analytics [--horizons] [--min-samples] [--symbol] [--format text|json] [--json]`; it reads the local outcome table and never saves or fetches. Below the directional-sample threshold it explicitly reports `insufficient (n<...)` instead of a meaningful hit rate.
+- The dashboard outcomes panel now shows calibration and context-pattern tables (horizon, confidence/pattern, complete, hits, hit rate, 95% CI, sample adequacy) and serializes them under `outcomes.analytics` in `/api/dashboard.json`.
+- The daily `JARVIS Gold Outcome Review` task now computes `--horizons 1,5,10,20`; re-registration is elevated and documented in `HANDOFF.md`.
+- Added 13 tests (analytics unit + CLI read-only + dashboard rendering); 354 tests pass; `scripts/check.ps1` passes. Live analytics read 78 stored rows across +1d/+5d with no directional calls yet. Added ADR-033.
+
 ### 2026-12-09 - Docs: pickup refresh for dashboard chart slice
 - Refreshed `HANDOFF.md`, `PROGRESS.md`, `TODO.md`, `TASKS.md`, and `ROADMAP.md` to the live state observed at `2026-12-09 21:06 IST`: 44 history records, latest `#44 no_clear_direction/low`, 24/700 credits, last success `20:30`, last attempt `21:00`, last error `20:07`, 78 outcomes across 39 snapshots, and `#40-44` unreviewed.
 - Recorded the running dashboard at `http://127.0.0.1:8765/` (PID `17984`, `/healthz` OK) plus the manual start command and the docs-only no-restart rule; both scheduled tasks remain `LastTaskResult=0`.

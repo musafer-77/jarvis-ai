@@ -18,12 +18,13 @@ Phase-level view. Day-to-day actions live in `TODO.md`. Status: TODO / IN PROGRE
 - [x] Confirm llama.cpp LFM3 support + MX450 offload settings
 
 ## Phase 1 — v0 "Gold Snapshot" (IN PROGRESS)
-**Current stop point (2026-12-09 21:06 IST):** hidden scheduled tasks and daily outcome refresh are complete (`9723702`, review fixes `bdbf10f`); the read-only local dashboard is implemented, tested, running at `http://127.0.0.1:8765/`, and visually checked, including the SVG price path, 12/24/48/all filter, and responsive table polish; 341 tests pass. Live state: 44 history records, 24/700 credits, both tasks `LastTaskResult=0`, 78 outcomes across snapshots #1-39, and #40-44 are unreviewed. Next is a user decision on outcome analytics vs the next approved slice. See `HANDOFF.md` for live counts and `TODO.md` for the immediate checklist.
+**Current stop point (2026-12-09):** deterministic outcome analytics are implemented: `review analytics` (Wilson calibration + context patterns, read-only/offline), dashboard calibration/pattern tables, and daily review horizons `1,5,10,20` (ADR-033); 354 tests pass. The read-only dashboard is running and verified with the new panels; both tasks remain `LastTaskResult=0`; the elevated review-task re-registration is a user follow-up. Next is confirming the `2026-12-10 07:00` review and snapshots #40-44, then choosing the next slice. See `HANDOFF.md` for live counts and `TODO.md` for the immediate checklist.
 - [x] Verify the missed automatic review: the 07:00 slot was missed while the laptop was unavailable, `StartWhenAvailable` ran it at 13:33 local, and snapshots #30-39 are now stored in the outcome table
 - [x] Read-only local dashboard: stdlib loopback server, server-rendered HTML/CSS, JSON API, snapshot/outcome/alert/monitor/task-health/activity views, escaped text, 9 tests (ADR-031)
 - [x] Dashboard follow-ups: server-rendered SVG price path, 12/24/48/all window filter, keyboard-scrollable tables, sticky first column, mobile scroll hint, wrapped verdicts (ADR-032)
 - [x] Refreshed pickup docs for the dashboard chart slice; current counts and running-dashboard health/restart commands are in `HANDOFF.md`
-- [ ] Next decision: outcome analytics vs next approved slice (requires user confirmation)
+- [ ] Next decision: confirm the `2026-12-10 07:00` review and snapshots #40-44, then choose the next approved slice (requires user confirmation)
+- [x] Deterministic outcome analytics: `review analytics` Wilson calibration + context patterns over stored rows, dashboard panels, and daily review horizons `1,5,10,20` (ADR-033)
 - [x] Install/configure llama.cpp + LFM3 (Q4) locally
 - [x] Benchmark tok/s + RAM on this laptop
 - [x] Wire OpenJarvis Engine to llama.cpp server
@@ -50,7 +51,7 @@ Phase-level view. Day-to-day actions live in `TODO.md`. Status: TODO / IN PROGRE
 - [x] Gold specialist agent: one deterministic `gold_snapshot` prefetch + one model explanation, honest errors/fallback, explicit `ask --agent gold` (ADR-028)
 - [x] Snapshot outcome tracking/review: deterministic daily-bar outcomes, complete/pending/unavailable, directional hit rate for buy/sell only, schema v2 `snapshot_outcomes`, opt-in `review outcomes --save` (ADR-029)
 - [x] Hidden scheduled tasks: `pythonw.exe` launcher, monitor action switched, daily `JARVIS Gold Outcome Review` task at 07:00 with `review outcomes --save` (ADR-030)
-- [ ] Outcome analytics: longer horizons, additional symbols, pattern summaries, and calibration once enough completed directional outcomes exist
+- [x] Outcome analytics: Wilson calibration + regime/bias context patterns over stored outcomes, `review analytics` CLI, dashboard panels, daily horizons `1,5,10,20` (ADR-033); additional symbols remain blocked by the gold-only snapshot pipeline
 - [x] Tests: stale/insufficient/gap/duplicate/provider outage
 - [x] Tests: conflicting signals and partial macro failure
 - [x] Tests: calendar fallback/validation and event-risk rules

@@ -1,7 +1,7 @@
 # ARCHITECTURE — JARVIS AI
 
 > **Status legend:** `PLANNED` = designed, not built. `IMPLEMENTED` = built and verified.
-> As of the dashboard chart slice, engine wiring, the price/macro/calendar/news/release adapters, the deterministic TA core, **Gold Snapshot v5**, **scheduled-event risk**, **news context**, **release-surprise context**, **observed post-release moves**, **local snapshot history**, **snapshot outcome review**, **scheduled monitor runs**, **local-first alerts with priority tiers and escalation**, **adaptive session-aware scheduling**, the **Gold specialist agent**, **hidden scheduled-task execution**, **daily outcome refresh**, and the **read-only local dashboard with a server-rendered price path** are **IMPLEMENTED** (the registered monitor task keeps its 15-minute heartbeat; both scheduled tasks run through `pythonw.exe`; re-registered elevated on 2026-12-08); every item marked **PLANNED** is not built.
+> As of the outcome-analytics slice, engine wiring, the price/macro/calendar/news/release adapters, the deterministic TA core, **Gold Snapshot v5**, **scheduled-event risk**, **news context**, **release-surprise context**, **observed post-release moves**, **local snapshot history**, **snapshot outcome review**, **deterministic outcome analytics (calibration + patterns)**, **scheduled monitor runs**, **local-first alerts with priority tiers and escalation**, **adaptive session-aware scheduling**, the **Gold specialist agent**, **hidden scheduled-task execution**, **daily outcome refresh**, and the **read-only local dashboard with a server-rendered price path** are **IMPLEMENTED** (the registered monitor task keeps its 15-minute heartbeat; both scheduled tasks run through `pythonw.exe`; re-registered elevated on 2026-12-08); every item marked **PLANNED** is not built.
 
 ---
 
@@ -58,9 +58,10 @@ jarvis_ext/
   history/records.py     # GoldSnapshot -> summary record + canonical JSON/SHA-256
   history/changes.py     # deterministic record-to-record change detection
   history/paths.py       # default DB path + JARVIS_SNAPSHOT_DB override
-  review/types.py        # OutcomeParameters/Report/Stats + horizon parsing
+  review/types.py        # OutcomeParameters/Report/Stats + analytics dataclasses + horizon parsing
   review/engine.py       # deterministic baseline/target measurement + summaries
-  review/format.py       # text/JSON outcome-review rendering
+  review/analytics.py    # Wilson calibration + context-pattern analytics (read-only)
+  review/format.py       # text/JSON outcome-review and analytics rendering
   alerts/types.py        # Alert/AlertReport/DeliveryResult + severity/priority ranking
   alerts/policy.py       # priority mapping + fingerprint + per-tier cooldowns
   alerts/state.py        # SQLite delivery + condition state (schema v2) + retries
@@ -87,7 +88,7 @@ jarvis_ext/
   tools/news.py          # BaseTool -> ToolRegistry "news" (injected NewsProvider)
   tools/technical.py     # BaseTool -> ToolRegistry "technical_analysis" (injected PriceProvider)
   tools/gold_snapshot.py # BaseTool -> ToolRegistry "gold_snapshot" (fetch + build + JSON)
-  __main__.py            # doctor / price / macro / calendar / news / surprises / ta / snapshot / history / review outcomes / monitor / dashboard / ask launcher (ask --agent gold)
+  __main__.py            # doctor / price / macro / calendar / news / surprises / ta / snapshot / history / review outcomes / review analytics / monitor / dashboard / ask launcher (ask --agent gold)
 ```
 
 Planned:
@@ -200,6 +201,14 @@ are printed as text or JSON, and `--save` upserts them into the history database
 alerts, monitoring, or model prompts. Because the source currently emits daily rows for weekends,
 horizons are bar counts rather than a strict exchange trading calendar.
 
+Outcome analytics: `review analytics` reads stored `snapshot_outcomes` only (no price fetch, no save,
+no provider) and reports per-horizon Wilson 95% confidence calibration plus context-pattern
+cross-tabs (default regime / bias). Groups are marked `sufficient` only at or above the directional
+sample threshold (default 10); below it the output says `insufficient` instead of presenting a hit
+rate as meaningful. Directional hit rate still counts only `buy_bias` and `sell_bias`. Analytics are
+descriptive only and never feed bias, confidence, WAIT, alerts, monitoring, or model prompts. The
+daily review task now computes `+1d/+5d/+10d/+20d`; horizons remain bar counts.
+
 Scheduled-monitor rules: `monitor run` first evaluates a deterministic due gate, then builds one
 snapshot through the shared composition root, saves it to history, and compares it with the
 previous record. The gate uses a 15-minute Windows Task Scheduler heartbeat but normally skips the
@@ -216,7 +225,7 @@ launcher at logon and every 15 minutes with `StartWhenAvailable` and `IgnoreNew`
 sleep is delegated to Task Scheduler. The registered monitor task was re-registered on 2026-12-08
 through `pythonw.exe`, so heartbeats do not open a console window; launcher output goes to
 `%LOCALAPPDATA%\JARVIS\scheduled-tasks.log`. A separate `JARVIS Gold Outcome Review` task runs
-`review outcomes --limit 500 --horizons 1,5 --save` daily at 07:00 local time, also through
+`review outcomes --limit 500 --horizons 1,5,10,20 --save` daily at 07:00 local time, also through
 `pythonw.exe` and with `StartWhenAvailable`. Both installers share
 `scripts/scheduled-task-common.ps1` for interpreter/launcher resolution, uninstall, and principal
 setup; `scripts/check.ps1` py-compiles and lints the launcher, and `tests/test_task_launcher.py`
@@ -249,12 +258,12 @@ snapshot's bias/confidence, treats headlines and release text as untrusted conte
 recommends or executes trades, and reports `error`/`fallback`/`bias`/`confidence` metadata.
 `ask --agent gold` is explicit; when selected without `--tools`, the CLI enables `gold_snapshot`.
 
-**Dashboard (IMPLEMENTED):** `jarvis_ext/ui/` is a read-only local dashboard on the standard-library `ThreadingHTTPServer`, not FastAPI. `jarvis dashboard` binds IPv4 loopback only and serves server-rendered HTML at `/`, JSON at `/api/dashboard.json`, a static CSS file, and `/healthz`. `load_dashboard()` reads up to 60 recent snapshots and changes, the latest payload, stored outcome stats, alert conditions, monitor state/decision, Windows task health, and launcher activity. The HTML includes a server-rendered SVG price path over saved closes with a `?window=12|24|48|all` filter (default 24), plus window change, low/high, range, and latest close. Tables are keyboard-focusable scroll regions with a sticky first column and a mobile scroll hint; the recent-snapshots table is capped at 12 rows while the chart can use the 60-record load. Task health comes from a hidden PowerShell `Get-ScheduledTaskInfo` probe with a 30s cache; launcher activity comes from `%LOCALAPPDATA%\JARVIS\scheduled-tasks.log`. Every snapshot/news/calendar/error string is HTML-escaped. Responses send CSP, `nosniff`, `X-Frame-Options: DENY`, and no-referrer headers. The dashboard has no fetch, alert, monitor, or trade actions, and no write endpoints.
+**Dashboard (IMPLEMENTED):** `jarvis_ext/ui/` is a read-only local dashboard on the standard-library `ThreadingHTTPServer`, not FastAPI. `jarvis dashboard` binds IPv4 loopback only and serves server-rendered HTML at `/`, JSON at `/api/dashboard.json`, a static CSS file, and `/healthz`. `load_dashboard()` reads up to 60 recent snapshots and changes, the latest payload, stored outcome stats plus calibration/pattern analytics, alert conditions, monitor state/decision, Windows task health, and launcher activity. The outcomes panel shows confidence calibration and context-pattern tables with Wilson 95% intervals and sample-adequacy badges. The HTML includes a server-rendered SVG price path over saved closes with a `?window=12|24|48|all` filter (default 24), plus window change, low/high, range, and latest close. Tables are keyboard-focusable scroll regions with a sticky first column and a mobile scroll hint; the recent-snapshots table is capped at 12 rows while the chart can use the 60-record load. Task health comes from a hidden PowerShell `Get-ScheduledTaskInfo` probe with a 30s cache; launcher activity comes from `%LOCALAPPDATA%\JARVIS\scheduled-tasks.log`. Every snapshot/news/calendar/error string is HTML-escaped. Responses send CSP, `nosniff`, `X-Frame-Options: DENY`, and no-referrer headers. The dashboard has no fetch, alert, monitor, or trade actions, and no write endpoints.
 
 **PLANNED:** news verification/sentiment/investigation, release revisions and causal attribution,
 DXY/yield intraday reactions, FedWatch/geopolitics, per-timeframe TA calibration, remaining
 specialist agents (Forex/USD/News/Econ/Fed/Risk/Regime/Global), master synthesis, calendar-polled
-event refresh, desktop alert delivery, durable outcome-pattern analytics, and dashboard chat/actions/richer visualizations. Gold Snapshot v5 uses daily decisions with weekly/4H context,
+event refresh, desktop alert delivery, and dashboard chat/actions/richer visualizations. Gold Snapshot v5 uses daily decisions with weekly/4H context,
 scheduled high-impact USD event risk, context-only headlines, actual-vs-forecast release context,
 and observed post-release moves; it does not verify or score news, does not infer release causality
 or assess geopolitics, and never executes trades.
@@ -265,7 +274,7 @@ llama.cpp CUDA 12.4 build **b12900** at `C:\Users\rmjaw\tools\llama.cpp-cuda`, s
 
 ## 7. Interfaces (IMPLEMENTED v0 subset; remaining PLANNED)
 
-CLI (`python -m jarvis_ext doctor|price|macro|calendar|news|surprises|ta|snapshot|history|review outcomes|monitor|dashboard|ask`) + Python SDK implemented; `calendar` returns JSON events, `news` returns recent headlines, `surprises` returns release context, `snapshot` renders a text briefing by default and `--format json` for machine output, `surprises --with-reactions` adds observed 15-minute moves, `history` is offline, `review outcomes` measures saved snapshots (`--horizons`, `--save`, `--format`, `--json`), `monitor run` applies the due gate and builds/saves/alerts once (`--check`, `--force`, `--ignore-budget`), `monitor status` reports schedule/session/due/credit state, alert conditions, and the configured priority routing, `dashboard` serves a read-only loopback UI/API from local state, `ask --agent gold` explains one deterministic Gold Snapshot, while the `gold_snapshot` tool always returns JSON. FastAPI server (OpenAI-compatible) and dashboard chat/actions/richer visualizations remain planned. WorldMonitor runs as a separate optional Docker service.
+CLI (`python -m jarvis_ext doctor|price|macro|calendar|news|surprises|ta|snapshot|history|review outcomes|review analytics|monitor|dashboard|ask`) + Python SDK implemented; `calendar` returns JSON events, `news` returns recent headlines, `surprises` returns release context, `snapshot` renders a text briefing by default and `--format json` for machine output, `surprises --with-reactions` adds observed 15-minute moves, `history` is offline, `review outcomes` measures saved snapshots (`--horizons`, `--save`, `--format`, `--json`), `review analytics` is offline/read-only calibration and pattern analysis over stored outcomes (`--horizons`, `--min-samples`, `--symbol`, `--format`, `--json`), `monitor run` applies the due gate and builds/saves/alerts once (`--check`, `--force`, `--ignore-budget`), `monitor status` reports schedule/session/due/credit state, alert conditions, and the configured priority routing, `dashboard` serves a read-only loopback UI/API from local state, `ask --agent gold` explains one deterministic Gold Snapshot, while the `gold_snapshot` tool always returns JSON. FastAPI server (OpenAI-compatible) and dashboard chat/actions/richer visualizations remain planned. WorldMonitor runs as a separate optional Docker service.
 
 ## 8. Boundaries
 
