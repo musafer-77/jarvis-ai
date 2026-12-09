@@ -18,8 +18,8 @@ Phase-level view. Day-to-day actions live in `TODO.md`. Status: TODO / IN PROGRE
 - [x] Confirm llama.cpp LFM3 support + MX450 offload settings
 
 ## Phase 1 — v0 "Gold Snapshot" (IN PROGRESS)
-**Current stop point (2026-12-09):** hidden scheduled tasks and daily outcome refresh are complete (`9723702`, review fixes `bdbf10f`); 331 tests pass; the monitor is healthy, but the review task missed its first automatic 07:00 run (`NumberOfMissedRuns=1`) and snapshots #30-39 are unreviewed. Next is to fix/verify that review, then get a user decision on outcome analytics vs the next approved slice. See `HANDOFF.md` for live counts and `TODO.md` for the immediate checklist.
-- [ ] Fix/verify the missed automatic review: investigate `NumberOfMissedRuns=1` on 2026-12-09, trigger manually or verify the 2026-12-10 run, and confirm snapshots #30-39 are stored
+**Current stop point (2026-12-09):** hidden scheduled tasks and daily outcome refresh are complete (`9723702`, review fixes `bdbf10f`); 331 tests pass; both tasks are healthy, and the review task's missed 07:00 slot was caught up by `StartWhenAvailable` at 13:33 local (`LastTaskResult=0`, 78 outcomes across all 39 snapshots). Next is a user decision on outcome analytics vs the next approved slice. See `HANDOFF.md` for live counts and `TODO.md` for the immediate checklist.
+- [x] Verify the missed automatic review: the 07:00 slot was missed while the laptop was unavailable, `StartWhenAvailable` ran it at 13:33 local, and snapshots #30-39 are now stored in the outcome table
 - [ ] Next decision: outcome analytics vs next approved slice (requires user confirmation)
 - [x] Install/configure llama.cpp + LFM3 (Q4) locally
 - [x] Benchmark tok/s + RAM on this laptop

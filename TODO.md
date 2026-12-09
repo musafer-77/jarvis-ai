@@ -3,7 +3,8 @@
 Granular, current work. Phase-level view in `TASKS.md`. Updated every feature.
 
 ## Now
-- [ ] Investigate why `JARVIS Gold Outcome Review` missed its `2026-12-09 07:00` run (`NumberOfMissedRuns=1`), then trigger it manually or verify the `2026-12-10 07:00` run. Confirm `LastTaskResult=0` and that snapshots #30-39 are stored.
+- [x] Verified the missed review: the `2026-12-09 07:00` slot was missed while the laptop was unavailable, `StartWhenAvailable` caught up at 13:33 local (`LastTaskResult=0`), and 78 outcomes now cover all 39 snapshots.
+- [ ] Confirm the `2026-12-10 07:00` review result; `WakeToRun` is false, so 07:00 is best-effort while asleep.
 - [ ] Decide the next slice: deepen outcome analytics (longer horizons, additional symbols, pattern summaries, calibration) or take the next approved slice. Ask the user first.
 - [ ] Keep the monitor on its hidden 15-minute heartbeat; do not reintroduce a visible console.
 

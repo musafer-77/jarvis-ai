@@ -45,7 +45,7 @@ hardware/model loop → OpenJarvis config → data adapters → deterministic to
 11. (Done) Gold specialist agent: one deterministic `gold_snapshot` prefetch, one model explanation, honest errors/fallback, explicit `ask --agent gold` (ADR-028).
 12. (Done) Snapshot outcome review: deterministic `+1d`/`+5d` bar outcomes, complete/pending/unavailable, directional hit rate for buy/sell only, schema v2 `snapshot_outcomes`, opt-in `review outcomes --save` (ADR-029).
 13. (Done) Hidden scheduled tasks + daily outcome refresh: `pythonw.exe` launcher, console-free 15-minute monitor, and a separate 07:00 daily review task using `review outcomes --save` (ADR-030).
-14. (Next) Fix/verify the missed `JARVIS Gold Outcome Review` run: investigate `NumberOfMissedRuns=1`, trigger it or verify the `2026-12-10 07:00` run, and confirm snapshots #30-39 are stored.
+14. (Done) Verified the missed `JARVIS Gold Outcome Review` run: `StartWhenAvailable` caught up at 13:33 local on 2026-12-09 (`LastTaskResult=0`, `NumberOfMissedRuns=0`), and 78 outcomes now cover all 39 snapshots.
 15. (Next) User decision: deepen outcome analytics (longer horizons, more symbols, pattern summaries, calibration) or take the next approved slice. Do not start without confirmation.
 
 ## First milestone (v0) — why
@@ -66,5 +66,5 @@ Prove the three riskiest unknowns before scaling: (1) does LFM3 run acceptably o
 - Adaptive event windows read the latest saved snapshot payload, so a newly announced event may not trigger hot cadence until the next run; a dedicated calendar poll is future work.
 - The daily credit budget uses an estimated 3-4 credits per snapshot; the cap is approximate.
 - The 15-minute heartbeat and daily 07:00 review task were re-registered through `pythonw.exe` on 2026-12-08; future changes to either task still require an elevated Task Scheduler registration. The review task consumes about one Twelve Data credit per day outside the monitor's 700/day accounting. The 07:00 review can overlap a monitor heartbeat; both write the same history SQLite database and launcher log, so WAL plus `busy_timeout=5000` is the only concurrency mitigation.
-- The review task missed its first automatic run on 2026-12-09 (`NumberOfMissedRuns=1`) despite `StartWhenAvailable`; snapshots #30-39 remain unreviewed. Investigate Task Scheduler catch-up before relying on the daily schedule.
+- The 07:00 review is best-effort while the laptop is asleep or off. Its first automatic slot was missed on 2026-12-09, then `StartWhenAvailable` caught up at 13:33 local and stored all pending outcomes. `WakeToRun` is false, so exact 07:00 execution is not guaranteed.
 - Small-model reasoning quality (mitigate with deterministic tools).

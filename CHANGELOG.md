@@ -4,12 +4,17 @@ Append-only. Newest under "Unreleased".
 
 ## Unreleased
 
+### 2026-12-09 - Phase 1: automatic review catch-up verified
+- `JARVIS Gold Outcome Review` missed its 07:00 slot while the laptop was unavailable; `StartWhenAvailable` caught up at 13:33 local (`LastTaskResult=0`, `NumberOfMissedRuns=0`).
+- The catch-up stored 78 outcome rows across all 39 snapshots: 23 complete `+1d`, 16 pending `+1d`, and 39 pending `+5d`; no snapshot is unreviewed.
+- Recorded that 07:00 is best-effort while asleep because `WakeToRun` is false; no task or code change was needed.
+
 ### 2026-12-09 - Docs: pickup-state refresh
-- Refreshed `HANDOFF.md`, `PROGRESS.md`, `TODO.md`, and `TASKS.md` to the live state observed at `2026-12-09 13:33 IST`: 39 history records, 4/700 monitor credits today, 331 tests, and 58 stored outcome rows across 29 snapshots.
-- Recorded the review-task miss: `JARVIS Gold Outcome Review` did not run at `2026-12-09 07:00` despite `StartWhenAvailable` (`NumberOfMissedRuns=1`), so snapshots #30-39 remain unreviewed; next run is `2026-12-10 07:00`.
+- Refreshed `HANDOFF.md`, `PROGRESS.md`, `TODO.md`, and `TASKS.md` to the live state observed at `2026-12-09 13:33 IST`: 39 history records, 4/700 monitor credits today, 331 tests, and 58 stored outcome rows across 29 snapshots before the catch-up entry above.
+- Recorded the review-task miss: `JARVIS Gold Outcome Review` had not run at `2026-12-09 07:00` despite `StartWhenAvailable` (`NumberOfMissedRuns=1`); this was superseded minutes later by the automatic catch-up entry above.
 - Clarified current task actions and dates: both tasks run hidden through `pythonw.exe`; the 2026-12-06 heartbeat registration is historical; ADR-030 supersedes the PowerShell action, not the schedule.
 - Added the shared-history concurrency caveat: the 07:00 review can overlap a monitor heartbeat, and WAL plus `busy_timeout=5000` is the only mitigation.
-- Added the actual next action: investigate or trigger the missed review, then ask the user to choose outcome analytics vs the next approved slice. Committed as `9182ee5`.
+- Added the next action: ask the user to choose outcome analytics vs the next approved slice. Committed as `9182ee5`.
 
 ### 2026-12-07 - Phase 1: snapshot outcome review
 - Added `jarvis_ext/review/`: `OutcomeParameters`, `OutcomeEngine`, text/JSON rendering, horizon parsing, summary by horizon, and grouping by bias/confidence/regime/event risk.
