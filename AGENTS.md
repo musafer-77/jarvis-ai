@@ -19,6 +19,7 @@ Read it fully before starting any task. It overrides convenience.
 - Python: 3.11.9 (system). `uv` is NOT installed yet.
 - The laptop is **not** on 24/7. Design for interruption and catch-up.
 - Scheduled tasks: `JARVIS Gold Monitor` runs every 15 minutes and `JARVIS Gold Outcome Review` runs daily at 07:00 local. Both use `pythonw.exe` and `scripts\run-jarvis-task.pyw`; do not reintroduce a visible console. Launcher output goes to `%LOCALAPPDATA%\JARVIS\scheduled-tasks.log`. Re-registration requires an elevated PowerShell. The 07:00 review is best-effort while the laptop sleeps or is off; `StartWhenAvailable` catch-up is verified, but `WakeToRun` is false.
+- Local dashboard: optional read-only `jarvis dashboard` on IPv4 loopback `127.0.0.1:8765`. It is not a scheduled task, never fetches data, writes state, sends alerts, or executes trades, and is not a decision input.
 
 ---
 
@@ -148,6 +149,10 @@ OPEN_QUESTIONS.md    # unresolved questions
 TODO.md              # live actionable checklist
 PROGRESS.md          # current-state snapshot
 HANDOFF.md           # living session handoff
+jarvis_ext/          # adapters, TA, snapshot, history, review, alerts, monitor, agents, ui
+scripts/             # check, launchers, task installers, llama.cpp start/stop
+tests/               # pytest suite for jarvis_ext
+config/              # jarvis.toml runtime configuration
 openjarvis/          # upstream foundation (clone)
 .agents/ .claude/    # skill sets (managed by npx skills; do not hand-edit)
 ```

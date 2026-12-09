@@ -1,7 +1,7 @@
 # ARCHITECTURE — JARVIS AI
 
 > **Status legend:** `PLANNED` = designed, not built. `IMPLEMENTED` = built and verified.
-> As of the scheduled-task hardening slice, engine wiring, the price/macro/calendar/news/release adapters, the deterministic TA core, **Gold Snapshot v5**, **scheduled-event risk**, **news context**, **release-surprise context**, **observed post-release moves**, **local snapshot history**, **snapshot outcome review**, **scheduled monitor runs**, **local-first alerts with priority tiers and escalation**, **adaptive session-aware scheduling**, the **Gold specialist agent**, **hidden scheduled-task execution**, **daily outcome refresh**, and the **read-only local dashboard** are **IMPLEMENTED** (the registered monitor task keeps its 15-minute heartbeat; both scheduled tasks run through `pythonw.exe`; re-registered elevated on 2026-12-08); every item marked **PLANNED** is not built.
+> As of the dashboard chart slice, engine wiring, the price/macro/calendar/news/release adapters, the deterministic TA core, **Gold Snapshot v5**, **scheduled-event risk**, **news context**, **release-surprise context**, **observed post-release moves**, **local snapshot history**, **snapshot outcome review**, **scheduled monitor runs**, **local-first alerts with priority tiers and escalation**, **adaptive session-aware scheduling**, the **Gold specialist agent**, **hidden scheduled-task execution**, **daily outcome refresh**, and the **read-only local dashboard with a server-rendered price path** are **IMPLEMENTED** (the registered monitor task keeps its 15-minute heartbeat; both scheduled tasks run through `pythonw.exe`; re-registered elevated on 2026-12-08); every item marked **PLANNED** is not built.
 
 ---
 
@@ -102,7 +102,7 @@ jarvis_ext/
   alerts/      desktop delivery (local log, dedup, priority routing, escalation, retry; Telegram IMPLEMENTED)
   monitor/     calendar-polled event refresh and richer adaptive policy (15-minute heartbeat + due gate IMPLEMENTED)
   memory/      separate trading vs companion collections; durable pattern evaluation
-  ui/          chat, actions, charts, and richer visualizations (read-only dashboard IMPLEMENTED)
+  ui/          chat, actions, and richer visualizations (read-only dashboard + SVG price path IMPLEMENTED)
 ```
 
 ## 3. Data adapters (IMPLEMENTED v0 subset; remaining PLANNED)
@@ -254,7 +254,7 @@ recommends or executes trades, and reports `error`/`fallback`/`bias`/`confidence
 **PLANNED:** news verification/sentiment/investigation, release revisions and causal attribution,
 DXY/yield intraday reactions, FedWatch/geopolitics, per-timeframe TA calibration, remaining
 specialist agents (Forex/USD/News/Econ/Fed/Risk/Regime/Global), master synthesis, calendar-polled
-event refresh, desktop alert delivery, durable outcome-pattern analytics, and dashboard chat/actions/charts. Gold Snapshot v5 uses daily decisions with weekly/4H context,
+event refresh, desktop alert delivery, durable outcome-pattern analytics, and dashboard chat/actions/richer visualizations. Gold Snapshot v5 uses daily decisions with weekly/4H context,
 scheduled high-impact USD event risk, context-only headlines, actual-vs-forecast release context,
 and observed post-release moves; it does not verify or score news, does not infer release causality
 or assess geopolitics, and never executes trades.
@@ -265,7 +265,7 @@ llama.cpp CUDA 12.4 build **b12900** at `C:\Users\rmjaw\tools\llama.cpp-cuda`, s
 
 ## 7. Interfaces (IMPLEMENTED v0 subset; remaining PLANNED)
 
-CLI (`python -m jarvis_ext doctor|price|macro|calendar|news|surprises|ta|snapshot|history|review outcomes|monitor|dashboard|ask`) + Python SDK implemented; `calendar` returns JSON events, `news` returns recent headlines, `surprises` returns release context, `snapshot` renders a text briefing by default and `--format json` for machine output, `surprises --with-reactions` adds observed 15-minute moves, `history` is offline, `review outcomes` measures saved snapshots (`--horizons`, `--save`, `--format`, `--json`), `monitor run` applies the due gate and builds/saves/alerts once (`--check`, `--force`, `--ignore-budget`), `monitor status` reports schedule/session/due/credit state, alert conditions, and the configured priority routing, `dashboard` serves a read-only loopback UI/API from local state, `ask --agent gold` explains one deterministic Gold Snapshot, while the `gold_snapshot` tool always returns JSON. FastAPI server (OpenAI-compatible) and dashboard chat/actions/charts remain planned. WorldMonitor runs as a separate optional Docker service.
+CLI (`python -m jarvis_ext doctor|price|macro|calendar|news|surprises|ta|snapshot|history|review outcomes|monitor|dashboard|ask`) + Python SDK implemented; `calendar` returns JSON events, `news` returns recent headlines, `surprises` returns release context, `snapshot` renders a text briefing by default and `--format json` for machine output, `surprises --with-reactions` adds observed 15-minute moves, `history` is offline, `review outcomes` measures saved snapshots (`--horizons`, `--save`, `--format`, `--json`), `monitor run` applies the due gate and builds/saves/alerts once (`--check`, `--force`, `--ignore-budget`), `monitor status` reports schedule/session/due/credit state, alert conditions, and the configured priority routing, `dashboard` serves a read-only loopback UI/API from local state, `ask --agent gold` explains one deterministic Gold Snapshot, while the `gold_snapshot` tool always returns JSON. FastAPI server (OpenAI-compatible) and dashboard chat/actions/richer visualizations remain planned. WorldMonitor runs as a separate optional Docker service.
 
 ## 8. Boundaries
 

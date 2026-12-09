@@ -47,7 +47,8 @@ hardware/model loop → OpenJarvis config → data adapters → deterministic to
 13. (Done) Hidden scheduled tasks + daily outcome refresh: `pythonw.exe` launcher, console-free 15-minute monitor, and a separate 07:00 daily review task using `review outcomes --save` (ADR-030).
 14. (Done) Verified the missed `JARVIS Gold Outcome Review` run: `StartWhenAvailable` caught up at 13:33 local on 2026-12-09 (`LastTaskResult=0`, `NumberOfMissedRuns=0`), and 78 outcomes now cover snapshots #1-39.
 15. (Done) Read-only local dashboard: stdlib loopback server, escaped server-rendered HTML/CSS, `/api/dashboard.json`, snapshots/outcomes/alerts/monitor/task-health/activity views, 9 tests (ADR-031); then server-rendered SVG price path, 12/24/48/all filter, keyboard-scrollable tables, and mobile polish (ADR-032).
-16. (Next) User decision: deepen outcome analytics (longer horizons, more symbols, pattern summaries, calibration) or take the next approved slice. Do not start without confirmation.
+16. (Done) Pickup docs refreshed for the dashboard chart slice: 44 records, 24/700 credits, `#40-44` unreviewed, dashboard running and healthy.
+17. (Next) User decision: deepen outcome analytics (longer horizons, more symbols, pattern summaries, calibration) or take the next approved slice. Do not start without confirmation.
 
 ## First milestone (v0) — why
 

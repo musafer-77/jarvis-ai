@@ -22,15 +22,20 @@ python -m jarvis_ext monitor status
 Get-ScheduledTaskInfo -TaskName "JARVIS Gold Monitor"
 Get-ScheduledTaskInfo -TaskName "JARVIS Gold Outcome Review"
 Get-Content "$env:LOCALAPPDATA\JARVIS\scheduled-tasks.log" -Tail 20
+try { (Invoke-WebRequest -UseBasicParsing http://127.0.0.1:8765/healthz -TimeoutSec 3).Content } catch { "NO SERVER" }
 ```
 
-## Current state (2026-12-09 20:26 IST)
-- Last commits: `a8b25ad` dashboard price chart and table polish; `1ce6652` live monitor state docs; `4225b8b` dashboard commit hash docs; `ae15511` read-only local dashboard; `9e802be` docs catch-up hash; `f92e0b0` docs verified catch-up; `db4a1ec` docs hash follow-up; `9182ee5` docs pickup refresh; `bdbf10f` scheduled-task review fixes; `9723702` hidden scheduled tasks + daily outcome refresh.
+## Current state (2026-12-09 21:06 IST)
+- Last commits: `6677931` docs record dashboard chart commit; `a8b25ad` dashboard price chart and table polish; `1ce6652` live monitor state docs; `4225b8b` dashboard commit hash docs; `ae15511` read-only local dashboard; `9e802be` docs catch-up hash; `f92e0b0` docs verified catch-up; `db4a1ec` docs hash follow-up; `9182ee5` docs pickup refresh; `bdbf10f` scheduled-task review fixes; `9723702` hidden scheduled tasks + daily outcome refresh.
 - `.\scripts\check.ps1`: 341 passed, ruff and compileall clean.
-- Monitor: 43 history records, 20/700 credits today, 5 runs today, last success `2026-12-09T10:18:16+00:00` (`15:48 IST`), last attempt `14:45Z` (`20:15 IST`), last error `14:37Z` (`20:07 IST`, Twelve Data unreachable), due now under error backoff, 0 pending alerts, 3 alert conditions. Latest #43 is `no_clear_direction/low`, sideways.
-- Tasks: both `LastTaskResult=0`. `JARVIS Gold Monitor` last ran `20:15:06`, next runs about 20:30 local. `JARVIS Gold Outcome Review` caught up its missed 07:00 slot at 13:33 local; next run is `2026-12-10 07:00` local.
-- Outcomes: 78 stored rows across 39 snapshots (23 complete `+1d`, 16 pending `+1d`, 39 pending `+5d`, 0 completed `+5d`). Snapshots #40-43 were saved after the catch-up and are unreviewed until the next run.
-- Dashboard: `jarvis_ext/ui/` is implemented and tested; `python -m jarvis_ext dashboard` serves a read-only loopback UI at `http://127.0.0.1:8765/`, including the SVG price path and 12/24/48/all window filter. Visual checks used headless Edge at 1440 px and 500 px.
+- Monitor: 44 history records, 24/700 credits today, 6 runs today. Latest #44 is `no_clear_direction/low`, sideways. Last success `2026-12-09T15:00:09+00:00` (`20:30 IST`); last attempt `15:30:08Z` (`21:00 IST`) has no newer success; last error `14:37:26Z` (`20:07 IST`, Twelve Data unreachable). The due gate currently reports `due=yes (interval)` and `next_due=never`; 0 pending alerts, 3 alert conditions.
+- Tasks: both `LastTaskResult=0`. `JARVIS Gold Monitor` last ran `21:00:06`, next runs `21:15:05` local. `JARVIS Gold Outcome Review` caught up its missed 07:00 slot at 13:33 local; next run is `2026-12-10 07:00` local.
+- Outcomes: 78 stored rows across 39 snapshots (23 complete `+1d`, 16 pending `+1d`, 39 pending `+5d`, 0 completed `+5d`). Snapshots #40-44 are saved but unreviewed until the next review run.
+- Dashboard: `jarvis_ext/ui/` is implemented and tested. It is currently running at `http://127.0.0.1:8765/` (PID `17984`; `/healthz` returned `{"status":"ok"}` at 21:06 IST) with the SVG price path and 12/24/48/all window filter. If it is not running, start it from the repo:
+  ```powershell
+  $env:PYTHONPATH = "$PWD\openjarvis\src;$PWD"; python -m jarvis_ext dashboard --host 127.0.0.1 --port 8765
+  ```
+  Visual checks used headless Edge at 1440 px and 500 px. Do not restart it for docs-only changes.
 - Next decision: ask the user to choose outcome analytics vs the next approved slice. Do not start a different slice without user confirmation.
 
 ## Background and implemented system
@@ -40,7 +45,7 @@ last success `2026-12-09T07:56:31+00:00`; `monitor run --check` skipped correctl
 unavailable, then `StartWhenAvailable` caught up at 13:33 local (`LastTaskResult=0`, `NumberOfMissedRuns=0`). Live `doctor` reported `agent.gold: registered` and `engine: llamacpp healthy`; live `ask --agent gold` returned a grounded WAIT briefing, then the test server was stopped. Snapshot outcome review is implemented and live-verified: `jarvis_ext/review/` measures saved snapshots at `+1d`/`+5d` daily bars, uses `technical.as_of` with `generated_at` fallback, stores schema v2 `snapshot_outcomes` via opt-in `--save`, and reports complete/pending/unavailable plus directional hit rate for buy/sell bias only. The stored outcome table has 78 rows across all 39 snapshots: 23 completed `+1d` outcomes (all non-directional
 so far), 16 pending `+1d`, and 39 pending `+5d`; no `+5d` outcome is complete yet.
 Daily bars dated on or after `fetched_at` are excluded. The source currently includes weekend daily rows, so horizons
-are bar counts, not exchange-session days. 331 tests pass. The
+are bar counts, not exchange-session days. That slice ran 331 tests; the current suite is 341. The
 feature commit is `9465024`; code-review fixes are committed as `5af1914` and `b4ae613`. Hidden scheduled tasks and daily outcome refresh are committed as `9723702`, with review fixes in `bdbf10f`. Telegram live send remains unverified. Prior slices: `d9f681d` re-registration docs; `b3211cc` docs; `7ed9120` task verification + installer hardening; `80a8513` monitor/alerts; `0944a90` + `dcebe30` history; `e2b9097` post-release moves; `09a5f4b` + `4e2ba63` release surprises.
 
 ## Dashboard (IMPLEMENTED)
@@ -48,7 +53,7 @@ feature commit is `9465024`; code-review fixes are committed as `5af1914` and `b
 
 ## Next action
 1. Ask the user to choose outcome analytics (longer horizons, more symbols, pattern summaries, calibration) vs the next approved slice; do not start a different slice unprompted.
-2. Watch the next daily review (`2026-12-10 07:00` local) and confirm `LastTaskResult=0` and that snapshots #40-43 are reviewed; the first automatic catch-up succeeded at 13:33 on 2026-12-09.
+2. Watch the next daily review (`2026-12-10 07:00` local) and confirm `LastTaskResult=0` and that snapshots #40-44 are reviewed; the first automatic catch-up succeeded at 13:33 on 2026-12-09.
 3. Optional only: live Telegram send verification.
 
 ## Execution history
@@ -87,6 +92,7 @@ feature commit is `9465024`; code-review fixes are committed as `5af1914` and `b
 33. (Done) Verified the first automatic review catch-up: the 07:00 slot was missed while the laptop was unavailable, `StartWhenAvailable` ran it at 13:33 local (`LastTaskResult=0`, `NumberOfMissedRuns=0`), and `review outcomes --limit 500 --horizons 1,5 --save` stored 78 rows across all 39 snapshots.
 34. (Done) Read-only local dashboard: `jarvis_ext/ui/` data model, stdlib loopback server, escaped server-rendered HTML/CSS, `/api/dashboard.json`, `jarvis dashboard`, newest-first alert-condition listing, 9 tests, 340 total tests, headless-Edge visual smoke checks (ADR-031).
 35. (Done) Dashboard follow-ups: server-rendered SVG price path from saved closes, `?window=12|24|48|all` filter, chart change/low-high/range/latest meta, keyboard-focusable table regions, sticky first column, mobile scroll hint, wrapped verdicts, 60-record load cap, 341 total tests, 1440/500 px visual checks (ADR-032).
+36. (Done) Refreshed pickup docs for the dashboard chart slice: live monitor/task/outcome counts, running dashboard health/restart commands, and stale test/chart/dashboard references across the living docs.
 
 ## Alert priority/escalation brief (implemented)
 - Build on `AlertPolicy`, `AlertService`, `AlertStateStore`, and `MonitorRunner`; do not change `gold_snapshot_v5` decision rules.
@@ -113,7 +119,7 @@ feature commit is `9465024`; code-review fixes are committed as `5af1914` and `b
 - Rules: `AGENTS.md`
 - Vision/constraints: `PROJECT_MASTER.md`
 - Plan: `ROADMAP.md`, `TASKS.md`
-- Decisions: `DECISIONS.md` (ADRs 001-031)
+- Decisions: `DECISIONS.md` (ADRs 001-032)
 - Runtime scripts: `scripts/start-llama-server.ps1`, `scripts/stop-llama-server.ps1`, `scripts/jarvis.ps1`, `scripts/run-jarvis-task.pyw`, `scripts/scheduled-task-common.ps1`, `scripts/install-monitor-task.ps1`, `scripts/install-review-task.ps1`
 - Extension: `jarvis_ext/`, `jarvis_ext/agents/gold.py`, `jarvis_ext/ta/`, `jarvis_ext/snapshot/{engine,types,surprises,reactions,run}.py`, `jarvis_ext/data/{calendar,news,releases,fred}.py`, `jarvis_ext/history/`, `jarvis_ext/review/`, `jarvis_ext/monitor/` (`schedule.py`, `state.py`, `runner.py`), `jarvis_ext/alerts/`, `jarvis_ext/ui/` (`data.py`, `health.py`, `render.py`, `server.py`, `static/dashboard.css`), `config/jarvis.toml`, `tests/` (including `test_dashboard.py`)
 - Findings: `RESEARCH.md`
@@ -121,7 +127,7 @@ feature commit is `9465024`; code-review fixes are committed as `5af1914` and `b
 - Foundation (vendored): `openjarvis/`
 
 ## Decisions already locked
-LFM3-1.7B-Uncensored - llama.cpp - FRED primary yields + Yahoo fallback - DXY proxy (DX-Y.NYB primary, DTWEXBGS planned fallback) - WorldMonitor on-demand API - Twelve Data free tier - Telegram optional, disabled by default - pure-Python deterministic TA - ShowMyTrades primary calendar + FXMacroData USD fallback - deterministic scheduled-event risk - daily decision + weekly/4H context - RSS-first news context, optional GDELT, never a veto - keyless biquote release surprises, context only (`gold_snapshot_v4`) - observed post-release moves from 15-minute bars, context only (`gold_snapshot_v5`) - local SQLite snapshot history (opt-in, offline, ADR-024) - Windows Task Scheduler monitor + local-first high-severity alerts (ADR-025) - adaptive session-aware scheduling with event hot windows and a daily credit budget (ADR-026) - Gold specialist agent with one deterministic prefetch and one model explanation, not the default agent (ADR-028) - snapshot outcome review as local, deterministic, opt-in analytics outside the decision path (ADR-029) - hidden `pythonw.exe` scheduled tasks plus a daily 07:00 outcome refresh outside the decision path (ADR-030) - read-only loopback dashboard on the Python stdlib, no FastAPI, no external assets (ADR-031) - docs set of 12.
+LFM3-1.7B-Uncensored - llama.cpp - FRED primary yields + Yahoo fallback - DXY proxy (DX-Y.NYB primary, DTWEXBGS planned fallback) - WorldMonitor on-demand API - Twelve Data free tier - Telegram optional, disabled by default - pure-Python deterministic TA - ShowMyTrades primary calendar + FXMacroData USD fallback - deterministic scheduled-event risk - daily decision + weekly/4H context - RSS-first news context, optional GDELT, never a veto - keyless biquote release surprises, context only (`gold_snapshot_v4`) - observed post-release moves from 15-minute bars, context only (`gold_snapshot_v5`) - local SQLite snapshot history (opt-in, offline, ADR-024) - Windows Task Scheduler monitor + local-first high-severity alerts (ADR-025) - adaptive session-aware scheduling with event hot windows and a daily credit budget (ADR-026) - Gold specialist agent with one deterministic prefetch and one model explanation, not the default agent (ADR-028) - snapshot outcome review as local, deterministic, opt-in analytics outside the decision path (ADR-029) - hidden `pythonw.exe` scheduled tasks plus a daily 07:00 outcome refresh outside the decision path (ADR-030) - read-only loopback dashboard on the Python stdlib, no FastAPI, no external assets (ADR-031) - server-rendered price path with a bounded 12/24/48/all snapshot window (ADR-032) - docs set of 12.
 
 ## Watch-outs
 - 2 GB VRAM ceiling -> full offload `-ngl 99` is fastest; 32K ctx is tight (1861/2048 MiB), default to 16K.
@@ -149,5 +155,5 @@ hit rate as meaningful yet.
 - Adaptive monitor state is SQLite at `get_data_dir()/monitor_state.sqlite3` (or `JARVIS_MONITOR_STATE_DB`; repo-local paths are rejected). `[schedule]` defaults: base 30 minutes, hot 15, event window +/-120 minutes, stale 6 hours, error retry 15 minutes, 700 credits/day, 4 credits/run. First run always fetches; the approved due order is first run, hot, closed, budget, error backoff, force, stale, base, so hot/closed can run while the budget is exhausted; the budget gates the remaining open-market runs. `--force` overrides interval/session/hot/stale but not the budget or a recent error backoff. Credits are recorded as the configured `credits_per_run` estimate. Event windows come from the latest saved snapshot payload, so a newly announced event may wait until the next run. Session time uses `zoneinfo`; if IANA data is missing, a deterministic US DST fallback is used.
 - A first `monitor run` failed with "Twelve Data could not be reached" and succeeded on immediate retry; treat a single transient network failure as retryable, but repeated failures as a data-source outage. The scheduled task has no automatic retry beyond the next heartbeat (15 minutes).
 - The Gold agent is explicit (`ask --agent gold`), never the default. It executes exactly one `gold_snapshot` call; missing/failed/unreadable snapshots stop before the model. A valid snapshot gets one model call at temperature 0.2 with the JSON as the only source of truth; empty/failed generation falls back to deterministic summary text. It is analysis-only and must not invent contradictions when `contradictions` is empty or speculate beyond `event_risk`/`could_change`/`watch_next`. It requires a running llama-server for the explanation; the snapshot tool alone does not.
-- The dashboard is read-only and loopback-only: `jarvis dashboard` binds an IPv4 loopback address, serves stdlib-rendered HTML plus `/api/dashboard.json` and static CSS, and has no fetch/alert/trade actions. It reads local snapshot/outcome/alert/monitor/task/log state only. Task health uses a hidden PowerShell probe with a 30s cache; the launcher log path is `%LOCALAPPDATA%\JARVIS\scheduled-tasks.log`. All untrusted text is escaped and responses send CSP, `nosniff`, `X-Frame-Options: DENY`, and no-referrer headers. Do not add CDNs, external fonts/images, or write endpoints without a new ADR.
+- The dashboard is read-only and loopback-only: `jarvis dashboard` binds an IPv4 loopback address, serves stdlib-rendered HTML plus `/api/dashboard.json` and static CSS, and has no fetch/alert/trade actions. It reads local snapshot/outcome/alert/monitor/task/log state only. Task health uses a hidden PowerShell probe with a 30s cache; the launcher log path is `%LOCALAPPDATA%\JARVIS\scheduled-tasks.log`. All untrusted text is escaped and responses send CSP, `nosniff`, `X-Frame-Options: DENY`, and no-referrer headers. The SVG price path is rendered server-side from saved closes; `?window=12|24|48|all` is a plain link, not JavaScript. Do not add CDNs, external fonts/images, chart libraries, or write endpoints without a new ADR.
 - No trade execution, ever.
