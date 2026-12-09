@@ -15,6 +15,7 @@ from jarvis_ext.alerts.types import (
     Alert,
     AlertError,
     AlertPriority,
+    AlertSeverity,
 )
 
 SCHEMA_VERSION = 2
@@ -64,6 +65,8 @@ class AlertCondition:
     last_priority: AlertPriority
     suppressed_count: int
     last_escalated_at: datetime | None
+    severity: AlertSeverity = "high"
+    record_id: int | None = None
 
 
 class AlertStateStore:
@@ -121,29 +124,22 @@ class AlertStateStore:
             (fingerprint,),
             table="alert_conditions",
         )
-        if not rows:
-            return None
-        row = rows[0]
-        priority = str(row["last_priority"])
-        if priority not in PRIORITY_RANK:
-            raise AlertError("alert condition priority is invalid.")
-        return AlertCondition(
-            fingerprint=str(row["fingerprint"]),
-            first_seen_at=_parse_time(str(row["first_seen_at"])),
-            last_seen_at=_parse_time(str(row["last_seen_at"])),
-            last_sent_at=(
-                _parse_time(str(row["last_sent_at"]))
-                if row["last_sent_at"] is not None
-                else None
-            ),
-            last_priority=priority,  # type: ignore[arg-type]
-            suppressed_count=int(row["suppressed_count"]),
-            last_escalated_at=(
-                _parse_time(str(row["last_escalated_at"]))
-                if row["last_escalated_at"] is not None
-                else None
-            ),
+        return _row_to_condition(rows[0]) if rows else None
+
+    def list_conditions(self, limit: int = 10) -> tuple[AlertCondition, ...]:
+        if (
+            isinstance(limit, bool)
+            or not isinstance(limit, int)
+            or not 1 <= limit <= 1000
+        ):
+            raise ValueError("condition limit must be between 1 and 1000.")
+        rows = self._read_rows(
+            "SELECT * FROM alert_conditions "
+            "ORDER BY last_seen_at DESC LIMIT ?",
+            (limit,),
+            table="alert_conditions",
         )
+        return tuple(_row_to_condition(row) for row in rows)
 
     def condition_count(self) -> int:
         rows = self._read_rows(
@@ -491,6 +487,35 @@ class AlertStateStore:
         )
         if version < SCHEMA_VERSION:
             conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
+
+
+def _row_to_condition(row: sqlite3.Row) -> AlertCondition:
+    priority = str(row["last_priority"])
+    if priority not in PRIORITY_RANK:
+        raise AlertError("alert condition priority is invalid.")
+    severity = str(row["severity"])
+    if severity not in ("low", "medium", "high"):
+        raise AlertError("alert condition severity is invalid.")
+    record_id = row["record_id"]
+    return AlertCondition(
+        fingerprint=str(row["fingerprint"]),
+        first_seen_at=_parse_time(str(row["first_seen_at"])),
+        last_seen_at=_parse_time(str(row["last_seen_at"])),
+        last_sent_at=(
+            _parse_time(str(row["last_sent_at"]))
+            if row["last_sent_at"] is not None
+            else None
+        ),
+        last_priority=priority,  # type: ignore[arg-type]
+        suppressed_count=int(row["suppressed_count"]),
+        last_escalated_at=(
+            _parse_time(str(row["last_escalated_at"]))
+            if row["last_escalated_at"] is not None
+            else None
+        ),
+        severity=severity,  # type: ignore[arg-type]
+        record_id=int(record_id) if record_id is not None else None,
+    )
 
 
 def _format_time(value: datetime) -> str:

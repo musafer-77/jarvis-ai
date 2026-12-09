@@ -1,0 +1,738 @@
+"""Server-rendered HTML for the local JARVIS dashboard."""
+
+from __future__ import annotations
+
+import html
+from datetime import datetime, timezone
+from typing import Any
+
+from jarvis_ext.history.types import SnapshotHistoryRecord, SnapshotOutcome
+from jarvis_ext.review.types import OutcomeStats
+from jarvis_ext.ui.types import DashboardData
+
+_BIAS_LABELS = {
+    "buy_bias": "BUY BIAS",
+    "sell_bias": "SELL BIAS",
+    "wait": "WAIT",
+    "no_clear_direction": "NO CLEAR DIRECTION",
+}
+_BIAS_CLASSES = {
+    "buy_bias": "positive",
+    "sell_bias": "negative",
+    "wait": "warning",
+    "no_clear_direction": "neutral",
+}
+_ALIGNMENT_CLASSES = {
+    "confirms": "positive",
+    "opposes": "negative",
+    "neutral": "neutral",
+    "unavailable": "muted",
+}
+_EVENT_CLASSES = {
+    "low": "neutral",
+    "elevated": "warning",
+    "imminent": "negative",
+    "unknown": "muted",
+}
+_STANCE_CLASSES = {
+    "bullish": "positive",
+    "bearish": "negative",
+    "neutral": "neutral",
+    "unavailable": "muted",
+}
+_STATUS_CLASSES = {
+    "complete": "positive",
+    "pending": "warning",
+    "unavailable": "negative",
+}
+_PRIORITY_CLASSES = {
+    "critical": "negative",
+    "high": "warning",
+    "normal": "neutral",
+    "info": "muted",
+}
+
+
+def render_dashboard(data: DashboardData) -> str:
+    payload = data.latest_payload or {}
+    latest = data.latest
+    technical = _obj(payload.get("technical"))
+    macro = _macro_map(payload.get("macro"))
+    event_risk = _obj(payload.get("event_risk"))
+    explanation = _obj(payload.get("explanation"))
+    weekly = _obj(payload.get("weekly_context"))
+    four_hour = _obj(payload.get("four_hour_context"))
+    news = _obj(payload.get("news_context"))
+    quality = _obj(payload.get("quality"))
+    tasks_ok = bool(data.tasks) and all(task.ok for task in data.tasks)
+    health_label = "Scheduled checks healthy" if tasks_ok else "Task attention"
+    health_class = "positive" if tasks_ok else "warning"
+
+    parts = [
+        "<!doctype html>",
+        '<html lang="en">',
+        "<head>",
+        '<meta charset="utf-8">',
+        '<meta name="viewport" content="width=device-width, initial-scale=1">',
+        '<meta http-equiv="refresh" content="60">',
+        "<title>JARVIS Gold desk</title>",
+        '<link rel="stylesheet" href="/static/dashboard.css">',
+        "</head>",
+        "<body>",
+        '<a class="skip" href="#main">Skip to dashboard</a>',
+        '<header class="topbar">',
+        '<div class="brand"><span class="brand-mark">J</span>'
+        "<div><strong>JARVIS</strong><span>Gold desk</span></div></div>",
+        '<div class="topbar-meta">',
+        f'<span class="badge {health_class}">{_e(health_label)}</span>',
+        f'<span class="muted">Updated {_fmt_time(data.generated_at)}</span>',
+        '<span class="muted">Auto-refresh 60s</span>',
+        "</div>",
+        "</header>",
+        '<main id="main">',
+    ]
+    if data.warnings:
+        parts.append(
+            '<div class="notice" role="status"><strong>Data notice</strong>'
+            "<ul>"
+            + "".join(f"<li>{_e(item)}</li>" for item in data.warnings)
+            + "</ul></div>"
+        )
+    parts.append(_hero(data, latest, technical, event_risk))
+    parts.append(_stat_grid(data, event_risk, quality))
+    parts.append(
+        '<div class="columns">'
+        + _market_panel(macro, weekly, four_hour)
+        + _changes_panel(data)
+        + "</div>"
+    )
+    parts.append(
+        '<div class="columns">'
+        + _evidence_panel(payload.get("evidence"))
+        + _watch_panel(explanation)
+        + "</div>"
+    )
+    parts.append(
+        '<div class="columns">'
+        + _calendar_panel(event_risk)
+        + _news_panel(news)
+        + "</div>"
+    )
+    parts.append(
+        '<div class="columns">'
+        + _history_panel(data)
+        + _outcomes_panel(data)
+        + "</div>"
+    )
+    parts.append(
+        '<div class="columns">'
+        + _alerts_panel(data)
+        + _health_panel(data)
+        + "</div>"
+    )
+    parts.extend(
+        [
+            '<footer class="footer">',
+            "<p>Analysis only. This is not investment advice, a forecast, "
+            "or a trade instruction; JARVIS never executes trades.</p>",
+            "<p>Read-only dashboard. Data comes from local snapshot, alert, "
+            "and monitor state.</p>",
+            "</footer>",
+            "</main>",
+            "</body>",
+            "</html>",
+        ]
+    )
+    return "\n".join(parts) + "\n"
+
+
+def _hero(
+    data: DashboardData,
+    latest: SnapshotHistoryRecord | None,
+    technical: dict[str, Any],
+    event_risk: dict[str, Any],
+) -> str:
+    if latest is None:
+        return _empty_hero()
+    bias = latest.bias
+    bias_label = _BIAS_LABELS.get(bias, bias.replace("_", " ").upper())
+    bias_class = _BIAS_CLASSES.get(bias, "neutral")
+    close = technical.get("close", latest.close)
+    change = technical.get("change_pct", latest.change_pct)
+    reason = str(
+        data.latest_payload.get("decision_reason", "")
+        if data.latest_payload
+        else ""
+    )
+    if not reason:
+        reason = "No decision reason was saved with this snapshot."
+    risk_level = str(event_risk.get("level") or latest.event_risk_level or "unknown")
+    risk_class = _EVENT_CLASSES.get(risk_level, "muted")
+    risk_summary = str(event_risk.get("summary") or "Event risk is unavailable.")
+    as_of = technical.get("as_of") or latest.generated_at
+    return (
+        '<section class="hero">'
+        '<div class="decision">'
+        f'<p class="eyebrow">Latest decision <span>#{latest.id}</span></p>'
+        f'<h1 class="bias {bias_class}">{_e(bias_label)}</h1>'
+        f'<p class="reason">{_e(reason)}</p>'
+        '<dl class="decision-meta">'
+        f"<div><dt>Confidence</dt><dd>{_e(latest.confidence)}</dd></div>"
+        f"<div><dt>Regime</dt><dd>{_e(latest.regime)}</dd></div>"
+        f"<div><dt>Gold</dt><dd>{_num(close)}"
+        f'<span class="{_move_class(change)}">{_pct(change)}</span></dd></div>'
+        f"<div><dt>As of</dt><dd>{_fmt_time(as_of)}</dd></div>"
+        "</dl>"
+        '<p class="micro">'
+        f"Rules {_e(latest.rules_version)} - saved {_fmt_time(latest.recorded_at)}"
+        "</p>"
+        "</div>"
+        '<aside class="hero-side">'
+        '<div class="hero-card">'
+        f'<p class="eyebrow">Event risk <span class="badge {risk_class}">'
+        f"{_e(risk_level.upper())}</span></p>"
+        f'<p class="hero-copy">{_e(risk_summary)}</p>'
+        f'<p class="micro">Session {_e(data.decision.session)} - '
+        f"due {'yes' if data.decision.due else 'no'} "
+        f"({_e(data.decision.reason)})</p>"
+        "</div>"
+        '<div class="hero-card">'
+        '<p class="eyebrow">Monitor window</p>'
+        f'<p class="hero-copy">Next due {_fmt_time(_iso(data.decision.next_due_at))}'
+        f"<br>Next event {_fmt_time(_iso(data.decision.next_event_at))}</p>"
+        f'<p class="micro">Credits {data.decision.credits_today}/'
+        f"{data.decision.credits_today + data.decision.credits_remaining} today"
+        "</p>"
+        "</div>"
+        "</aside>"
+        "</section>"
+    )
+
+
+def _empty_hero() -> str:
+    return (
+        '<section class="hero hero-empty">'
+        '<div class="decision">'
+        '<p class="eyebrow">Latest decision</p>'
+        '<h1 class="bias muted">NO SNAPSHOTS YET</h1>'
+        '<p class="reason">Run <code>python -m jarvis_ext monitor run</code> '
+        "or <code>snapshot --save</code> to populate the dashboard.</p>"
+        "</div>"
+        '<aside class="hero-side"><div class="hero-card">'
+        '<p class="eyebrow">Read-only</p>'
+        '<p class="hero-copy">The dashboard never fetches data, changes '
+        "state, sends alerts, or executes trades.</p>"
+        "</div></aside></section>"
+    )
+
+
+def _stat_grid(
+    data: DashboardData,
+    event_risk: dict[str, Any],
+    quality: dict[str, Any],
+) -> str:
+    complete = sum(
+        stats.complete for stats in data.outcome_summary.values()
+    )
+    risk_level = str(event_risk.get("level") or "unknown")
+    usable = _obj(quality.get("gold")).get("usable")
+    quality_text = "usable" if usable is not False else "limited"
+    cards = [
+        ("Snapshots", str(data.history_count), "saved locally"),
+        ("Session", data.decision.session, data.decision.reason),
+        (
+            "Credits today",
+            f"{data.decision.credits_today}/"
+            f"{data.decision.credits_today + data.decision.credits_remaining}",
+            "monitor budget",
+        ),
+        ("Event risk", risk_level, _short(event_risk.get("summary"))),
+        ("Pending alerts", str(data.alerts.pending_count), "delivery queue"),
+        ("Outcomes", str(complete), f"complete rows - data {quality_text}"),
+    ]
+    items = "".join(
+        '<div class="stat"><span>' + _e(label) + "</span><strong>"
+        + _e(value) + "</strong><small>" + _e(detail) + "</small></div>"
+        for label, value, detail in cards
+    )
+    return f'<section class="stat-grid" aria-label="Summary">{items}</section>'
+
+
+def _market_panel(
+    macro: dict[str, dict[str, Any]],
+    weekly: dict[str, Any],
+    four_hour: dict[str, Any],
+) -> str:
+    rows: list[str] = []
+    for key in ("DXY", "US10Y", "US2Y"):
+        item = macro.get(key)
+        if item is None:
+            rows.append(_row(key, "Unavailable", ""))
+            continue
+        price = item.get("price")
+        if key == "DXY":
+            change = _pct(item.get("percent_change"))
+        else:
+            change = _bps(item.get("change_bps"))
+        rows.append(
+            _row(
+                key,
+                _num(price, 2 if key == "DXY" else 2),
+                f"{change} - {_fmt_time(item.get('as_of'))}",
+            )
+        )
+    for label, context in (
+        ("Weekly", weekly),
+        ("4H", four_hour),
+    ):
+        analysis = _obj(context.get("analysis"))
+        alignment = str(context.get("alignment") or "unavailable")
+        rows.append(
+            '<div class="data-row"><span>' + _e(label) + "</span><strong>"
+            + f'<span class="badge {_ALIGNMENT_CLASSES.get(alignment, "muted")}">'
+            + _e(alignment)
+            + "</span>"
+            + f'<small>{_e(analysis.get("trend", "unknown"))} trend - '
+            + f"{_e(analysis.get('momentum', 'unknown'))} momentum</small>"
+            + "</strong></div>"
+        )
+    body = '<div class="data-table">' + "".join(rows) + "</div>"
+    return _panel(
+        "Market context",
+        body,
+        "DXY is a proxy; US2Y is context only.",
+    )
+
+
+def _changes_panel(data: DashboardData) -> str:
+    if not data.changes:
+        body = '<p class="empty">No material change since the previous snapshot.</p>'
+    else:
+        items = "".join(
+            "<li><span>"
+            + _e(change.detail)
+            + "</span>"
+            + f'<span class="badge {_severity_class(change.severity)}">'
+            + _e(change.severity)
+            + "</span></li>"
+            for change in data.changes
+        )
+        body = f'<ul class="change-list">{items}</ul>'
+    return _panel("Changed since previous", body, "Deterministic diff only.")
+
+
+def _evidence_panel(value: object) -> str:
+    items = value if isinstance(value, list) else []
+    if not items:
+        return _panel("Evidence", '<p class="empty">No evidence was saved.</p>')
+    rows = "".join(
+        '<div class="evidence-row"><span class="badge '
+        + _STANCE_CLASSES.get(str(item.get("stance")), "muted")
+        + '">'
+        + _e(str(item.get("stance", "unknown")))
+        + "</span><div><strong>"
+        + _e(str(item.get("factor", "factor")))
+        + "</strong><p>"
+        + _e(str(item.get("detail", "")))
+        + "</p></div></div>"
+        for item in items
+        if isinstance(item, dict)
+    )
+    return _panel("Evidence", rows, "Deterministic factors behind the call.")
+
+
+def _watch_panel(explanation: dict[str, Any]) -> str:
+    items = explanation.get("watch_next")
+    if not isinstance(items, list) or not items:
+        body = '<p class="empty">No watch items were saved.</p>'
+    else:
+        body = '<ul class="watch-list">' + "".join(
+            f"<li>{_e(str(item))}</li>" for item in items
+        ) + "</ul>"
+    return _panel("Watch next", body, "What could change the assessment.")
+
+
+def _calendar_panel(event_risk: dict[str, Any]) -> str:
+    events = event_risk.get("events")
+    summary = str(event_risk.get("summary") or "Calendar is unavailable.")
+    if not isinstance(events, list) or not events:
+        body = f'<p class="empty">{_e(summary)}</p>'
+    else:
+        rows = "".join(
+            '<div class="event-row"><time>'
+            + _e(_fmt_time(event.get("scheduled_at")))
+            + "</time><div><strong>"
+            + _e(str(event.get("title", "Event")))
+            + "</strong><small>Forecast "
+            + _e(str(event.get("forecast") or "n/a"))
+            + " - previous "
+            + _e(str(event.get("previous") or "n/a"))
+            + "</small></div><span class=\"badge "
+            + _severity_class(str(event.get("impact", "medium")))
+            + '">'
+            + _e(str(event.get("impact", "medium")))
+            + "</span></div>"
+            for event in events[:6]
+            if isinstance(event, dict)
+        )
+        body = f'<p class="panel-copy">{_e(summary)}</p>' + rows
+    return _panel(
+        "Scheduled risk",
+        body,
+        "Third-party calendar; times and releases can change.",
+    )
+
+
+def _news_panel(news: dict[str, Any]) -> str:
+    items = news.get("items")
+    if not isinstance(items, list) or not items:
+        return _panel("Headlines", '<p class="empty">No headlines available.</p>')
+    rows = "".join(
+        '<div class="news-row"><div><strong>'
+        + _e(str(item.get("title", "Headline")))
+        + "</strong><small>"
+        + _e(str(item.get("source", "source")))
+        + " - "
+        + _e(_fmt_time(item.get("published_at")))
+        + "</small></div></div>"
+        for item in items[:5]
+        if isinstance(item, dict)
+    )
+    return _panel(
+        "Headlines",
+        rows,
+        "Context only; untrusted third-party text.",
+    )
+
+
+def _history_panel(data: DashboardData) -> str:
+    if not data.records:
+        return _panel("Recent snapshots", '<p class="empty">No saved snapshots.</p>')
+    header = (
+        "<thead><tr><th>#</th><th>Time</th><th>Bias</th><th>Conf.</th>"
+        "<th>Regime</th><th>Close</th><th>Chg</th><th>Event</th></tr></thead>"
+    )
+    rows = "".join(
+        "<tr><td>"
+        + _e(str(record.id))
+        + "</td><td>"
+        + _e(_fmt_time(record.generated_at))
+        + "</td><td><span class=\"badge "
+        + _BIAS_CLASSES.get(record.bias, "neutral")
+        + '">'
+        + _e(_BIAS_LABELS.get(record.bias, record.bias))
+        + "</span></td><td>"
+        + _e(record.confidence)
+        + "</td><td>"
+        + _e(record.regime)
+        + "</td><td class=\"num\">"
+        + _num(record.close)
+        + "</td><td class=\"num "
+        + _move_class(record.change_pct)
+        + '">'
+        + _pct(record.change_pct)
+        + "</td><td>"
+        + _e(record.event_risk_level or "unknown")
+        + "</td></tr>"
+        for record in data.records
+    )
+    table = (
+        '<div class="table-wrap"><table class="data-table">'
+        f"{header}<tbody>{rows}</tbody></table></div>"
+    )
+    return _panel(
+        "Recent snapshots",
+        table,
+        f"Showing up to {len(data.records)} of {data.history_count}.",
+    )
+
+
+def _outcomes_panel(data: DashboardData) -> str:
+    if not data.outcome_summary:
+        return _panel(
+            "Outcomes",
+            '<p class="empty">No stored outcomes yet. '
+            "Run <code>review outcomes --save</code>.</p>",
+        )
+    cards = "".join(
+        '<div class="outcome-card"><span>+'
+        + _e(str(horizon))
+        + "d</span><strong>"
+        + _e(f"{stats.complete} complete")
+        + "</strong><small>"
+        + _e(f"{stats.pending} pending - {stats.unavailable} unavailable")
+        + "<br>"
+        + _e(_hit_text(stats))
+        + "</small></div>"
+        for horizon, stats in sorted(data.outcome_summary.items())
+    )
+    rows = "".join(
+        "<tr><td>#"
+        + _e(str(outcome.snapshot_id))
+        + "</td><td>+"
+        + _e(str(outcome.horizon_days))
+        + "d</td><td><span class=\"badge "
+        + _STATUS_CLASSES.get(outcome.status, "muted")
+        + '">'
+        + _e(outcome.status)
+        + "</span></td><td>"
+        + _e(_BIAS_LABELS.get(outcome.bias, outcome.bias))
+        + "</td><td class=\"num "
+        + _move_class(outcome.return_pct)
+        + '">'
+        + _pct(outcome.return_pct)
+        + "</td><td>"
+        + _e(_verdict(outcome))
+        + "</td></tr>"
+        for outcome in data.outcomes[:8]
+    )
+    table = (
+        '<div class="table-wrap"><table class="data-table">'
+        "<thead><tr><th>Snap</th><th>Horizon</th><th>Status</th>"
+        "<th>Bias</th><th>Return</th><th>Verdict</th></tr></thead>"
+        f"<tbody>{rows}</tbody></table></div>"
+    )
+    return _panel(
+        "Outcomes",
+        f'<div class="outcome-grid">{cards}</div>{table}',
+        "Directional hit rate only for buy/sell calls.",
+    )
+
+
+def _alerts_panel(data: DashboardData) -> str:
+    alerts = data.alerts
+    summary = (
+        '<div class="metric-row">'
+        f'<div><span>Pending</span><strong>{alerts.pending_count}</strong></div>'
+        f'<div><span>Conditions</span><strong>{alerts.condition_count}</strong></div>'
+        f"<div><span>Last sent</span><strong>{_fmt_time(alerts.last_sent_at)}"
+        "</strong></div>"
+        f"<div><span>Telegram</span><strong>"
+        f"{'configured' if alerts.telegram_enabled else 'off'}</strong></div>"
+        "</div>"
+    )
+    if not alerts.conditions:
+        body = summary + '<p class="empty">No alert conditions recorded.</p>'
+    else:
+        rows = "".join(
+            "<tr><td>"
+            + f'<span class="badge {_PRIORITY_CLASSES.get(condition.last_priority, "muted")}">'
+            + _e(condition.last_priority)
+            + "</span></td><td>"
+            + _e(condition.severity)
+            + "</td><td>"
+            + _e(_fmt_time(condition.last_seen_at.isoformat()))
+            + "</td><td>"
+            + _e(_fmt_time(_optional_iso(condition.last_sent_at)))
+            + "</td><td class=\"num\">"
+            + _e(str(condition.suppressed_count))
+            + "</td><td>#"
+            + _e(str(condition.record_id or "-"))
+            + "</td></tr>"
+            for condition in alerts.conditions
+        )
+        table = (
+            '<div class="table-wrap"><table class="data-table">'
+            "<thead><tr><th>Priority</th><th>Severity</th><th>Last seen</th>"
+            "<th>Last sent</th><th>Suppressed</th><th>Snap</th></tr></thead>"
+            f"<tbody>{rows}</tbody></table></div>"
+        )
+        body = summary + table
+    return _panel(
+        "Alerts",
+        body,
+        "Local-first delivery; notifications never change the decision.",
+    )
+
+
+def _health_panel(data: DashboardData) -> str:
+    task_rows = "".join(
+        "<tr><td>"
+        + _e(task.name)
+        + "</td><td><span class=\"badge "
+        + ("positive" if task.ok else "negative")
+        + '">'
+        + _e("ok" if task.ok else (task.error or "failed"))
+        + "</span></td><td>"
+        + _e(_fmt_time(task.last_run_at))
+        + "</td><td>"
+        + _e(_fmt_time(task.next_run_at))
+        + "</td><td class=\"num\">"
+        + _e(str(task.missed_runs if task.missed_runs is not None else "-"))
+        + "</td></tr>"
+        for task in data.tasks
+    )
+    task_table = (
+        '<div class="table-wrap"><table class="data-table">'
+        "<thead><tr><th>Task</th><th>State</th><th>Last run</th>"
+        "<th>Next run</th><th>Missed</th></tr></thead>"
+        f"<tbody>{task_rows or _empty_row(5)}</tbody></table></div>"
+    )
+    state = data.monitor_state
+    monitor = (
+        '<div class="metric-row">'
+        f"<div><span>Last success</span><strong>"
+        f"{_fmt_time(_optional_iso(state.last_success_at))}</strong></div>"
+        f"<div><span>Last attempt</span><strong>"
+        f"{_fmt_time(_optional_iso(state.last_attempt_at))}</strong></div>"
+        f"<div><span>Runs today</span><strong>{state.runs_today}</strong></div>"
+        f"<div><span>Last error</span><strong>"
+        f"{_e(state.last_error or 'none')}</strong></div>"
+        "</div>"
+    )
+    activity = "".join(
+        '<li><time>'
+        + _e(_fmt_time(entry.at))
+        + "</time><span>"
+        + _e(entry.command)
+        + "</span></li>"
+        for entry in data.activity
+    )
+    activity_block = (
+        '<h3 class="subhead">Launcher activity</h3>'
+        f'<ul class="activity-list">{activity}</ul>'
+        if activity
+        else '<p class="empty">No launcher activity found.</p>'
+    )
+    return _panel(
+        "Health",
+        monitor + task_table + activity_block,
+        "Task Scheduler and launcher log are read-only probes.",
+    )
+
+
+def _panel(title: str, body: str, sub: str | None = None) -> str:
+    subtitle = f'<p class="panel-sub">{_e(sub)}</p>' if sub else ""
+    return (
+        '<section class="panel">'
+        f'<header class="panel-head"><h2>{_e(title)}</h2>{subtitle}</header>'
+        f'<div class="panel-body">{body}</div>'
+        "</section>"
+    )
+
+
+def _row(label: str, value: str, detail: str) -> str:
+    detail_html = (
+        f"<small>{_e(detail)}</small>" if detail else ""
+    )
+    return (
+        '<div class="data-row"><span>'
+        + _e(label)
+        + "</span><strong>"
+        + _e(value)
+        + detail_html
+        + "</strong></div>"
+    )
+
+
+def _obj(value: object) -> dict[str, Any]:
+    return value if isinstance(value, dict) else {}
+
+
+def _macro_map(value: object) -> dict[str, dict[str, Any]]:
+    if not isinstance(value, list):
+        return {}
+    return {
+        str(item.get("key")): item
+        for item in value
+        if isinstance(item, dict) and item.get("key")
+    }
+
+
+def _empty_row(columns: int) -> str:
+    return (
+        f'<tr><td colspan="{columns}" class="empty">'
+        "No data available.</td></tr>"
+    )
+
+
+def _hit_text(stats: OutcomeStats) -> str:
+    if stats.hit_rate is None:
+        return "no directional calls"
+    return (
+        f"hit {stats.directional_hits}/{stats.directional_samples} "
+        f"({stats.hit_rate * 100.0:.1f}%)"
+    )
+
+
+def _verdict(outcome: SnapshotOutcome) -> str:
+    if outcome.status != "complete":
+        return outcome.error or "not available yet"
+    if outcome.directional_correct is True:
+        return "hit"
+    if outcome.directional_correct is False:
+        return "miss"
+    return "no directional call"
+
+
+def _severity_class(value: str) -> str:
+    return {"high": "negative", "medium": "warning", "low": "neutral"}.get(
+        value, "muted"
+    )
+
+
+def _move_class(value: object) -> str:
+    if isinstance(value, (int, float)):
+        if value > 0:
+            return "positive"
+        if value < 0:
+            return "negative"
+    return "neutral"
+
+
+def _fmt_time(value: object) -> str:
+    if value is None:
+        return "n/a"
+    if isinstance(value, datetime):
+        dt = value
+    else:
+        text = str(value).strip()
+        if not text:
+            return "n/a"
+        if "T" not in text and " " not in text:
+            return text
+        try:
+            dt = datetime.fromisoformat(text.replace("Z", "+00:00"))
+        except ValueError:
+            return text
+    if dt.tzinfo is None:
+        dt = dt.replace(tzinfo=timezone.utc)
+    return dt.astimezone().strftime("%Y-%m-%d %H:%M")
+
+
+def _num(value: object, digits: int = 2) -> str:
+    if isinstance(value, (int, float)) and not isinstance(value, bool):
+        return f"{value:,.{digits}f}"
+    return "n/a"
+
+
+def _pct(value: object, digits: int = 2) -> str:
+    if isinstance(value, (int, float)) and not isinstance(value, bool):
+        return f"{value:+.{digits}f}%"
+    return "n/a"
+
+
+def _bps(value: object) -> str:
+    if isinstance(value, (int, float)) and not isinstance(value, bool):
+        return f"{value:+.1f} bps"
+    return "n/a"
+
+
+def _short(value: object, limit: int = 72) -> str:
+    text = str(value or "").strip()
+    return text if len(text) <= limit else text[: limit - 1] + "..."
+
+
+def _iso(value: datetime | None) -> str | None:
+    return value.isoformat() if value is not None else None
+
+
+def _optional_iso(value: datetime | None) -> str | None:
+    return value.isoformat() if value is not None else None
+
+
+def _e(value: object) -> str:
+    return html.escape(str(value), quote=True)
+
+
+__all__ = ["render_dashboard"]

@@ -4,6 +4,14 @@ Append-only. Newest under "Unreleased".
 
 ## Unreleased
 
+### 2026-12-09 - Phase 1: read-only local dashboard
+- Added `jarvis_ext/ui/`: `DashboardData` assembly, server-rendered HTML, CSS, and a stdlib `ThreadingHTTPServer` bound to IPv4 loopback. No FastAPI/uvicorn dependency and no external assets, fonts, or CDNs.
+- Added `jarvis dashboard [--host 127.0.0.1] [--port 8765] [--refresh-seconds 20]` with `/`, `/api/dashboard.json`, `/static/dashboard.css`, and `/healthz`.
+- The dashboard reads local snapshot history, stored outcomes, alert conditions, monitor state, Windows task health, and launcher activity. It is read-only: it never fetches data, changes bias/confidence/WAIT, sends alerts, or executes trades.
+- Rendered snapshot, news, calendar, evidence, change, and error text is HTML-escaped; responses send CSP, `nosniff`, `X-Frame-Options: DENY`, and no-referrer headers.
+- Added `AlertCondition.severity`/`record_id` to the public state view and `AlertStateStore.list_conditions()` for newest-first dashboard reads.
+- Added 9 dashboard tests; 340 pytest tests pass; `scripts/check.ps1` passes. Visual smoke-checked with headless Edge at 1440 px and 500 px; the 390 px Edge capture is limited by Edge's minimum layout width, not the dashboard.
+
 ### 2026-12-09 - Phase 1: automatic review catch-up verified
 - `JARVIS Gold Outcome Review` missed its 07:00 slot while the laptop was unavailable; `StartWhenAvailable` caught up at 13:33 local (`LastTaskResult=0`, `NumberOfMissedRuns=0`).
 - The catch-up stored 78 outcome rows across all 39 snapshots: 23 complete `+1d`, 16 pending `+1d`, and 39 pending `+5d`; no snapshot is unreviewed.

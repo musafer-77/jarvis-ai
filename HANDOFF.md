@@ -13,7 +13,7 @@ Before changing code, verify the current state:
 .\scripts\check.ps1
 ```
 
-Expected: `331 passed`, ruff clean, compileall clean. The script sets `PYTHONPATH`, compiles, lints, and runs pytest. `python -m pytest tests -q` is also valid; the vendored `openjarvis` tests need optional dependencies that are not installed, so keep the test path scoped to `tests/`.
+Expected: `340 passed`, ruff clean, compileall clean. The script sets `PYTHONPATH`, compiles, lints, and runs pytest. `python -m pytest tests -q` is also valid; the vendored `openjarvis` tests need optional dependencies that are not installed, so keep the test path scoped to `tests/`.
 
 Live health:
 
@@ -24,12 +24,13 @@ Get-ScheduledTaskInfo -TaskName "JARVIS Gold Outcome Review"
 Get-Content "$env:LOCALAPPDATA\JARVIS\scheduled-tasks.log" -Tail 20
 ```
 
-## Current state (2026-12-09 13:45 IST)
-- Last commits: `f92e0b0` docs verified catch-up; `db4a1ec` docs hash follow-up; `9182ee5` docs pickup refresh; `bdbf10f` scheduled-task review fixes; `9723702` hidden scheduled tasks + daily outcome refresh. Worktree clean.
-- `.\scripts\check.ps1`: 331 passed, ruff and compileall clean.
-- Monitor: 39 history records, 4/700 credits today, last success `2026-12-09T07:56:31+00:00`, last attempt `2026-12-09T08:00:19+00:00`, next due `2026-12-09T08:26:31+00:00`, 0 pending alerts. Latest #39 is `no_clear_direction/low`, sideways.
-- Tasks: both `LastTaskResult=0`. `JARVIS Gold Monitor` next runs 13:45 local. `JARVIS Gold Outcome Review` missed its 07:00 slot while the laptop was unavailable, then `StartWhenAvailable` caught up at 13:33 local; `NumberOfMissedRuns` is back to 0 and the next run is `2026-12-10 07:00` local.
-- Outcomes: 78 stored rows across all 39 snapshots (23 complete `+1d`, 16 pending `+1d`, 39 pending `+5d`, 0 completed `+5d`). No saved snapshot is unreviewed.
+## Current state (2026-12-09 14:25 IST)
+- Last commits: `9e802be` docs catch-up hash; `f92e0b0` docs verified catch-up; `db4a1ec` docs hash follow-up; `9182ee5` docs pickup refresh; `bdbf10f` scheduled-task review fixes; `9723702` hidden scheduled tasks + daily outcome refresh. Dashboard feature commit follows this docs update.
+- `.\scripts\check.ps1`: 340 passed, ruff and compileall clean.
+- Monitor: 40 history records, 8/700 credits today, last success `2026-12-09T14:00:08+00:00`, last attempt/error `2026-12-09T14:15:06+00:00`, next due about 14:30 local, 0 pending alerts. Latest #40 is `no_clear_direction/low`, sideways, close `3759.77`, `-0.88%`.
+- Tasks: both `LastTaskResult=0`. `JARVIS Gold Monitor` next runs about 14:30 local. `JARVIS Gold Outcome Review` caught up its missed 07:00 slot at 13:33 local; next run is `2026-12-10 07:00` local.
+- Outcomes: 78 stored rows across 39 snapshots (23 complete `+1d`, 16 pending `+1d`, 39 pending `+5d`, 0 completed `+5d`). Snapshot #40 was saved after the catch-up and is unreviewed until the next run.
+- Dashboard: `jarvis_ext/ui/` is implemented and tested; `python -m jarvis_ext dashboard` serves a read-only loopback UI at `http://127.0.0.1:8765/`. Visual smoke checks used headless Edge at 1440 px and 500 px.
 - Next decision: ask the user to choose outcome analytics vs the next approved slice. Do not start a different slice without user confirmation.
 
 ## Background and implemented system
@@ -42,9 +43,12 @@ Daily bars dated on or after `fetched_at` are excluded. The source currently inc
 are bar counts, not exchange-session days. 331 tests pass. The
 feature commit is `9465024`; code-review fixes are committed as `5af1914` and `b4ae613`. Hidden scheduled tasks and daily outcome refresh are committed as `9723702`, with review fixes in `bdbf10f`. Telegram live send remains unverified. Prior slices: `d9f681d` re-registration docs; `b3211cc` docs; `7ed9120` task verification + installer hardening; `80a8513` monitor/alerts; `0944a90` + `dcebe30` history; `e2b9097` post-release moves; `09a5f4b` + `4e2ba63` release surprises.
 
+## Dashboard (IMPLEMENTED)
+`jarvis_ext/ui/` is a read-only local dashboard on the standard-library `ThreadingHTTPServer`, not FastAPI. `jarvis dashboard [--host 127.0.0.1] [--port 8765] [--refresh-seconds 20]` serves server-rendered HTML at `/`, JSON at `/api/dashboard.json`, static CSS at `/static/dashboard.css`, and `/healthz`. It assembles recent snapshots and changes, the latest payload summary, stored outcome stats, alert conditions, monitor state/decision, Windows task health, and launcher-log activity. It never fetches data, changes state, sends alerts, or executes trades. Only IPv4 loopback is accepted; responses use CSP, `nosniff`, `X-Frame-Options: DENY`, and no-referrer headers. All snapshot/news/calendar/error text is HTML-escaped. Task health is probed with a hidden PowerShell `Get-ScheduledTaskInfo` call (30s in-process cache); launcher activity comes from `%LOCALAPPDATA%\JARVIS\scheduled-tasks.log`. Visual smoke-checked in headless Edge at 1440 px and 500 px; Edge's minimum layout width makes its 390 px capture unreliable as a responsive test.
+
 ## Next action
 1. Ask the user to choose outcome analytics (longer horizons, more symbols, pattern summaries, calibration) vs the next approved slice; do not start a different slice unprompted.
-2. Watch the next daily review (`2026-12-10 07:00` local) and confirm `LastTaskResult=0`; the first automatic catch-up succeeded at 13:33 on 2026-12-09.
+2. Watch the next daily review (`2026-12-10 07:00` local) and confirm `LastTaskResult=0` and that snapshot #40 is reviewed; the first automatic catch-up succeeded at 13:33 on 2026-12-09.
 3. Optional only: live Telegram send verification.
 
 ## Execution history
@@ -81,6 +85,7 @@ feature commit is `9465024`; code-review fixes are committed as `5af1914` and `b
 31. (Done) Hidden scheduled tasks + daily outcome refresh: `scripts/run-jarvis-task.pyw` runs under `pythonw.exe`; monitor action switched and re-registered; `JARVIS Gold Outcome Review` registered daily at 07:00 local with `--limit 500 --horizons 1,5 --save`; both `LastTaskResult=0`; launcher output at `%LOCALAPPDATA%\JARVIS\scheduled-tasks.log`; committed as `9723702`.
 32. (Done) Code-review fixes committed as `bdbf10f`: shared `scripts/scheduled-task-common.ps1`; launcher py_compile/ruff coverage in `scripts/check.ps1`; launcher log smoke test; both installers parse and pass `-WhatIf`; 331 tests pass.
 33. (Done) Verified the first automatic review catch-up: the 07:00 slot was missed while the laptop was unavailable, `StartWhenAvailable` ran it at 13:33 local (`LastTaskResult=0`, `NumberOfMissedRuns=0`), and `review outcomes --limit 500 --horizons 1,5 --save` stored 78 rows across all 39 snapshots.
+34. (Done) Read-only local dashboard: `jarvis_ext/ui/` data model, stdlib loopback server, escaped server-rendered HTML/CSS, `/api/dashboard.json`, `jarvis dashboard`, newest-first alert-condition listing, 9 tests, 340 total tests, headless-Edge visual smoke checks (ADR-031).
 
 ## Alert priority/escalation brief (implemented)
 - Build on `AlertPolicy`, `AlertService`, `AlertStateStore`, and `MonitorRunner`; do not change `gold_snapshot_v5` decision rules.
@@ -97,6 +102,7 @@ feature commit is `9465024`; code-review fixes are committed as `5af1914` and `b
 
 ## Suggested skills for next session
 - `implement` - for the next Phase 1 feature slice.
+- `ui-taste` - for dashboard polishing; the current UI is deliberately data-dense and follows the anti-slop rules.
 - `codebase-design` - when shaping adapters/tools.
 - `diagnosing-bugs` - when engine/model wiring misbehaves.
 - `code-review` - before committing a larger slice.
@@ -106,15 +112,15 @@ feature commit is `9465024`; code-review fixes are committed as `5af1914` and `b
 - Rules: `AGENTS.md`
 - Vision/constraints: `PROJECT_MASTER.md`
 - Plan: `ROADMAP.md`, `TASKS.md`
-- Decisions: `DECISIONS.md` (ADRs 001-030)
+- Decisions: `DECISIONS.md` (ADRs 001-031)
 - Runtime scripts: `scripts/start-llama-server.ps1`, `scripts/stop-llama-server.ps1`, `scripts/jarvis.ps1`, `scripts/run-jarvis-task.pyw`, `scripts/scheduled-task-common.ps1`, `scripts/install-monitor-task.ps1`, `scripts/install-review-task.ps1`
-- Extension: `jarvis_ext/`, `jarvis_ext/agents/gold.py`, `jarvis_ext/ta/`, `jarvis_ext/snapshot/{engine,types,surprises,reactions,run}.py`, `jarvis_ext/data/{calendar,news,releases,fred}.py`, `jarvis_ext/history/`, `jarvis_ext/review/`, `jarvis_ext/monitor/` (`schedule.py`, `state.py`, `runner.py`), `jarvis_ext/alerts/`, `config/jarvis.toml`, `tests/`
+- Extension: `jarvis_ext/`, `jarvis_ext/agents/gold.py`, `jarvis_ext/ta/`, `jarvis_ext/snapshot/{engine,types,surprises,reactions,run}.py`, `jarvis_ext/data/{calendar,news,releases,fred}.py`, `jarvis_ext/history/`, `jarvis_ext/review/`, `jarvis_ext/monitor/` (`schedule.py`, `state.py`, `runner.py`), `jarvis_ext/alerts/`, `jarvis_ext/ui/` (`data.py`, `health.py`, `render.py`, `server.py`, `static/dashboard.css`), `config/jarvis.toml`, `tests/` (including `test_dashboard.py`)
 - Findings: `RESEARCH.md`
 - State: `PROGRESS.md`, `TODO.md`
 - Foundation (vendored): `openjarvis/`
 
 ## Decisions already locked
-LFM3-1.7B-Uncensored - llama.cpp - FRED primary yields + Yahoo fallback - DXY proxy (DX-Y.NYB primary, DTWEXBGS planned fallback) - WorldMonitor on-demand API - Twelve Data free tier - Telegram optional, disabled by default - pure-Python deterministic TA - ShowMyTrades primary calendar + FXMacroData USD fallback - deterministic scheduled-event risk - daily decision + weekly/4H context - RSS-first news context, optional GDELT, never a veto - keyless biquote release surprises, context only (`gold_snapshot_v4`) - observed post-release moves from 15-minute bars, context only (`gold_snapshot_v5`) - local SQLite snapshot history (opt-in, offline, ADR-024) - Windows Task Scheduler monitor + local-first high-severity alerts (ADR-025) - adaptive session-aware scheduling with event hot windows and a daily credit budget (ADR-026) - Gold specialist agent with one deterministic prefetch and one model explanation, not the default agent (ADR-028) - snapshot outcome review as local, deterministic, opt-in analytics outside the decision path (ADR-029) - hidden `pythonw.exe` scheduled tasks plus a daily 07:00 outcome refresh outside the decision path (ADR-030) - docs set of 12.
+LFM3-1.7B-Uncensored - llama.cpp - FRED primary yields + Yahoo fallback - DXY proxy (DX-Y.NYB primary, DTWEXBGS planned fallback) - WorldMonitor on-demand API - Twelve Data free tier - Telegram optional, disabled by default - pure-Python deterministic TA - ShowMyTrades primary calendar + FXMacroData USD fallback - deterministic scheduled-event risk - daily decision + weekly/4H context - RSS-first news context, optional GDELT, never a veto - keyless biquote release surprises, context only (`gold_snapshot_v4`) - observed post-release moves from 15-minute bars, context only (`gold_snapshot_v5`) - local SQLite snapshot history (opt-in, offline, ADR-024) - Windows Task Scheduler monitor + local-first high-severity alerts (ADR-025) - adaptive session-aware scheduling with event hot windows and a daily credit budget (ADR-026) - Gold specialist agent with one deterministic prefetch and one model explanation, not the default agent (ADR-028) - snapshot outcome review as local, deterministic, opt-in analytics outside the decision path (ADR-029) - hidden `pythonw.exe` scheduled tasks plus a daily 07:00 outcome refresh outside the decision path (ADR-030) - read-only loopback dashboard on the Python stdlib, no FastAPI, no external assets (ADR-031) - docs set of 12.
 
 ## Watch-outs
 - 2 GB VRAM ceiling -> full offload `-ngl 99` is fastest; 32K ctx is tight (1861/2048 MiB), default to 16K.
@@ -142,4 +148,5 @@ hit rate as meaningful yet.
 - Adaptive monitor state is SQLite at `get_data_dir()/monitor_state.sqlite3` (or `JARVIS_MONITOR_STATE_DB`; repo-local paths are rejected). `[schedule]` defaults: base 30 minutes, hot 15, event window +/-120 minutes, stale 6 hours, error retry 15 minutes, 700 credits/day, 4 credits/run. First run always fetches; the approved due order is first run, hot, closed, budget, error backoff, force, stale, base, so hot/closed can run while the budget is exhausted; the budget gates the remaining open-market runs. `--force` overrides interval/session/hot/stale but not the budget or a recent error backoff. Credits are recorded as the configured `credits_per_run` estimate. Event windows come from the latest saved snapshot payload, so a newly announced event may wait until the next run. Session time uses `zoneinfo`; if IANA data is missing, a deterministic US DST fallback is used.
 - A first `monitor run` failed with "Twelve Data could not be reached" and succeeded on immediate retry; treat a single transient network failure as retryable, but repeated failures as a data-source outage. The scheduled task has no automatic retry beyond the next heartbeat (15 minutes).
 - The Gold agent is explicit (`ask --agent gold`), never the default. It executes exactly one `gold_snapshot` call; missing/failed/unreadable snapshots stop before the model. A valid snapshot gets one model call at temperature 0.2 with the JSON as the only source of truth; empty/failed generation falls back to deterministic summary text. It is analysis-only and must not invent contradictions when `contradictions` is empty or speculate beyond `event_risk`/`could_change`/`watch_next`. It requires a running llama-server for the explanation; the snapshot tool alone does not.
+- The dashboard is read-only and loopback-only: `jarvis dashboard` binds an IPv4 loopback address, serves stdlib-rendered HTML plus `/api/dashboard.json` and static CSS, and has no fetch/alert/trade actions. It reads local snapshot/outcome/alert/monitor/task/log state only. Task health uses a hidden PowerShell probe with a 30s cache; the launcher log path is `%LOCALAPPDATA%\JARVIS\scheduled-tasks.log`. All untrusted text is escaped and responses send CSP, `nosniff`, `X-Frame-Options: DENY`, and no-referrer headers. Do not add CDNs, external fonts/images, or write endpoints without a new ADR.
 - No trade execution, ever.

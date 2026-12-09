@@ -1,0 +1,157 @@
+"""Read-only dashboard types."""
+
+from __future__ import annotations
+
+from dataclasses import asdict, dataclass
+from typing import Any
+
+from jarvis_ext.alerts.state import AlertCondition
+from jarvis_ext.history.types import (
+    SnapshotChange,
+    SnapshotHistoryRecord,
+    SnapshotOutcome,
+)
+from jarvis_ext.monitor.config import MonitorConfig
+from jarvis_ext.monitor.schedule import ScheduleDecision
+from jarvis_ext.monitor.state import MonitorState
+from jarvis_ext.review.types import OutcomeStats
+
+
+class DashboardError(RuntimeError):
+    """Raised when dashboard data cannot be assembled."""
+
+
+@dataclass(frozen=True, slots=True)
+class AlertOverview:
+    conditions: tuple[AlertCondition, ...] = ()
+    condition_count: int = 0
+    pending_count: int = 0
+    last_sent_at: str | None = None
+    telegram_enabled: bool = False
+
+    def to_dict(self) -> dict[str, object]:
+        return {
+            "conditions": [
+                {
+                    "fingerprint": condition.fingerprint,
+                    "first_seen_at": condition.first_seen_at.isoformat(),
+                    "last_seen_at": condition.last_seen_at.isoformat(),
+                    "last_sent_at": (
+                        condition.last_sent_at.isoformat()
+                        if condition.last_sent_at
+                        else None
+                    ),
+                    "last_priority": condition.last_priority,
+                    "suppressed_count": condition.suppressed_count,
+                    "last_escalated_at": (
+                        condition.last_escalated_at.isoformat()
+                        if condition.last_escalated_at
+                        else None
+                    ),
+                    "severity": condition.severity,
+                    "record_id": condition.record_id,
+                }
+                for condition in self.conditions
+            ],
+            "condition_count": self.condition_count,
+            "pending_count": self.pending_count,
+            "last_sent_at": self.last_sent_at,
+            "telegram_enabled": self.telegram_enabled,
+        }
+
+
+@dataclass(frozen=True, slots=True)
+class TaskHealth:
+    name: str
+    last_run_at: str | None = None
+    last_result: int | None = None
+    next_run_at: str | None = None
+    missed_runs: int | None = None
+    error: str | None = None
+
+    @property
+    def ok(self) -> bool:
+        return (
+            self.error is None
+            and self.last_result is not None
+            and self.last_result == 0
+        )
+
+    def to_dict(self) -> dict[str, object]:
+        data = asdict(self)
+        data["ok"] = self.ok
+        return data
+
+
+@dataclass(frozen=True, slots=True)
+class ActivityEntry:
+    at: str
+    command: str
+
+    def to_dict(self) -> dict[str, object]:
+        return asdict(self)
+
+
+@dataclass(frozen=True, slots=True)
+class DashboardData:
+    generated_at: str
+    config: MonitorConfig
+    history_count: int
+    records: tuple[SnapshotHistoryRecord, ...]
+    latest_payload: dict[str, Any] | None
+    changes: tuple[SnapshotChange, ...]
+    outcomes: tuple[SnapshotOutcome, ...]
+    outcome_summary: dict[int, OutcomeStats]
+    alerts: AlertOverview
+    monitor_state: MonitorState
+    decision: ScheduleDecision
+    tasks: tuple[TaskHealth, ...] = ()
+    activity: tuple[ActivityEntry, ...] = ()
+    warnings: tuple[str, ...] = ()
+
+    @property
+    def latest(self) -> SnapshotHistoryRecord | None:
+        return self.records[0] if self.records else None
+
+    def to_dict(self) -> dict[str, object]:
+        return {
+            "generated_at": self.generated_at,
+            "config": self.config.to_dict(),
+            "history": {
+                "count": self.history_count,
+                "records": [
+                    record.to_dict() for record in self.records
+                ],
+                "latest": self.latest.to_dict() if self.latest else None,
+            },
+            "latest_payload": self.latest_payload,
+            "changes": [change.to_dict() for change in self.changes],
+            "outcomes": {
+                "summary": [
+                    {"horizon_days": horizon, **stats.to_dict()}
+                    for horizon, stats in sorted(
+                        self.outcome_summary.items()
+                    )
+                ],
+                "recent": [
+                    outcome.to_dict() for outcome in self.outcomes
+                ],
+            },
+            "alerts": self.alerts.to_dict(),
+            "monitor": {
+                "state": self.monitor_state.to_dict(),
+                "decision": self.decision.to_dict(),
+            },
+            "tasks": [task.to_dict() for task in self.tasks],
+            "activity": [entry.to_dict() for entry in self.activity],
+            "warnings": list(self.warnings),
+        }
+
+
+__all__ = [
+    "ActivityEntry",
+    "AlertOverview",
+    "DashboardData",
+    "DashboardError",
+    "TaskHealth",
+]

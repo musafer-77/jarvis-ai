@@ -1,0 +1,252 @@
+"""Assemble the local read-only JARVIS dashboard data."""
+
+from __future__ import annotations
+
+import json
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any, Callable
+
+from jarvis_ext.alerts import (
+    AlertError,
+    AlertStateStore,
+    default_alert_state_path,
+    telegram_configured,
+)
+from jarvis_ext.history import (
+    HistoryError,
+    SnapshotHistoryRecord,
+    SnapshotStore,
+    default_history_path,
+    detect_changes,
+)
+from jarvis_ext.monitor import (
+    MonitorError,
+    MonitorState,
+    MonitorStateStore,
+    SchedulingPolicy,
+    default_monitor_state_path,
+    load_monitor_config,
+)
+from jarvis_ext.review.engine import summarize_outcomes
+from jarvis_ext.ui.health import (
+    TASK_NAMES,
+    load_task_health,
+    read_activity,
+)
+from jarvis_ext.ui.types import (
+    ActivityEntry,
+    AlertOverview,
+    DashboardData,
+    DashboardError,
+    TaskHealth,
+)
+
+ROOT = Path(__file__).resolve().parents[2]
+CONFIG_PATH = ROOT / "config" / "jarvis.toml"
+RECENT_RECORD_LIMIT = 12
+OUTCOME_LIMIT = 1_000
+RECENT_CONDITION_LIMIT = 8
+RECENT_TASK_LIMIT = 8
+
+
+def load_dashboard(
+    *,
+    config_path: str | Path = CONFIG_PATH,
+    history_store: SnapshotStore | None = None,
+    alert_store: AlertStateStore | None = None,
+    monitor_state_store: MonitorStateStore | None = None,
+    now: Callable[[], datetime] | None = None,
+    task_loader: Callable[[], tuple[TaskHealth, ...]] | None = None,
+    activity_loader: Callable[[], tuple[ActivityEntry, ...]] | None = None,
+) -> DashboardData:
+    warnings: list[str] = []
+    clock = now or (lambda: datetime.now(timezone.utc))
+    generated_at = clock()
+    if generated_at.tzinfo is None:
+        generated_at = generated_at.replace(tzinfo=timezone.utc)
+
+    try:
+        config = load_monitor_config(config_path)
+    except ValueError as exc:
+        warnings.append(f"Configuration could not be loaded: {exc}")
+        from jarvis_ext.monitor.config import MonitorConfig
+
+        config = MonitorConfig()
+
+    history = history_store or _build_history_store(warnings)
+    records = ()
+    history_count = 0
+    if history is not None:
+        try:
+            records = history.list(limit=RECENT_RECORD_LIMIT)
+            history_count = history.count()
+        except (HistoryError, ValueError) as exc:
+            warnings.append(f"Snapshot history is unavailable: {exc}")
+
+    changes = (
+        detect_changes(records[1], records[0])
+        if len(records) >= 2
+        else ()
+    )
+    latest_payload = _latest_payload(records[0] if records else None, warnings)
+
+    outcomes = ()
+    outcome_summary = {}
+    if history is not None:
+        try:
+            outcomes = history.list_outcomes(limit=OUTCOME_LIMIT)
+            outcome_summary = summarize_outcomes(outcomes)
+        except (HistoryError, ValueError) as exc:
+            warnings.append(f"Outcome history is unavailable: {exc}")
+
+    alerts = _build_alerts(
+        alert_store or _build_alert_store(warnings),
+        warnings,
+    )
+    monitor = _build_monitor(monitor_state_store, warnings)
+    try:
+        decision = SchedulingPolicy(config.schedule).evaluate(
+            now=generated_at,
+            state=monitor,
+            latest=records[0] if records else None,
+        )
+    except (MonitorError, ValueError) as exc:
+        raise DashboardError(
+            f"monitor schedule could not be evaluated: {exc}"
+        ) from exc
+
+    tasks = _build_tasks(task_loader, warnings)
+    activity = _build_activity(activity_loader, warnings)
+    return DashboardData(
+        generated_at=generated_at.isoformat(timespec="seconds"),
+        config=config,
+        history_count=history_count,
+        records=records,
+        latest_payload=latest_payload,
+        changes=changes,
+        outcomes=outcomes,
+        outcome_summary=outcome_summary,
+        alerts=alerts,
+        monitor_state=monitor,
+        decision=decision,
+        tasks=tasks,
+        activity=activity,
+        warnings=tuple(warnings),
+    )
+
+
+def _build_history_store(warnings: list[str]) -> SnapshotStore | None:
+    try:
+        return SnapshotStore(default_history_path())
+    except (HistoryError, ValueError) as exc:
+        warnings.append(f"Snapshot history path is unavailable: {exc}")
+        return None
+
+
+def _build_alert_store(warnings: list[str]) -> AlertStateStore | None:
+    try:
+        return AlertStateStore(default_alert_state_path())
+    except (AlertError, ValueError) as exc:
+        warnings.append(f"Alert state path is unavailable: {exc}")
+        return None
+
+
+def _build_alerts(
+    store: AlertStateStore | None,
+    warnings: list[str],
+) -> AlertOverview:
+    if store is None:
+        return AlertOverview()
+    try:
+        conditions = store.list_conditions(limit=RECENT_CONDITION_LIMIT)
+        condition_count = store.condition_count()
+        pending_count = store.pending_count()
+        last_sent = store.latest_sent_at()
+    except (AlertError, ValueError) as exc:
+        warnings.append(f"Alert state is unavailable: {exc}")
+        return AlertOverview()
+    return AlertOverview(
+        conditions=conditions,
+        condition_count=condition_count,
+        pending_count=pending_count,
+        last_sent_at=last_sent.isoformat() if last_sent else None,
+        telegram_enabled=telegram_configured(),
+    )
+
+
+def _build_monitor(
+    store: MonitorStateStore | None,
+    warnings: list[str],
+) -> MonitorState:
+    if store is None:
+        try:
+            store = MonitorStateStore(default_monitor_state_path())
+        except (MonitorError, ValueError) as exc:
+            warnings.append(f"Monitor state path is unavailable: {exc}")
+            return MonitorState()
+    try:
+        return store.load()
+    except (MonitorError, ValueError) as exc:
+        warnings.append(f"Monitor state is unavailable: {exc}")
+        return MonitorState()
+
+
+def _latest_payload(
+    record: SnapshotHistoryRecord | None,
+    warnings: list[str],
+) -> dict[str, Any] | None:
+    if record is None:
+        return None
+    try:
+        payload = json.loads(record.payload_json)
+    except (TypeError, json.JSONDecodeError) as exc:
+        warnings.append(f"Latest snapshot payload is invalid: {exc}.")
+        return None
+    if not isinstance(payload, dict):
+        warnings.append("Latest snapshot payload is not an object.")
+        return None
+    return payload
+
+
+def _build_tasks(
+    loader: Callable[[], tuple[TaskHealth, ...]] | None,
+    warnings: list[str],
+) -> tuple[TaskHealth, ...]:
+    if loader is None:
+        try:
+            return load_task_health(TASK_NAMES)
+        except Exception as exc:
+            warnings.append(f"Task health is unavailable: {exc}.")
+            return tuple(
+                TaskHealth(name=name, error="Task health is unavailable.")
+                for name in TASK_NAMES
+            )
+    try:
+        return loader()
+    except Exception as exc:
+        warnings.append(f"Task health is unavailable: {exc}.")
+        return ()
+
+
+def _build_activity(
+    loader: Callable[[], tuple[ActivityEntry, ...]] | None,
+    warnings: list[str],
+) -> tuple[ActivityEntry, ...]:
+    if loader is None:
+        try:
+            return read_activity(limit=RECENT_TASK_LIMIT)
+        except Exception as exc:
+            warnings.append(f"Launcher activity is unavailable: {exc}.")
+            return ()
+    try:
+        return loader()
+    except Exception as exc:
+        warnings.append(f"Launcher activity is unavailable: {exc}.")
+        return ()
+
+
+__all__ = [
+    "CONFIG_PATH",
+    "load_dashboard",
+]

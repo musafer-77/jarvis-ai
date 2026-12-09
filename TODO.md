@@ -3,8 +3,9 @@
 Granular, current work. Phase-level view in `TASKS.md`. Updated every feature.
 
 ## Now
-- [x] Verified the missed review: the `2026-12-09 07:00` slot was missed while the laptop was unavailable, `StartWhenAvailable` caught up at 13:33 local (`LastTaskResult=0`), and 78 outcomes now cover all 39 snapshots.
-- [ ] Confirm the `2026-12-10 07:00` review result; `WakeToRun` is false, so 07:00 is best-effort while asleep.
+- [x] Verified the missed review: the `2026-12-09 07:00` slot was missed while the laptop was unavailable, `StartWhenAvailable` caught up at 13:33 local (`LastTaskResult=0`), and 78 outcomes now cover snapshots #1-39.
+- [x] Added the read-only local dashboard (`jarvis dashboard`): snapshots, changes, outcomes, alerts, monitor state, task health, launcher activity, JSON/API, loopback-only, escaped text, and 9 tests; 340 tests pass.
+- [ ] Confirm the `2026-12-10 07:00` review result and snapshot #40 review; `WakeToRun` is false, so 07:00 is best-effort while asleep.
 - [ ] Decide the next slice: deepen outcome analytics (longer horizons, additional symbols, pattern summaries, calibration) or take the next approved slice. Ask the user first.
 - [ ] Keep the monitor on its hidden 15-minute heartbeat; do not reintroduce a visible console.
 
@@ -52,6 +53,7 @@ Granular, current work. Phase-level view in `TASKS.md`. Updated every feature.
 - [x] Gold specialist agent: deterministic one-shot `gold_snapshot` prefetch + one model explanation, honest errors/fallback, `ask --agent gold` (ADR-028)
 - [x] Snapshot outcome tracking/review: deterministic `+1d`/`+5d` measurement, complete/pending/unavailable, directional hit rate for buy/sell only, schema v2 `snapshot_outcomes`, opt-in `review outcomes --save` (ADR-029)
 - [x] Hidden scheduled tasks: `pythonw.exe` launcher, monitor action switched, daily `JARVIS Gold Outcome Review` task at 07:00 with `review outcomes --save` (ADR-030)
+- [x] Read-only local dashboard: stdlib loopback HTTP server, server-rendered HTML/CSS, `/api/dashboard.json`, snapshot/outcome/alert/monitor/task-health/activity views, escaped text, CSP, 9 tests (ADR-031)
 - [ ] Live Telegram send verification (optional; sink contract tested with a fake channel)
 - [ ] Release revisions and causal reaction attribution (deferred)
 - [ ] Resolve ShowMyTrades attribution and FXMacroData ToS questions (`OPEN_QUESTIONS` #13/#14)
@@ -63,7 +65,7 @@ Granular, current work. Phase-level view in `TASKS.md`. Updated every feature.
 - [ ] News verification, sentiment, corroboration, and investigation
 - [ ] Release revisions and causal reaction attribution (actual-vs-forecast and observed moves are implemented)
 - [ ] Remaining specialist agents (Forex/USD/News/Econ/Fed/Risk/Regime/Global) + master synthesis
-- [ ] Dashboard
+- [ ] Dashboard chat/actions, desktop alerts, and richer visualizations (read-only local dashboard is implemented)
 - [ ] Companion mode
 - [ ] WorldMonitor integration
 - [ ] Voice / computer-use / ICT-SMC research

@@ -25,7 +25,7 @@ hardware/model loop → OpenJarvis config → data adapters → deterministic to
 | 10 | Global intelligence (WorldMonitor integration, timelines, corroboration) | PLANNED |
 | 11 | Master orchestrator (agent selection, synthesis, confidence, alerts) | PLANNED |
 | 12 | Alerting (Telegram, priorities, dedup, cooldowns, escalation, history) | **IN PROGRESS** (local JSONL log + optional Telegram, priority tiers/routing, per-tier cooldowns, persistent escalation, dedup/retry, adaptive session-aware scheduling; desktop delivery/history PLANNED) |
-| 13 | Dashboard (market, news, events, FedWatch, alerts, chat, health) | PLANNED |
+| 13 | Dashboard (market, news, events, FedWatch, alerts, chat, health) | **IN PROGRESS** (read-only local dashboard with snapshots/outcomes/alerts/monitor/task health IMPLEMENTED; chat/actions/charts/FedWatch/desktop alerts PLANNED) |
 | 14 | Companion mode (personality, tools, research, planning, memory) | PLANNED |
 | 15 | Memory & intelligence review (history, outcomes, pattern eval) | **IN PROGRESS** (local snapshot history + deterministic outcome review; deeper pattern analytics/calibration PLANNED) |
 | 16 | Advanced (voice, wake word, computer use, ICT/SMC, backtesting, replay) | PLANNED |
@@ -45,8 +45,9 @@ hardware/model loop → OpenJarvis config → data adapters → deterministic to
 11. (Done) Gold specialist agent: one deterministic `gold_snapshot` prefetch, one model explanation, honest errors/fallback, explicit `ask --agent gold` (ADR-028).
 12. (Done) Snapshot outcome review: deterministic `+1d`/`+5d` bar outcomes, complete/pending/unavailable, directional hit rate for buy/sell only, schema v2 `snapshot_outcomes`, opt-in `review outcomes --save` (ADR-029).
 13. (Done) Hidden scheduled tasks + daily outcome refresh: `pythonw.exe` launcher, console-free 15-minute monitor, and a separate 07:00 daily review task using `review outcomes --save` (ADR-030).
-14. (Done) Verified the missed `JARVIS Gold Outcome Review` run: `StartWhenAvailable` caught up at 13:33 local on 2026-12-09 (`LastTaskResult=0`, `NumberOfMissedRuns=0`), and 78 outcomes now cover all 39 snapshots.
-15. (Next) User decision: deepen outcome analytics (longer horizons, more symbols, pattern summaries, calibration) or take the next approved slice. Do not start without confirmation.
+14. (Done) Verified the missed `JARVIS Gold Outcome Review` run: `StartWhenAvailable` caught up at 13:33 local on 2026-12-09 (`LastTaskResult=0`, `NumberOfMissedRuns=0`), and 78 outcomes now cover snapshots #1-39.
+15. (Done) Read-only local dashboard: stdlib loopback server, escaped server-rendered HTML/CSS, `/api/dashboard.json`, snapshots/outcomes/alerts/monitor/task-health/activity views, 9 tests (ADR-031).
+16. (Next) User decision: deepen outcome analytics (longer horizons, more symbols, pattern summaries, calibration) or take the next approved slice. Do not start without confirmation.
 
 ## First milestone (v0) — why
 

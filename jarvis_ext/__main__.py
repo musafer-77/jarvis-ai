@@ -707,6 +707,30 @@ def _report_alerts(alerts: object | None) -> None:
             print(f"{label} {item.sink}: {state}", file=sys.stderr)
 
 
+def _cmd_dashboard(args: argparse.Namespace) -> int:
+    from jarvis_ext.ui import DashboardError, DashboardServer
+
+    try:
+        server = DashboardServer(
+            host=args.host,
+            port=args.port,
+            refresh_seconds=args.refresh_seconds,
+        )
+        server.bind()
+    except (DashboardError, OSError, ValueError) as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
+    print(f"JARVIS dashboard: {server.url}")
+    print("Read-only local UI. Press Ctrl+C to stop.")
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        print("\nStopped.", file=sys.stderr)
+    finally:
+        server.close()
+    return 0
+
+
 def _cmd_ask(args: argparse.Namespace) -> int:
     from openjarvis import Jarvis
 
@@ -880,6 +904,14 @@ def main(argv: list[str] | None = None) -> int:
         "--format", choices=["text", "json"], default="text"
     )
     monitor_status.set_defaults(func=_cmd_monitor_status)
+
+    dashboard = sub.add_parser(
+        "dashboard", help="Serve the read-only local dashboard"
+    )
+    dashboard.add_argument("--host", default="127.0.0.1")
+    dashboard.add_argument("--port", type=int, default=8765)
+    dashboard.add_argument("--refresh-seconds", type=float, default=20.0)
+    dashboard.set_defaults(func=_cmd_dashboard)
 
     ask = sub.add_parser("ask", help="Ask the local model")
     ask.add_argument("query")
