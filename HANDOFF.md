@@ -24,12 +24,12 @@ Get-ScheduledTaskInfo -TaskName "JARVIS Gold Outcome Review"
 Get-Content "$env:LOCALAPPDATA\JARVIS\scheduled-tasks.log" -Tail 20
 ```
 
-## Current state (2026-12-09 14:25 IST)
-- Last commits: `ae15511` read-only local dashboard; `9e802be` docs catch-up hash; `f92e0b0` docs verified catch-up; `db4a1ec` docs hash follow-up; `9182ee5` docs pickup refresh; `bdbf10f` scheduled-task review fixes; `9723702` hidden scheduled tasks + daily outcome refresh.
+## Current state (2026-12-09 14:39 IST)
+- Last commits: `4225b8b` dashboard commit hash docs; `ae15511` read-only local dashboard; `9e802be` docs catch-up hash; `f92e0b0` docs verified catch-up; `db4a1ec` docs hash follow-up; `9182ee5` docs pickup refresh; `bdbf10f` scheduled-task review fixes; `9723702` hidden scheduled tasks + daily outcome refresh.
 - `.\scripts\check.ps1`: 340 passed, ruff and compileall clean.
-- Monitor: 40 history records, 8/700 credits today, last success `2026-12-09T14:00:08+00:00`, last attempt/error `2026-12-09T14:15:06+00:00`, next due about 14:30 local, 0 pending alerts. Latest #40 is `no_clear_direction/low`, sideways, close `3759.77`, `-0.88%`.
-- Tasks: both `LastTaskResult=0`. `JARVIS Gold Monitor` next runs about 14:30 local. `JARVIS Gold Outcome Review` caught up its missed 07:00 slot at 13:33 local; next run is `2026-12-10 07:00` local.
-- Outcomes: 78 stored rows across 39 snapshots (23 complete `+1d`, 16 pending `+1d`, 39 pending `+5d`, 0 completed `+5d`). Snapshot #40 was saved after the catch-up and is unreviewed until the next run.
+- Monitor: 41 history records, 12/700 credits today, 3 runs today, last success/attempt `2026-12-09T09:00:08+00:00` (`14:30 IST`), next due `09:30Z` (`15:00 IST`), 0 pending alerts, 3 alert conditions. Latest #41 is `no_clear_direction/low`, sideways. Last error remains `2026-12-07T11:40:51+00:00`.
+- Tasks: both `LastTaskResult=0`. `JARVIS Gold Monitor` last ran `14:30:06`, next runs about 14:45 local. `JARVIS Gold Outcome Review` caught up its missed 07:00 slot at 13:33 local; next run is `2026-12-10 07:00` local.
+- Outcomes: 78 stored rows across 39 snapshots (23 complete `+1d`, 16 pending `+1d`, 39 pending `+5d`, 0 completed `+5d`). Snapshots #40-41 were saved after the catch-up and are unreviewed until the next run.
 - Dashboard: `jarvis_ext/ui/` is implemented and tested; `python -m jarvis_ext dashboard` serves a read-only loopback UI at `http://127.0.0.1:8765/`. Visual smoke checks used headless Edge at 1440 px and 500 px.
 - Next decision: ask the user to choose outcome analytics vs the next approved slice. Do not start a different slice without user confirmation.
 
@@ -48,7 +48,7 @@ feature commit is `9465024`; code-review fixes are committed as `5af1914` and `b
 
 ## Next action
 1. Ask the user to choose outcome analytics (longer horizons, more symbols, pattern summaries, calibration) vs the next approved slice; do not start a different slice unprompted.
-2. Watch the next daily review (`2026-12-10 07:00` local) and confirm `LastTaskResult=0` and that snapshot #40 is reviewed; the first automatic catch-up succeeded at 13:33 on 2026-12-09.
+2. Watch the next daily review (`2026-12-10 07:00` local) and confirm `LastTaskResult=0` and that snapshots #40-41 are reviewed; the first automatic catch-up succeeded at 13:33 on 2026-12-09.
 3. Optional only: live Telegram send verification.
 
 ## Execution history
