@@ -10,7 +10,7 @@ Append-only. Newest under "Unreleased".
 - The dashboard reads local snapshot history, stored outcomes, alert conditions, monitor state, Windows task health, and launcher activity. It is read-only: it never fetches data, changes bias/confidence/WAIT, sends alerts, or executes trades.
 - Rendered snapshot, news, calendar, evidence, change, and error text is HTML-escaped; responses send CSP, `nosniff`, `X-Frame-Options: DENY`, and no-referrer headers.
 - Added `AlertCondition.severity`/`record_id` to the public state view and `AlertStateStore.list_conditions()` for newest-first dashboard reads.
-- Added 9 dashboard tests; 340 pytest tests pass; `scripts/check.ps1` passes. Visual smoke-checked with headless Edge at 1440 px and 500 px; the 390 px Edge capture is limited by Edge's minimum layout width, not the dashboard.
+- Added 9 dashboard tests; 340 pytest tests pass; `scripts/check.ps1` passes. Visual smoke-checked with headless Edge at 1440 px and 500 px; the 390 px Edge capture is limited by Edge's minimum layout width, not the dashboard. Committed as `ae15511`.
 
 ### 2026-12-09 - Phase 1: automatic review catch-up verified
 - `JARVIS Gold Outcome Review` missed its 07:00 slot while the laptop was unavailable; `StartWhenAvailable` caught up at 13:33 local (`LastTaskResult=0`, `NumberOfMissedRuns=0`).
