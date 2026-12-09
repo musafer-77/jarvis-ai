@@ -9,7 +9,7 @@ Append-only. Newest under "Unreleased".
 - Recorded the review-task miss: `JARVIS Gold Outcome Review` did not run at `2026-12-09 07:00` despite `StartWhenAvailable` (`NumberOfMissedRuns=1`), so snapshots #30-39 remain unreviewed; next run is `2026-12-10 07:00`.
 - Clarified current task actions and dates: both tasks run hidden through `pythonw.exe`; the 2026-12-06 heartbeat registration is historical; ADR-030 supersedes the PowerShell action, not the schedule.
 - Added the shared-history concurrency caveat: the 07:00 review can overlap a monitor heartbeat, and WAL plus `busy_timeout=5000` is the only mitigation.
-- Added the actual next action: investigate or trigger the missed review, then ask the user to choose outcome analytics vs the next approved slice.
+- Added the actual next action: investigate or trigger the missed review, then ask the user to choose outcome analytics vs the next approved slice. Committed as `9182ee5`.
 
 ### 2026-12-07 - Phase 1: snapshot outcome review
 - Added `jarvis_ext/review/`: `OutcomeParameters`, `OutcomeEngine`, text/JSON rendering, horizon parsing, summary by horizon, and grouping by bias/confidence/regime/event risk.
