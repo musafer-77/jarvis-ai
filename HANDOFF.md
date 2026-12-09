@@ -25,7 +25,7 @@ Get-Content "$env:LOCALAPPDATA\JARVIS\scheduled-tasks.log" -Tail 20
 ```
 
 ## Current state (2026-12-09 14:39 IST)
-- Last commits: `4225b8b` dashboard commit hash docs; `ae15511` read-only local dashboard; `9e802be` docs catch-up hash; `f92e0b0` docs verified catch-up; `db4a1ec` docs hash follow-up; `9182ee5` docs pickup refresh; `bdbf10f` scheduled-task review fixes; `9723702` hidden scheduled tasks + daily outcome refresh.
+- Last commits: `1ce6652` live monitor state docs; `4225b8b` dashboard commit hash docs; `ae15511` read-only local dashboard; `9e802be` docs catch-up hash; `f92e0b0` docs verified catch-up; `db4a1ec` docs hash follow-up; `9182ee5` docs pickup refresh; `bdbf10f` scheduled-task review fixes; `9723702` hidden scheduled tasks + daily outcome refresh.
 - `.\scripts\check.ps1`: 340 passed, ruff and compileall clean.
 - Monitor: 41 history records, 12/700 credits today, 3 runs today, last success/attempt `2026-12-09T09:00:08+00:00` (`14:30 IST`), next due `09:30Z` (`15:00 IST`), 0 pending alerts, 3 alert conditions. Latest #41 is `no_clear_direction/low`, sideways. Last error remains `2026-12-07T11:40:51+00:00`.
 - Tasks: both `LastTaskResult=0`. `JARVIS Gold Monitor` last ran `14:30:06`, next runs about 14:45 local. `JARVIS Gold Outcome Review` caught up its missed 07:00 slot at 13:33 local; next run is `2026-12-10 07:00` local.
