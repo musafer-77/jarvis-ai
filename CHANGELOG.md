@@ -7,7 +7,7 @@ Append-only. Newest under "Unreleased".
 ### 2026-12-09 - Phase 1: automatic review catch-up verified
 - `JARVIS Gold Outcome Review` missed its 07:00 slot while the laptop was unavailable; `StartWhenAvailable` caught up at 13:33 local (`LastTaskResult=0`, `NumberOfMissedRuns=0`).
 - The catch-up stored 78 outcome rows across all 39 snapshots: 23 complete `+1d`, 16 pending `+1d`, and 39 pending `+5d`; no snapshot is unreviewed.
-- Recorded that 07:00 is best-effort while asleep because `WakeToRun` is false; no task or code change was needed.
+- Recorded that 07:00 is best-effort while asleep because `WakeToRun` is false; no task or code change was needed. Committed as `f92e0b0`.
 
 ### 2026-12-09 - Docs: pickup-state refresh
 - Refreshed `HANDOFF.md`, `PROGRESS.md`, `TODO.md`, and `TASKS.md` to the live state observed at `2026-12-09 13:33 IST`: 39 history records, 4/700 monitor credits today, 331 tests, and 58 stored outcome rows across 29 snapshots before the catch-up entry above.
