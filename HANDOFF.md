@@ -25,7 +25,7 @@ Get-Content "$env:LOCALAPPDATA\JARVIS\scheduled-tasks.log" -Tail 20
 ```
 
 ## Current state (2026-12-09 20:26 IST)
-- Last commits: `1ce6652` live monitor state docs; `4225b8b` dashboard commit hash docs; `ae15511` read-only local dashboard; `9e802be` docs catch-up hash; `f92e0b0` docs verified catch-up; `db4a1ec` docs hash follow-up; `9182ee5` docs pickup refresh; `bdbf10f` scheduled-task review fixes; `9723702` hidden scheduled tasks + daily outcome refresh.
+- Last commits: `a8b25ad` dashboard price chart and table polish; `1ce6652` live monitor state docs; `4225b8b` dashboard commit hash docs; `ae15511` read-only local dashboard; `9e802be` docs catch-up hash; `f92e0b0` docs verified catch-up; `db4a1ec` docs hash follow-up; `9182ee5` docs pickup refresh; `bdbf10f` scheduled-task review fixes; `9723702` hidden scheduled tasks + daily outcome refresh.
 - `.\scripts\check.ps1`: 341 passed, ruff and compileall clean.
 - Monitor: 43 history records, 20/700 credits today, 5 runs today, last success `2026-12-09T10:18:16+00:00` (`15:48 IST`), last attempt `14:45Z` (`20:15 IST`), last error `14:37Z` (`20:07 IST`, Twelve Data unreachable), due now under error backoff, 0 pending alerts, 3 alert conditions. Latest #43 is `no_clear_direction/low`, sideways.
 - Tasks: both `LastTaskResult=0`. `JARVIS Gold Monitor` last ran `20:15:06`, next runs about 20:30 local. `JARVIS Gold Outcome Review` caught up its missed 07:00 slot at 13:33 local; next run is `2026-12-10 07:00` local.
