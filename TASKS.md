@@ -18,12 +18,12 @@ Phase-level view. Day-to-day actions live in `TODO.md`. Status: TODO / IN PROGRE
 - [x] Confirm llama.cpp LFM3 support + MX450 offload settings
 
 ## Phase 1 — v0 "Gold Snapshot" (IN PROGRESS)
-**Current stop point (2026-12-09):** deterministic outcome analytics are implemented: `review analytics` (Wilson calibration + context patterns, read-only/offline), dashboard calibration/pattern tables, and daily review horizons `1,5,10,20` (ADR-033); 354 tests pass. The read-only dashboard is running and verified with the new panels; both tasks remain `LastTaskResult=0`; the elevated review-task re-registration is a user follow-up. Next is confirming the `2026-12-10 07:00` review and snapshots #40-44, then choosing the next slice. See `HANDOFF.md` for live counts and `TODO.md` for the immediate checklist.
+**Current stop point (2026-12-10):** deterministic outcome analytics are implemented: `review analytics` (Wilson calibration + context patterns, read-only/offline), dashboard calibration/pattern tables, and daily review horizons `1,5,10,20` (ADR-033); 354 tests pass. The review task was re-registered elevated on 2026-12-09 and a manual trigger returned `LastTaskResult=0` (188 rows across 47 snapshots); the `2026-12-10 07:00` slot was missed, so snapshots #48-60 remain unreviewed. The monitor hit Twelve Data error-backoff failures (`LastTaskResult=1`) and the dashboard is running with the new panels. Next is getting #48-60 reviewed, investigating the source failure, then choosing the next slice. See `HANDOFF.md` for live counts and `TODO.md` for the immediate checklist.
 - [x] Verify the missed automatic review: the 07:00 slot was missed while the laptop was unavailable, `StartWhenAvailable` ran it at 13:33 local, and snapshots #30-39 are now stored in the outcome table
 - [x] Read-only local dashboard: stdlib loopback server, server-rendered HTML/CSS, JSON API, snapshot/outcome/alert/monitor/task-health/activity views, escaped text, 9 tests (ADR-031)
 - [x] Dashboard follow-ups: server-rendered SVG price path, 12/24/48/all window filter, keyboard-scrollable tables, sticky first column, mobile scroll hint, wrapped verdicts (ADR-032)
 - [x] Refreshed pickup docs for the dashboard chart slice; current counts and running-dashboard health/restart commands are in `HANDOFF.md`
-- [ ] Next decision: confirm the `2026-12-10 07:00` review and snapshots #40-44, then choose the next approved slice (requires user confirmation)
+- [ ] Next decision: get snapshots #48-60 reviewed (the `2026-12-10 07:00` slot was missed), investigate the monitor's Twelve Data failures, then choose the next approved slice (requires user confirmation)
 - [x] Deterministic outcome analytics: `review analytics` Wilson calibration + context patterns over stored rows, dashboard panels, and daily review horizons `1,5,10,20` (ADR-033)
 - [x] Install/configure llama.cpp + LFM3 (Q4) locally
 - [x] Benchmark tok/s + RAM on this laptop

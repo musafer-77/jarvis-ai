@@ -48,8 +48,9 @@ hardware/model loop → OpenJarvis config → data adapters → deterministic to
 14. (Done) Verified the missed `JARVIS Gold Outcome Review` run: `StartWhenAvailable` caught up at 13:33 local on 2026-12-09 (`LastTaskResult=0`, `NumberOfMissedRuns=0`), and 78 outcomes now cover snapshots #1-39.
 15. (Done) Read-only local dashboard: stdlib loopback server, escaped server-rendered HTML/CSS, `/api/dashboard.json`, snapshots/outcomes/alerts/monitor/task-health/activity views, 9 tests (ADR-031); then server-rendered SVG price path, 12/24/48/all filter, keyboard-scrollable tables, and mobile polish (ADR-032).
 16. (Done) Pickup docs refreshed for the dashboard chart slice: 44 records, 24/700 credits, `#40-44` unreviewed, dashboard running and healthy.
-17. (Done) Deterministic outcome analytics: `review analytics` (Wilson calibration + context patterns over stored outcomes, no fetch/save), dashboard calibration/pattern panels, and daily review horizons `1,5,10,20` (ADR-033). Elevated task re-registration is a user follow-up.
-18. (Next) Confirm the `2026-12-10 07:00` review and snapshots #40-44, then choose the next slice (per-timeframe TA calibration, release revisions/causal attribution, specialist agents, or operational verification).
+17. (Done) Deterministic outcome analytics: `review analytics` (Wilson calibration + context patterns over stored outcomes, no fetch/save), dashboard calibration/pattern panels, and daily review horizons `1,5,10,20` (ADR-033).
+18. (Done) Re-registered `JARVIS Gold Outcome Review` elevated so its action uses `--horizons 1,5,10,20`; a manual trigger at `22:29` on 2026-12-09 returned `LastTaskResult=0` and stored 188 rows across 47 snapshots.
+19. (Next) Get snapshots #48-60 reviewed (the `2026-12-10 07:00` slot was missed, `NumberOfMissedRuns=1`), investigate the monitor's Twelve Data error-backoff failures, then choose the next slice (per-timeframe TA calibration, release revisions/causal attribution, specialist agents, or operational verification).
 
 ## First milestone (v0) — why
 

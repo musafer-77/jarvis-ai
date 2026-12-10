@@ -4,6 +4,12 @@ Append-only. Newest under "Unreleased".
 
 ## Unreleased
 
+### 2026-12-10 - Ops: outcome-review task re-registered at 1,5,10,20
+- Re-registered `JARVIS Gold Outcome Review` from an elevated shell; its action now runs `review outcomes --limit 500 --horizons 1,5,10,20 --save`. A manual trigger at `22:29` on 2026-12-09 returned `LastTaskResult=0` and stored 188 rows across 47 snapshots (47 per horizon).
+- The `2026-12-10 07:00` review slot was missed (`NumberOfMissedRuns=1`, next `2026-12-11 07:00`), so snapshots #48-60 have no outcome rows yet.
+- Live monitor check at `~10:54 IST` showed 60 history records and Twelve Data failures in error backoff (`LastTaskResult=1`); no code change was made for the transient source failure.
+- Restarted the read-only dashboard to confirm the analytics panels (PID `5292`, `/healthz` OK).
+
 ### 2026-12-09 - Phase 15: deterministic outcome analytics
 - Added `jarvis_ext/review/analytics.py`: Wilson 95% intervals, confidence calibration, cross-field pattern summaries, and per-horizon analytics over stored `snapshot_outcomes`. Everything is read-only, stdlib-only, and offline; it never fetches price data or writes state.
 - Added `review analytics [--horizons] [--min-samples] [--symbol] [--format text|json] [--json]`; it reads the local outcome table and never saves or fetches. Below the directional-sample threshold it explicitly reports `insufficient (n<...)` instead of a meaningful hit rate.

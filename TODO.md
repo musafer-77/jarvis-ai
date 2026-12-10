@@ -8,8 +8,9 @@ Granular, current work. Phase-level view in `TASKS.md`. Updated every feature.
 - [x] Added dashboard follow-ups: server-rendered SVG price path, `?window=12|24|48|all` filter, keyboard-focusable tables, sticky first column, mobile scroll hint, and wrapped verdicts; 341 tests pass.
 - [x] Refreshed pickup docs for the dashboard chart slice, including current monitor/task/outcome counts, running dashboard health/restart commands, and stale test/chart references.
 - [x] Added deterministic outcome analytics: `review analytics` with Wilson 95% calibration + regime/bias context patterns over stored outcomes (read-only, offline), dashboard calibration/pattern tables, and daily review horizons `1,5,10,20`; 354 tests pass (ADR-033).
-- [ ] Re-register the `JARVIS Gold Outcome Review` task elevated so its action uses `--horizons 1,5,10,20`; verify `LastTaskResult=0`.
-- [ ] Confirm the `2026-12-10 07:00` review result and the review of snapshots #40-44; `WakeToRun` is false, so 07:00 is best-effort while asleep.
+- [x] Re-registered the `JARVIS Gold Outcome Review` task elevated; its action now uses `--horizons 1,5,10,20`. A manual trigger at `22:29` returned `LastTaskResult=0` and stored 188 rows (47 snapshots) across all four horizons.
+- [ ] Get snapshots #48-60 reviewed: the `2026-12-10 07:00` slot was missed (`NumberOfMissedRuns=1`, next `2026-12-11 07:00`). Trigger `review outcomes --limit 500 --horizons 1,5,10,20 --save` (manual or elevated `Start-ScheduledTask`) and confirm `LastTaskResult=0`. Only 23 `+1d` outcomes are complete and all are non-directional; `WakeToRun` is false, so 07:00 is best-effort while asleep.
+- [ ] Investigate the monitor's Twelve Data failures (`LastTaskResult=1` at `10:54` local, `error_backoff`, last success `2026-12-09T21:00:09Z`). A single transient failure is retryable; repeated failures indicate a source outage, not a regression.
 - [ ] Decide the next slice (per-timeframe TA calibration, release revisions/causal attribution, specialist agents, or operational verification). Ask the user first.
 - [ ] Keep the monitor on its hidden 15-minute heartbeat; do not reintroduce a visible console.
 
