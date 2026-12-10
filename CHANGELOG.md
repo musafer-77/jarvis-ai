@@ -4,6 +4,11 @@ Append-only. Newest under "Unreleased".
 
 ## Unreleased
 
+### 2026-12-10 - Fix: outcome saves no longer downgrade on source failures
+- `SnapshotStore.save_outcomes` now applies a monotonic conflict update: an incoming `unavailable` cannot replace a stored `complete`/`pending` row, and `pending` cannot replace `complete`; updates still flow upward and complete rows can be recomputed. It returns the actual changed-row count.
+- Root cause: a Twelve Data outage made a review run produce 240 `unavailable` rows that overwrote 23 complete and 165 pending measurements. The lost rows are recomputable from saved snapshots once the source returns.
+- Added `test_store_does_not_downgrade_outcomes_to_unavailable`; 355 tests pass; ADR-034.
+
 ### 2026-12-10 - Ops: outcome-review task re-registered at 1,5,10,20
 - Re-registered `JARVIS Gold Outcome Review` from an elevated shell; its action now runs `review outcomes --limit 500 --horizons 1,5,10,20 --save`. A manual trigger at `22:29` on 2026-12-09 returned `LastTaskResult=0` and stored 188 rows across 47 snapshots (47 per horizon).
 - The `2026-12-10 07:00` review slot was missed (`NumberOfMissedRuns=1`, next `2026-12-11 07:00`), so snapshots #48-60 have no outcome rows yet.

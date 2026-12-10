@@ -50,7 +50,8 @@ hardware/model loop → OpenJarvis config → data adapters → deterministic to
 16. (Done) Pickup docs refreshed for the dashboard chart slice: 44 records, 24/700 credits, `#40-44` unreviewed, dashboard running and healthy.
 17. (Done) Deterministic outcome analytics: `review analytics` (Wilson calibration + context patterns over stored outcomes, no fetch/save), dashboard calibration/pattern panels, and daily review horizons `1,5,10,20` (ADR-033).
 18. (Done) Re-registered `JARVIS Gold Outcome Review` elevated so its action uses `--horizons 1,5,10,20`; a manual trigger at `22:29` on 2026-12-09 returned `LastTaskResult=0` and stored 188 rows across 47 snapshots.
-19. (Next) Get snapshots #48-60 reviewed (the `2026-12-10 07:00` slot was missed, `NumberOfMissedRuns=1`), investigate the monitor's Twelve Data error-backoff failures, then choose the next slice (per-timeframe TA calibration, release revisions/causal attribution, specialist agents, or operational verification).
+19. (Done) Monotonic outcome persistence (ADR-034): `SnapshotStore.save_outcomes` no longer lets `unavailable` replace `complete`/`pending` or `pending` replace `complete`; regression test added; 355 tests pass.
+20. (Next) Once Twelve Data recovers, rerun `review outcomes --limit 500 --horizons 1,5,10,20 --save` to restore the overwritten measurements and cover #48-60 (the `2026-12-10 07:00` review was missed), investigate the source's HTTP 500/timeout failures, then choose the next slice (per-timeframe TA calibration, release revisions/causal attribution, specialist agents, or operational verification).
 
 ## First milestone (v0) — why
 

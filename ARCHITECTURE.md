@@ -197,7 +197,9 @@ current day is pending rather than scored. Baseline close is the saved snapshot 
 the baseline is missing/older than the window or the provider failed. Directional hit rate counts
 only `buy_bias` and `sell_bias`; `wait` and `no_clear_direction` are reported separately. Outcomes
 are printed as text or JSON, and `--save` upserts them into the history database by
-`(snapshot_id, horizon_days)`. Review never changes bias, confidence, `missing`, WAIT behavior,
+`(snapshot_id, horizon_days)`. The upsert is monotonic: an `unavailable` result never replaces
+a stored `complete`/`pending` row, and `pending` never replaces `complete`, so a transient provider
+failure cannot erase measurements (ADR-034). Review never changes bias, confidence, `missing`, WAIT behavior,
 alerts, monitoring, or model prompts. Because the source currently emits daily rows for weekends,
 horizons are bar counts rather than a strict exchange trading calendar.
 

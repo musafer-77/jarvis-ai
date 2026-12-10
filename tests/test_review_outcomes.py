@@ -425,6 +425,35 @@ def test_store_upserts_and_lists_outcomes(tmp_path) -> None:
     assert store.list_outcomes(horizon=1)[0].return_pct == pytest.approx(9.9)
 
 
+def test_store_does_not_downgrade_outcomes_to_unavailable(tmp_path) -> None:
+    store = SnapshotStore(tmp_path / "history.sqlite3")
+    saved, _ = store.save(_record(id=None, payload_sha256="preserve-hash"))
+    record = replace(saved, id=saved.id)
+    good = _Provider(
+        _series(
+            _bar("2026-12-01", 100.0),
+            _bar("2026-12-02", 102.0),
+            _bar("2026-12-03", 103.0),
+        )
+    )
+    complete = OutcomeEngine(
+        good, OutcomeParameters(horizons=(1,))
+    ).compute([record], computed_at="2026-12-03T12:00:00+00:00")
+    assert complete.outcomes[0].status == "complete"
+    store.save_outcomes(complete.outcomes)
+
+    failed = _Provider(error=RuntimeError("timeout"))
+    unavailable = OutcomeEngine(
+        failed, OutcomeParameters(horizons=(1,))
+    ).compute([record], computed_at="2026-12-04T12:00:00+00:00")
+    assert unavailable.outcomes[0].status == "unavailable"
+    assert store.save_outcomes(unavailable.outcomes) == 0
+
+    listed = store.list_outcomes(horizon=1)[0]
+    assert listed.status == "complete"
+    assert listed.return_pct == pytest.approx(2.0)
+
+
 def test_store_migrates_schema_v1_and_keeps_snapshots_readable(
     tmp_path,
 ) -> None:

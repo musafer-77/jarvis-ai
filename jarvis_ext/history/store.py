@@ -229,10 +229,16 @@ class SnapshotStore:
         )
         query = (
             f"INSERT INTO snapshot_outcomes ({columns}) VALUES ({placeholders}) "
-            f"ON CONFLICT(snapshot_id, horizon_days) DO UPDATE SET {updates}"
+            f"ON CONFLICT(snapshot_id, horizon_days) DO UPDATE SET {updates} "
+            "WHERE snapshot_outcomes.status = 'unavailable' "
+            "OR (CASE excluded.status "
+            "WHEN 'complete' THEN 2 WHEN 'pending' THEN 1 ELSE 0 END) >= "
+            "(CASE snapshot_outcomes.status "
+            "WHEN 'complete' THEN 2 WHEN 'pending' THEN 1 ELSE 0 END)"
         )
         try:
             with self._connection(write=True) as conn:
+                before = conn.total_changes
                 for outcome in outcomes:
                     conn.execute(
                         query,
@@ -241,11 +247,12 @@ class SnapshotStore:
                             for column in _OUTCOME_COLUMNS
                         ),
                     )
+                saved = conn.total_changes - before
         except sqlite3.Error as exc:
             raise HistoryError(
                 "snapshot history database could not save outcomes."
             ) from exc
-        return len(outcomes)
+        return saved
 
     def list_outcomes(
         self,
