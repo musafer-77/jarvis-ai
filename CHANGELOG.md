@@ -9,7 +9,7 @@ Append-only. Newest under "Unreleased".
 - Added `MasterSynthesis`: copies the snapshot bias/confidence, reports `aligned`/`mixed`/`opposed`/`non_directional`/`insufficient` consensus, strongest/weakest evidence, conflicts, uncertainties, and what-would-change. It never averages stances or re-decides; non-directional snapshots stay non-directional.
 - Added `MasterAgent` (`ask --agent master`), subclassing `GoldAgent` for the same single `gold_snapshot` prefetch and one explanation call, with the synthesis JSON injected alongside the snapshot. Invalid synthesis degrades to snapshot-only explanation; metadata includes `consensus`.
 - Added offline `jarvis synthesize [symbol] [--interval] [--format text|json]` over the latest saved snapshot; it never fetches. `doctor` now reports `agent.master`; `_cmd_ask` enables `gold_snapshot` for `master` by default.
-- Added 29 tests (specialist analysis/render, master agent, CLI synthesize/doctor/ask); 384 tests pass; `scripts/check.ps1` passes. Live `synthesize` on saved snapshot #60 reported `non_directional` and did not invent a directional call. Added ADR-035.
+- Added 29 tests (specialist analysis/render, master agent, CLI synthesize/doctor/ask); 384 tests pass; `scripts/check.ps1` passes. Live `synthesize` on saved snapshot #60 reported `non_directional` and did not invent a directional call. Added ADR-035. Committed as `e016d25`.
 
 ### 2026-12-10 - Fix: outcome saves no longer downgrade on source failures
 - `SnapshotStore.save_outcomes` now applies a monotonic conflict update: an incoming `unavailable` cannot replace a stored `complete`/`pending` row, and `pending` cannot replace `complete`; updates still flow upward and complete rows can be recomputed. It returns the actual changed-row count.
