@@ -844,6 +844,113 @@ def _cmd_synthesize(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_explain(args: argparse.Namespace) -> int:
+    from datetime import datetime, timezone
+
+    from openjarvis.core.config import load_config
+    from openjarvis.engine import get_engine
+
+    from jarvis_ext.agents.master import MasterAgent
+    from jarvis_ext.explanations import (
+        CACHE_VERSION,
+        ExplanationCacheError,
+        ExplanationRecord,
+        save_explanation,
+    )
+    from jarvis_ext.history import (
+        HistoryError,
+        SnapshotStore,
+        default_history_path,
+    )
+
+    try:
+        record = SnapshotStore(default_history_path()).latest(
+            symbol=args.symbol, interval=args.interval
+        )
+    except HistoryError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
+    if record is None:
+        print(
+            "error: no saved snapshot found; run `jarvis snapshot --save` first.",
+            file=sys.stderr,
+        )
+        return 1
+    try:
+        payload = json.loads(record.payload_json)
+    except (TypeError, ValueError):
+        payload = None
+    if not isinstance(payload, dict):
+        print("error: saved snapshot payload is unreadable.", file=sys.stderr)
+        return 1
+    if record.id is None:
+        print("error: saved snapshot has no history id.", file=sys.stderr)
+        return 1
+
+    try:
+        config = load_config(_CONFIG_PATH)
+        resolved = get_engine(config, "llamacpp")
+    except Exception as exc:
+        print(f"error: local engine setup failed: {exc}", file=sys.stderr)
+        return 1
+    if resolved is None:
+        print(
+            "error: local explanation engine is unavailable; start llama.cpp "
+            "and retry.",
+            file=sys.stderr,
+        )
+        return 1
+    _, engine = resolved
+    model = config.intelligence.default_model
+    try:
+        agent = MasterAgent(engine, model, tools=[])
+        result = agent.explain_payload(payload, args.question)
+    except Exception as exc:
+        print(f"error: saved snapshot explanation failed: {exc}", file=sys.stderr)
+        return 1
+    if not result.content.strip():
+        print("error: the explanation model returned no content.", file=sys.stderr)
+        return 1
+
+    explanation = ExplanationRecord(
+        version=CACHE_VERSION,
+        snapshot_id=record.id,
+        payload_sha256=record.payload_sha256,
+        generated_at=str(payload.get("generated_at") or record.generated_at),
+        recorded_at=datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        model=model,
+        content=result.content,
+        bias=str(result.metadata.get("bias") or payload.get("bias") or "unknown"),
+        confidence=str(
+            result.metadata.get("confidence")
+            or payload.get("confidence")
+            or "unknown"
+        ),
+        consensus=result.metadata.get("consensus"),
+        fallback=bool(result.metadata.get("fallback")),
+        error=bool(result.metadata.get("error")),
+    )
+    saved_path = None
+    if args.save:
+        try:
+            saved_path = save_explanation(explanation)
+        except ExplanationCacheError as exc:
+            print(f"error: {exc}", file=sys.stderr)
+            return 1
+        print(
+            f"saved explanation for #{record.id} to {saved_path}",
+            file=sys.stderr,
+        )
+
+    if args.format == "json":
+        data = explanation.to_dict()
+        data["saved_path"] = str(saved_path) if saved_path else None
+        print(json.dumps(data, ensure_ascii=True, indent=2, default=str))
+    else:
+        print(explanation.content)
+    return 1 if explanation.error else 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         prog="jarvis_ext", description="JARVIS local extension CLI"
@@ -1045,6 +1152,26 @@ def main(argv: list[str] | None = None) -> int:
         "--format", choices=["text", "json"], default="text"
     )
     synthesize.set_defaults(func=_cmd_synthesize)
+
+    explain = sub.add_parser(
+        "explain",
+        help="Generate an explanation for the latest saved snapshot and cache it",
+    )
+    explain.add_argument("symbol", nargs="?", default="XAU/USD")
+    explain.add_argument("--interval", default="1day")
+    explain.add_argument(
+        "--question",
+        default="Summarize this saved Gold Snapshot and the specialist panel.",
+    )
+    explain.add_argument(
+        "--save",
+        action="store_true",
+        help="Atomically save the explanation for the read-only dashboard.",
+    )
+    explain.add_argument(
+        "--format", choices=["text", "json"], default="text"
+    )
+    explain.set_defaults(func=_cmd_explain)
 
     args = parser.parse_args(argv)
     return args.func(args)

@@ -6,8 +6,13 @@ import html
 from datetime import datetime, timezone
 from typing import Any
 
+from jarvis_ext.explanations.types import ExplanationRecord
 from jarvis_ext.history.types import SnapshotHistoryRecord, SnapshotOutcome
 from jarvis_ext.review.types import OutcomeAnalytics, OutcomeStats
+from jarvis_ext.specialists.types import (
+    CONSENSUS_LABELS,
+    MasterSynthesis,
+)
 from jarvis_ext.ui.types import DashboardData
 
 _BIAS_LABELS = {
@@ -39,6 +44,13 @@ _STANCE_CLASSES = {
     "bearish": "negative",
     "neutral": "neutral",
     "unavailable": "muted",
+}
+_CONSENSUS_CLASSES = {
+    "aligned": "positive",
+    "mixed": "warning",
+    "opposed": "negative",
+    "non_directional": "neutral",
+    "insufficient": "muted",
 }
 _STATUS_CLASSES = {
     "complete": "positive",
@@ -118,6 +130,15 @@ def render_dashboard(
         '<div class="columns">'
         + _evidence_panel(payload.get("evidence"))
         + _watch_panel(explanation)
+        + "</div>"
+    )
+    parts.append(
+        '<div class="columns">'
+        + _specialists_panel(data.synthesis)
+        + _master_explanation_panel(
+            data.master_explanation,
+            data.master_explanation_fresh,
+        )
         + "</div>"
     )
     parts.append(
@@ -489,6 +510,129 @@ def _watch_panel(explanation: dict[str, Any]) -> str:
             f"<li>{_e(str(item))}</li>" for item in items
         ) + "</ul>"
     return _panel("Watch next", body, "What could change the assessment.")
+
+
+def _specialists_panel(synthesis: MasterSynthesis | None) -> str:
+    if synthesis is None:
+        return _panel(
+            "Specialist panel",
+            '<p class="empty">No valid saved snapshot is available for the '
+            "specialist panel.</p>",
+        )
+    consensus = synthesis.consensus
+    body = [
+        '<p class="panel-copy"><span class="badge '
+        + _CONSENSUS_CLASSES.get(consensus, "muted")
+        + '">'
+        + _e(CONSENSUS_LABELS.get(consensus, consensus))
+        + "</span> "
+        + _e(synthesis.consensus_reason)
+        + "</p>"
+    ]
+    body.append(
+        '<div class="data-table">'
+        + "".join(
+            '<div class="evidence-row"><span class="badge '
+            + _STANCE_CLASSES.get(view.stance, "muted")
+            + '">'
+            + _e(view.stance)
+            + "</span><div><strong>"
+            + _e(view.title)
+            + "</strong><p>"
+            + _e(view.summary)
+            + '</p><p class="micro">Strength '
+            + _e(str(view.strength))
+            + (" - available" if view.available else " - unavailable")
+            + "</p></div></div>"
+            for view in synthesis.views
+        )
+        + "</div>"
+    )
+    if synthesis.strongest:
+        body.append(
+            '<p class="panel-copy"><strong>Strongest:</strong> '
+            + _e(", ".join(synthesis.strongest))
+            + "</p>"
+        )
+    if synthesis.weakest:
+        body.append(
+            '<p class="panel-copy"><strong>Weakest:</strong> '
+            + _e(", ".join(synthesis.weakest))
+            + "</p>"
+        )
+    if synthesis.conflicts:
+        body.append(
+            '<h3 class="subhead">Conflicts</h3><ul class="watch-list">'
+            + "".join(f"<li>{_e(item)}</li>" for item in synthesis.conflicts)
+            + "</ul>"
+        )
+    if synthesis.uncertainties:
+        body.append(
+            '<h3 class="subhead">Uncertainties</h3><ul class="watch-list">'
+            + "".join(
+                f"<li>{_e(item)}</li>" for item in synthesis.uncertainties
+            )
+            + "</ul>"
+        )
+    return _panel(
+        "Specialist panel",
+        "".join(body),
+        "Deterministic views; no averaging or voting.",
+    )
+
+
+def _master_explanation_panel(
+    record: ExplanationRecord | None,
+    fresh: bool,
+) -> str:
+    if record is None:
+        return _panel(
+            "Master explanation (cached)",
+            '<p class="empty">No cached explanation. Run '
+            "<code>jarvis explain --save</code> to generate one.</p>",
+            "The dashboard never calls the model.",
+        )
+    badges = []
+    if fresh:
+        badges.append(
+            '<span class="badge positive">matches snapshot #'
+            + _e(str(record.snapshot_id))
+            + "</span>"
+        )
+    else:
+        badges.append(
+            '<span class="badge warning">cached snapshot #'
+            + _e(str(record.snapshot_id))
+            + "</span>"
+        )
+    if record.fallback:
+        badges.append('<span class="badge warning">deterministic fallback</span>')
+    if record.error:
+        badges.append('<span class="badge negative">generation error</span>')
+    blocks = [
+        block.strip()
+        for block in record.content.replace("\r\n", "\n").split("\n\n")
+        if block.strip()
+    ] or [record.content.strip()]
+    body = [
+        '<p class="panel-copy">' + " ".join(badges) + "</p>",
+        "".join(
+            '<p class="panel-copy">'
+            + _e(block).replace("\n", "<br>")
+            + "</p>"
+            for block in blocks
+        ),
+        '<p class="micro">Model '
+        + _e(record.model)
+        + " - recorded "
+        + _e(_fmt_time(record.recorded_at))
+        + "</p>",
+    ]
+    return _panel(
+        "Master explanation (cached)",
+        "".join(body),
+        "Model text is untrusted context, not a decision input.",
+    )
 
 
 def _calendar_panel(event_risk: dict[str, Any]) -> str:

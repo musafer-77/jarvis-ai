@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 
@@ -271,6 +272,47 @@ def test_master_agent_tool_failure_skips_model() -> None:
     assert result.metadata["bias"] is None
 
 
+def test_master_agent_explains_supplied_payload_without_tools() -> None:
+    engine = _FakeEngine("Bias: BUY BIAS\nConsensus: aligned")
+    agent = MasterAgent(engine, "fake", tools=[])
+
+    result = agent.explain_payload(_payload(), "Explain saved snapshot 7.")
+
+    assert len(engine.calls) == 1
+    messages = engine.calls[0]["messages"]
+    assert "<specialist_synthesis>" in messages[-1].text
+    assert '"consensus":"aligned"' in messages[-1].text
+    assert "Explain saved snapshot 7." in messages[-1].text
+    assert result.content == "Bias: BUY BIAS\nConsensus: aligned"
+    assert result.metadata["tool"] is None
+    assert result.metadata["source"] == "saved_snapshot"
+    assert result.metadata["bias"] == "buy_bias"
+    assert result.metadata["confidence"] == "medium"
+    assert result.metadata["consensus"] == "aligned"
+    assert result.metadata["error"] is False
+    assert result.metadata["fallback"] is False
+
+
+def test_master_agent_explain_payload_falls_back_when_model_fails() -> None:
+    engine = _FakeEngine(error=RuntimeError("boom"))
+    agent = MasterAgent(engine, "fake", tools=[])
+
+    result = agent.explain_payload(_payload(), "Explain saved snapshot 7.")
+
+    assert "explanation model failed" in result.content
+    assert "Specialist synthesis: XAU/USD" in result.content
+    assert result.metadata["source"] == "saved_snapshot"
+    assert result.metadata["error"] is True
+    assert result.metadata["fallback"] is True
+
+
+def test_master_agent_explain_payload_rejects_non_object() -> None:
+    agent = MasterAgent(_FakeEngine(), "fake", tools=[])
+
+    with pytest.raises(ValueError, match="must be an object"):
+        agent.explain_payload(["not", "an", "object"])  # type: ignore[arg-type]
+
+
 def test_cli_doctor_reports_master_agent(
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
@@ -415,3 +457,180 @@ def test_cli_synthesize_without_saved_snapshot_fails(
 
     assert cli._cmd_synthesize(_synthesize_args()) == 1
     assert "no saved snapshot" in capsys.readouterr().err
+
+def _explain_args(**overrides: Any) -> SimpleNamespace:
+    values: dict[str, Any] = {
+        "symbol": "XAU/USD",
+        "interval": "1day",
+        "question": "Explain the saved snapshot.",
+        "save": False,
+        "format": "text",
+    }
+    values.update(overrides)
+    return SimpleNamespace(**values)
+
+
+def _install_explain_fakes(
+    monkeypatch: pytest.MonkeyPatch,
+    *,
+    payload: dict[str, Any] | None = None,
+    metadata: dict[str, Any] | None = None,
+    content: str = "Bias: BUY BIAS\nConfidence: MEDIUM",
+) -> dict[str, Any]:
+    import hashlib
+
+    body = payload if payload is not None else _payload()
+    record = SimpleNamespace(
+        id=7,
+        payload_json=json.dumps(body),
+        payload_sha256=hashlib.sha256(b"saved").hexdigest(),
+        generated_at="2026-12-10T05:00:00Z",
+    )
+    calls: dict[str, Any] = {"record": record}
+
+    class _FakeStore:
+        def __init__(self, _path: Any) -> None:
+            pass
+
+        def latest(self, **kwargs: Any) -> Any:
+            calls["latest"] = kwargs
+            return calls.get("record")
+
+    class _FakeMaster:
+        def __init__(self, engine: Any, model: str, tools: Any) -> None:
+            calls["agent"] = {"engine": engine, "model": model, "tools": tools}
+
+        def explain_payload(self, value: dict[str, Any], question: str) -> Any:
+            calls["payload"] = value
+            calls["question"] = question
+            return SimpleNamespace(
+                content=content,
+                metadata=metadata
+                if metadata is not None
+                else {
+                    "bias": "buy_bias",
+                    "confidence": "medium",
+                    "consensus": "aligned",
+                    "fallback": False,
+                    "error": False,
+                },
+            )
+
+    config = SimpleNamespace(
+        intelligence=SimpleNamespace(default_model="fake-model")
+    )
+    monkeypatch.setattr("jarvis_ext.history.SnapshotStore", _FakeStore)
+    monkeypatch.setattr("jarvis_ext.history.default_history_path", lambda: "x")
+    monkeypatch.setattr("openjarvis.core.config.load_config", lambda _: config)
+    monkeypatch.setattr(
+        "openjarvis.engine.get_engine",
+        lambda *_: ("llamacpp", object()),
+    )
+    monkeypatch.setattr("jarvis_ext.agents.master.MasterAgent", _FakeMaster)
+    return calls
+
+
+def test_cli_explain_saves_cached_explanation(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    tmp_path: Path,
+) -> None:
+    from jarvis_ext.explanations import load_explanation
+
+    monkeypatch.setenv(
+        "JARVIS_MASTER_EXPLANATION_PATH",
+        str(tmp_path / "master_explanation.json"),
+    )
+    calls = _install_explain_fakes(monkeypatch)
+
+    assert cli._cmd_explain(_explain_args(save=True)) == 0
+
+    captured = capsys.readouterr()
+    assert captured.out.strip() == "Bias: BUY BIAS\nConfidence: MEDIUM"
+    assert "saved explanation for #7" in captured.err
+    assert calls["question"] == "Explain the saved snapshot."
+    assert calls["agent"]["model"] == "fake-model"
+    cached = load_explanation()
+    assert cached is not None
+    assert cached.snapshot_id == 7
+    assert cached.bias == "buy_bias"
+    assert cached.confidence == "medium"
+    assert cached.consensus == "aligned"
+    assert cached.model == "fake-model"
+    assert cached.generated_at == "2026-12-10T05:00:00Z"
+    assert cached.fallback is False
+    assert cached.error is False
+
+
+def test_cli_explain_json_reports_cache_state(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    tmp_path: Path,
+) -> None:
+    monkeypatch.setenv(
+        "JARVIS_MASTER_EXPLANATION_PATH",
+        str(tmp_path / "master_explanation.json"),
+    )
+    _install_explain_fakes(monkeypatch)
+
+    assert cli._cmd_explain(_explain_args(format="json")) == 0
+
+    data = json.loads(capsys.readouterr().out)
+    assert data["snapshot_id"] == 7
+    assert data["bias"] == "buy_bias"
+    assert data["confidence"] == "medium"
+    assert data["consensus"] == "aligned"
+    assert data["saved_path"] is None
+
+
+def test_cli_explain_without_saved_snapshot_fails(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    calls = _install_explain_fakes(monkeypatch)
+    calls["record"] = None
+
+    assert cli._cmd_explain(_explain_args()) == 1
+    assert "no saved snapshot" in capsys.readouterr().err
+
+
+def test_cli_explain_without_engine_fails(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    _install_explain_fakes(monkeypatch)
+    monkeypatch.setattr("openjarvis.engine.get_engine", lambda *_: None)
+
+    assert cli._cmd_explain(_explain_args()) == 1
+    assert "engine is unavailable" in capsys.readouterr().err
+
+
+def test_cli_explain_fallback_returns_error_but_saves(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    tmp_path: Path,
+) -> None:
+    from jarvis_ext.explanations import load_explanation
+
+    monkeypatch.setenv(
+        "JARVIS_MASTER_EXPLANATION_PATH",
+        str(tmp_path / "master_explanation.json"),
+    )
+    _install_explain_fakes(
+        monkeypatch,
+        content="Bias: BUY BIAS\nmodel failed",
+        metadata={
+            "bias": "buy_bias",
+            "confidence": "medium",
+            "consensus": "aligned",
+            "fallback": True,
+            "error": True,
+        },
+    )
+
+    assert cli._cmd_explain(_explain_args(save=True)) == 1
+    assert "saved explanation" in capsys.readouterr().err
+    cached = load_explanation()
+    assert cached is not None
+    assert cached.fallback is True
+    assert cached.error is True

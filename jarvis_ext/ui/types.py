@@ -6,6 +6,7 @@ from dataclasses import asdict, dataclass
 from typing import Any
 
 from jarvis_ext.alerts.state import AlertCondition
+from jarvis_ext.explanations.types import ExplanationRecord
 from jarvis_ext.history.types import (
     SnapshotChange,
     SnapshotHistoryRecord,
@@ -15,6 +16,7 @@ from jarvis_ext.monitor.config import MonitorConfig
 from jarvis_ext.monitor.schedule import ScheduleDecision
 from jarvis_ext.monitor.state import MonitorState
 from jarvis_ext.review.types import OutcomeAnalytics, OutcomeStats
+from jarvis_ext.specialists.types import MasterSynthesis
 
 
 class DashboardError(RuntimeError):
@@ -106,6 +108,9 @@ class DashboardData:
     monitor_state: MonitorState
     decision: ScheduleDecision
     outcome_analytics: tuple[OutcomeAnalytics, ...] = ()
+    synthesis: MasterSynthesis | None = None
+    master_explanation: ExplanationRecord | None = None
+    master_explanation_fresh: bool = False
     tasks: tuple[TaskHealth, ...] = ()
     activity: tuple[ActivityEntry, ...] = ()
     warnings: tuple[str, ...] = ()
@@ -141,6 +146,17 @@ class DashboardData:
                     item.to_dict() for item in self.outcome_analytics
                 ],
             },
+            "synthesis": (
+                self.synthesis.to_dict() if self.synthesis is not None else None
+            ),
+            "master_explanation": (
+                {
+                    **self.master_explanation.to_dict(),
+                    "fresh": self.master_explanation_fresh,
+                }
+                if self.master_explanation is not None
+                else None
+            ),
             "alerts": self.alerts.to_dict(),
             "monitor": {
                 "state": self.monitor_state.to_dict(),

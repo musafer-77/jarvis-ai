@@ -13,6 +13,11 @@ from jarvis_ext.alerts import (
     default_alert_state_path,
     telegram_configured,
 )
+from jarvis_ext.explanations import (
+    ExplanationCacheError,
+    ExplanationRecord,
+    load_explanation,
+)
 from jarvis_ext.history import (
     HistoryError,
     SnapshotHistoryRecord,
@@ -31,6 +36,8 @@ from jarvis_ext.monitor import (
 from jarvis_ext.review.analytics import analyze_outcomes
 from jarvis_ext.review.engine import summarize_outcomes
 from jarvis_ext.review.types import OutcomeAnalytics
+from jarvis_ext.specialists import SynthesisError, analyze_snapshot
+from jarvis_ext.specialists.types import MasterSynthesis
 from jarvis_ext.ui.health import (
     TASK_NAMES,
     load_task_health,
@@ -61,6 +68,7 @@ def load_dashboard(
     now: Callable[[], datetime] | None = None,
     task_loader: Callable[[], tuple[TaskHealth, ...]] | None = None,
     activity_loader: Callable[[], tuple[ActivityEntry, ...]] | None = None,
+    explanation_loader: Callable[[], ExplanationRecord | None] | None = None,
 ) -> DashboardData:
     warnings: list[str] = []
     clock = now or (lambda: datetime.now(timezone.utc))
@@ -92,6 +100,25 @@ def load_dashboard(
         else ()
     )
     latest_payload = _latest_payload(records[0] if records else None, warnings)
+
+    synthesis: MasterSynthesis | None = None
+    if latest_payload is not None:
+        try:
+            synthesis = analyze_snapshot(latest_payload)
+        except SynthesisError as exc:
+            warnings.append(f"Specialist synthesis is unavailable: {exc}")
+
+    cached_explanation: ExplanationRecord | None = None
+    cached_fresh = False
+    loader = explanation_loader or load_explanation
+    try:
+        cached_explanation = loader()
+    except ExplanationCacheError as exc:
+        warnings.append(f"Master explanation cache is unavailable: {exc}")
+    if cached_explanation is not None and records:
+        cached_fresh = (
+            cached_explanation.payload_sha256 == records[0].payload_sha256
+        )
 
     outcomes = ()
     outcome_summary = {}
@@ -133,6 +160,9 @@ def load_dashboard(
         outcomes=outcomes,
         outcome_summary=outcome_summary,
         outcome_analytics=outcome_analytics,
+        synthesis=synthesis,
+        master_explanation=cached_explanation,
+        master_explanation_fresh=cached_fresh,
         alerts=alerts,
         monitor_state=monitor,
         decision=decision,

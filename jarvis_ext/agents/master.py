@@ -64,6 +64,27 @@ class MasterAgent(GoldAgent):
     def _system_prompt(self) -> str:
         return self._apply_persona(_SYSTEM_PROMPT) or _SYSTEM_PROMPT
 
+    def explain_payload(
+        self,
+        payload: dict[str, Any],
+        question: str = "",
+        context: AgentContext | None = None,
+    ) -> AgentResult:
+        if not isinstance(payload, dict):
+            raise ValueError("saved snapshot payload must be an object.")
+        self._emit_turn_start(question)
+        snapshot_json = json.dumps(
+            payload,
+            ensure_ascii=True,
+            separators=(",", ":"),
+            default=str,
+        )
+        messages = self._messages(question, snapshot_json, context)
+        final = self._explain_messages(messages, payload)
+        final.metadata["tool"] = None
+        final.metadata["source"] = "saved_snapshot"
+        return final
+
     def _synthesize(self, data: Any) -> MasterSynthesis | None:
         try:
             return analyze_snapshot(data)

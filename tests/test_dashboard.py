@@ -9,6 +9,7 @@ from pathlib import Path
 import pytest
 
 from jarvis_ext.alerts import Alert, AlertStateStore
+from jarvis_ext.explanations import ExplanationRecord
 from jarvis_ext.history import (
     SnapshotHistoryRecord,
     SnapshotOutcome,
@@ -21,11 +22,21 @@ from jarvis_ext.ui.render import render_dashboard
 from jarvis_ext.ui.server import DashboardServer
 
 NOW = datetime(2026, 12, 9, 8, 0, tzinfo=timezone.utc)
+_SHA_FIRST = "a" * 64
+_SHA_SECOND = "b" * 64
 
 
 def _payload(**overrides: object) -> dict[str, object]:
     payload: dict[str, object] = {
+        "symbol": "XAU/USD",
+        "interval": "1day",
+        "generated_at": "2026-12-09T07:30:00+00:00",
+        "bias": "buy_bias",
+        "confidence": "high",
+        "confidence_reasons": ["Trend and momentum agree."],
         "decision_reason": "Trend and momentum agree; event risk is low.",
+        "contradictions": [],
+        "missing": [],
         "technical": {
             "close": 2500.0,
             "change_pct": 0.5,
@@ -108,7 +119,7 @@ def _record(
         "warning_count": 0,
         "surprise_events": 1,
         "reaction_events": 1,
-        "payload_sha256": "hash",
+        "payload_sha256": _SHA_FIRST,
         "payload_json": json.dumps(payload or _payload()),
     }
     values.update(overrides)
@@ -117,11 +128,11 @@ def _record(
 
 def _seed(tmp_path: Path):
     history = SnapshotStore(tmp_path / "history.sqlite3")
-    history.save(_record(payload_sha256="first"))
+    history.save(_record(payload_sha256=_SHA_FIRST))
     history.save(
         _record(
             generated_at="2026-12-09T07:45:00+00:00",
-            payload_sha256="second",
+            payload_sha256=_SHA_SECOND,
             payload=_payload(decision_reason="Latest decision reason."),
         )
     )
@@ -153,6 +164,7 @@ def _dashboard(tmp_path: Path):
         now=lambda: NOW,
         task_loader=lambda: (),
         activity_loader=lambda: (),
+        explanation_loader=lambda: None,
     )
 
 
@@ -187,6 +199,106 @@ def _outcome(
     )
 
 
+def _explanation(**overrides: object) -> ExplanationRecord:
+    values: dict[str, object] = {
+        "version": 1,
+        "snapshot_id": 2,
+        "payload_sha256": _SHA_SECOND,
+        "generated_at": "2026-12-09T07:45:00+00:00",
+        "recorded_at": "2026-12-09T08:00:00+00:00",
+        "model": "fake-model",
+        "content": "Bias: BUY BIAS\nConfidence: HIGH",
+        "bias": "buy_bias",
+        "confidence": "high",
+        "consensus": "mixed",
+        "fallback": False,
+        "error": False,
+    }
+    values.update(overrides)
+    return ExplanationRecord(**values)  # type: ignore[arg-type]
+
+
+def test_dashboard_exposes_synthesis_and_fresh_explanation(
+    tmp_path: Path,
+) -> None:
+    history, alert_store, monitor = _seed(tmp_path)
+    cached = _explanation()
+    data = load_dashboard(
+        config_path=CONFIG_PATH,
+        history_store=history,
+        alert_store=alert_store,
+        monitor_state_store=monitor,
+        now=lambda: NOW,
+        task_loader=lambda: (),
+        activity_loader=lambda: (),
+        explanation_loader=lambda: cached,
+    )
+
+    assert data.synthesis is not None
+    assert data.synthesis.bias == "buy_bias"
+    assert data.master_explanation == cached
+    assert data.master_explanation_fresh is True
+
+    text = render_dashboard(data)
+    assert "Specialist panel" in text
+    assert "Deterministic views; no averaging or voting." in text
+    assert "Master explanation (cached)" in text
+    assert "matches snapshot #2" in text
+    assert "Bias: BUY BIAS" in text
+    payload = data.to_dict()
+    assert payload["synthesis"]["bias"] == "buy_bias"
+    assert payload["master_explanation"]["fresh"] is True
+
+
+def test_dashboard_labels_stale_cached_explanation(tmp_path: Path) -> None:
+    history, alert_store, monitor = _seed(tmp_path)
+    cached = _explanation(payload_sha256=_SHA_FIRST, snapshot_id=1)
+    data = load_dashboard(
+        config_path=CONFIG_PATH,
+        history_store=history,
+        alert_store=alert_store,
+        monitor_state_store=monitor,
+        now=lambda: NOW,
+        task_loader=lambda: (),
+        activity_loader=lambda: (),
+        explanation_loader=lambda: cached,
+    )
+
+    assert data.master_explanation_fresh is False
+    text = render_dashboard(data)
+    assert "cached snapshot #1" in text
+    assert "matches snapshot" not in text
+    assert data.to_dict()["master_explanation"]["fresh"] is False
+
+
+def test_dashboard_handles_missing_cached_explanation(tmp_path: Path) -> None:
+    data = _dashboard(tmp_path)
+
+    text = render_dashboard(data)
+    assert "No cached explanation. Run" in text
+    assert "jarvis explain --save" in text
+    assert data.to_dict()["master_explanation"] is None
+
+
+def test_dashboard_escapes_cached_model_text(tmp_path: Path) -> None:
+    history, alert_store, monitor = _seed(tmp_path)
+    cached = _explanation(content="Bias: <script>alert(1)</script>")
+    data = load_dashboard(
+        config_path=CONFIG_PATH,
+        history_store=history,
+        alert_store=alert_store,
+        monitor_state_store=monitor,
+        now=lambda: NOW,
+        task_loader=lambda: (),
+        activity_loader=lambda: (),
+        explanation_loader=lambda: cached,
+    )
+
+    text = render_dashboard(data)
+    assert "&lt;script&gt;alert(1)&lt;/script&gt;" in text
+    assert "<script>alert(1)</script>" not in text
+
+
 def test_dashboard_renders_outcome_analytics(tmp_path: Path) -> None:
     history, alert_store, monitor = _seed(tmp_path)
     history.save_outcomes(
@@ -203,6 +315,7 @@ def test_dashboard_renders_outcome_analytics(tmp_path: Path) -> None:
         now=lambda: NOW,
         task_loader=lambda: (),
         activity_loader=lambda: (),
+        explanation_loader=lambda: None,
     )
 
     text = render_dashboard(data)
@@ -247,6 +360,7 @@ def test_load_dashboard_keeps_partial_data_when_tasks_fail(
         now=lambda: NOW,
         task_loader=lambda: (),
         activity_loader=lambda: (),
+        explanation_loader=lambda: None,
     )
 
     assert data.tasks == ()

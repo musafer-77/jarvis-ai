@@ -212,6 +212,15 @@ class GoldAgent(ToolUsingAgent):
             )
 
         messages = self._messages(input, result.content, context)
+        return self._explain_messages(messages, data, result=result)
+
+    def _explain_messages(
+        self,
+        messages: list[Message],
+        data: dict[str, Any],
+        *,
+        result: ToolResult | None = None,
+    ) -> AgentResult:
         try:
             generated = self._generate(messages)
         except Exception as exc:
