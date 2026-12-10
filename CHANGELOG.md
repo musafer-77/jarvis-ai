@@ -4,6 +4,14 @@ Append-only. Newest under "Unreleased".
 
 ## Unreleased
 
+### 2026-12-10 - Phase 13/16: cached master explanation + dashboard panel
+- Added `jarvis_ext/explanations/`: a strict versioned `ExplanationRecord`, default `<OpenJarvis data dir>/master_explanation.json` (override `JARVIS_MASTER_EXPLANATION_PATH`), repo-local path rejection, and atomic `fsync` + `os.replace` writes.
+- Added `jarvis explain [symbol] [--interval] [--question] [--save] [--format text|json]`; it loads the latest saved snapshot, never fetches Twelve Data, and saves only when `--save` is passed.
+- Added `MasterAgent.explain_payload()` and a shared `GoldAgent._explain_messages()` seam, so saved-payload explanations use the same prompt, synthesis injection, generation, and deterministic fallback as `ask --agent master`.
+- Dashboard now computes the deterministic specialist synthesis and loads the cached explanation; freshness is exact `payload_sha256` equality. Stale caches are labeled with their source snapshot; missing caches show the manual command; model text is HTML-escaped; the dashboard still never calls the model or writes state.
+- Restored stored outcomes after the Twelve Data recovery: `review outcomes --limit 500 --horizons 1,5,10,20 --save` saved 244 rows across 61 snapshots (38 `+1d` complete, 23 pending, 0 unavailable).
+- Added 29 tests (cache validation/atomic round-trip/repo guard, saved-payload agent path, CLI save/JSON/error states, dashboard fresh/stale/missing/escaped states); 413 tests pass; `scripts/check.ps1` passes. Live `explain --save` generated snapshot #65 and the dashboard showed `fresh=True`; a later monitor snapshot correctly showed the cache as stale. Visually checked at 1440 px and 500 px. Added ADR-036.
+
 ### 2026-12-10 - Phase 16: deterministic specialist panel + master synthesis
 - Added `jarvis_ext/specialists/`: four deterministic views derived from one saved `gold_snapshot` payload (`technical`, `usd_rates`, `events_context`, `risk_regime`), each with availability, stance, 0-3 strength, evidence, and caveats. Events/news/releases are always context-only; risk is a modifier, not a directional call.
 - Added `MasterSynthesis`: copies the snapshot bias/confidence, reports `aligned`/`mixed`/`opposed`/`non_directional`/`insufficient` consensus, strongest/weakest evidence, conflicts, uncertainties, and what-would-change. It never averages stances or re-decides; non-directional snapshots stay non-directional.

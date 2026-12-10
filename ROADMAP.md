@@ -23,9 +23,9 @@ hardware/model loop → OpenJarvis config → data adapters → deterministic to
 | 8 | Economic intelligence (calendar, releases, surprise, revisions, reaction) | **IN PROGRESS** (calendar + event-risk + actual-vs-forecast surprise + observed post-release moves; revisions/causal attribution PLANNED) |
 | 9 | Fed intelligence (events, speeches, FedWatch snapshots, repricing) | PLANNED |
 | 10 | Global intelligence (WorldMonitor integration, timelines, corroboration) | PLANNED |
-| 11 | Master orchestrator (agent selection, synthesis, confidence, alerts) | PLANNED |
+| 11 | Master orchestrator (agent selection, synthesis, confidence, alerts) | **IN PROGRESS** (deterministic specialist panel + non-averaging master synthesis, `ask --agent master`, and cached saved-snapshot explanations IMPLEMENTED; agent selection and deeper specialists PLANNED) |
 | 12 | Alerting (Telegram, priorities, dedup, cooldowns, escalation, history) | **IN PROGRESS** (local JSONL log + optional Telegram, priority tiers/routing, per-tier cooldowns, persistent escalation, dedup/retry, adaptive session-aware scheduling; desktop delivery/history PLANNED) |
-| 13 | Dashboard (market, news, events, FedWatch, alerts, chat, health) | **IN PROGRESS** (read-only local dashboard with snapshots/outcomes/alerts/monitor/task health, SVG price path, and 12/24/48/all filter IMPLEMENTED; chat/actions/FedWatch/desktop alerts PLANNED) |
+| 13 | Dashboard (market, news, events, FedWatch, alerts, chat, health) | **IN PROGRESS** (read-only local dashboard with snapshots/outcomes/alerts/monitor/task health, SVG price path, 12/24/48/all filter, specialist panel, and cached master explanation IMPLEMENTED; chat/actions/FedWatch/desktop alerts PLANNED) |
 | 14 | Companion mode (personality, tools, research, planning, memory) | PLANNED |
 | 15 | Memory & intelligence review (history, outcomes, pattern eval) | **IN PROGRESS** (local snapshot history + deterministic outcome review + calibration/pattern analytics; broader real-money calibration PLANNED) |
 | 16 | Advanced (voice, wake word, computer use, ICT/SMC, backtesting, replay) | PLANNED |
@@ -52,7 +52,9 @@ hardware/model loop → OpenJarvis config → data adapters → deterministic to
 18. (Done) Re-registered `JARVIS Gold Outcome Review` elevated so its action uses `--horizons 1,5,10,20`; a manual trigger at `22:29` on 2026-12-09 returned `LastTaskResult=0` and stored 188 rows across 47 snapshots.
 19. (Done) Monotonic outcome persistence (ADR-034): `SnapshotStore.save_outcomes` no longer lets `unavailable` replace `complete`/`pending` or `pending` replace `complete`; regression test added; 355 tests pass.
 20. (Done) Deterministic specialist panel + master synthesis (ADR-035): four snapshot-derived views, non-averaging consensus/strongest/weakest/conflicts/uncertainties, `MasterAgent` (`ask --agent master`), offline `jarvis synthesize`; 384 tests pass; live `synthesize` on #60 reported `non_directional`; committed as `e016d25`.
-21. (Next) Once Twelve Data recovers, rerun `review outcomes --limit 500 --horizons 1,5,10,20 --save` to restore the overwritten measurements and cover #48-60 (the `2026-12-10 07:00` review was missed), investigate the source's HTTP 500/timeout failures, then choose the next slice (per-timeframe TA calibration, release revisions/causal attribution, deeper Forex/Fed/Global specialists, or operational verification).
+21. (Done) After Twelve Data recovered, ran `review outcomes --limit 500 --horizons 1,5,10,20 --save`; it saved 244 rows across 61 snapshots (38 `+1d` complete, 23 pending, 0 unavailable). The monitor recovered without a code change (last success `2026-12-10T13:45:08Z`, latest #66, 24/700 credits).
+22. (Done) Cached master explanation + dashboard panel (ADR-036): strict atomic `master_explanation.json`, `MasterAgent.explain_payload()`, `jarvis explain --save` with no fetch, deterministic specialist panel plus cached model text in the dashboard with exact-payload freshness and stale labels; 413 tests pass; committed as `c207874`.
+23. (Next) Let the daily review cover #62-66 (or run the review manually), regenerate `jarvis explain --save` when freshness matters, then choose the next slice (per-timeframe TA calibration, release revisions/causal attribution, deeper Forex/Fed/Global specialists, or operational verification).
 
 ## First milestone (v0) — why
 

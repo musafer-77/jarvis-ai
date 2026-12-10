@@ -11,10 +11,10 @@ Granular, current work. Phase-level view in `TASKS.md`. Updated every feature.
 - [x] Re-registered the `JARVIS Gold Outcome Review` task elevated; its action now uses `--horizons 1,5,10,20`. A manual trigger at `22:29` returned `LastTaskResult=0` and stored 188 rows (47 snapshots) across all four horizons.
 - [x] Fixed outcome data loss on provider failures (ADR-034): `SnapshotStore.save_outcomes` is monotonic, so `unavailable` cannot overwrite `complete`/`pending` and `pending` cannot overwrite `complete`; it returns the actual changed-row count. Added a regression test; 355 tests pass.
 - [x] Added the deterministic specialist panel + master synthesis (ADR-035): four views from one snapshot, non-averaging consensus, `MasterAgent` (`ask --agent master`), and offline `jarvis synthesize`; 384 tests pass; committed as `e016d25`.
-- [ ] Restore outcomes once Twelve Data recovers: rerun `review outcomes --limit 500 --horizons 1,5,10,20 --save` to recompute the overwritten measurements and cover #48-60 (the `2026-12-10 07:00` slot was missed with `NumberOfMissedRuns=1`, next `2026-12-11 07:00`). All 240 current rows are `unavailable`. `WakeToRun` is false, so 07:00 is best-effort while asleep.
-- [ ] Investigate the monitor's Twelve Data failures (`LastTaskResult=1` at `10:54` local, HTTP 500/timeouts, `error_backoff`, last success `2026-12-09T21:00:09Z`). Repeated failures indicate a source outage, not a regression.
+- [x] Restored outcomes after the Twelve Data recovery: `review outcomes --limit 500 --horizons 1,5,10,20 --save` saved 244 rows across 61 snapshots (38 `+1d` complete, 23 pending, 0 unavailable). Newer snapshots #62-66 await the next daily review.
+- [x] Added the cached master explanation (ADR-036): `jarvis_ext/explanations/`, `jarvis explain --save`, shared saved-payload agent path, and read-only dashboard specialist panel + cached explanation with freshness by `payload_sha256`; 413 tests pass.
 - [ ] Decide the next slice (per-timeframe TA calibration, release revisions/causal attribution, deeper Forex/Fed/Global specialists, or operational verification). Ask the user first.
-- [ ] Keep the monitor on its hidden 15-minute heartbeat; do not reintroduce a visible console.
+- [x] Monitor recovered without a code change; last success `2026-12-10T13:45:08Z`, latest #66, 24/700 credits. Keep the hidden 15-minute heartbeat and do not reintroduce a visible console.
 
 ## Phase 0 — done
 - [x] Scaffold 12 project docs
