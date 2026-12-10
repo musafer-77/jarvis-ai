@@ -54,7 +54,7 @@ hardware/model loop → OpenJarvis config → data adapters → deterministic to
 20. (Done) Deterministic specialist panel + master synthesis (ADR-035): four snapshot-derived views, non-averaging consensus/strongest/weakest/conflicts/uncertainties, `MasterAgent` (`ask --agent master`), offline `jarvis synthesize`; 384 tests pass; live `synthesize` on #60 reported `non_directional`; committed as `e016d25`.
 21. (Done) After Twelve Data recovered, ran `review outcomes --limit 500 --horizons 1,5,10,20 --save`; it saved 244 rows across 61 snapshots (38 `+1d` complete, 23 pending, 0 unavailable). The monitor recovered without a code change (last success `2026-12-10T13:45:08Z`, latest #66, 24/700 credits).
 22. (Done) Cached master explanation + dashboard panel (ADR-036): strict atomic `master_explanation.json`, `MasterAgent.explain_payload()`, `jarvis explain --save` with no fetch, deterministic specialist panel plus cached model text in the dashboard with exact-payload freshness and stale labels; 413 tests pass; committed as `c207874`.
-23. (Next) Let the daily review cover #62-66 (or run the review manually), regenerate `jarvis explain --save` when freshness matters, then choose the next slice (per-timeframe TA calibration, release revisions/causal attribution, deeper Forex/Fed/Global specialists, or operational verification).
+23. (Next) Let the daily review cover #62 onward (or run the review manually), regenerate `jarvis explain --save` when freshness matters, then choose the next slice (per-timeframe TA calibration, release revisions/causal attribution, deeper Forex/Fed/Global specialists, or operational verification).
 
 ## First milestone (v0) — why
 
