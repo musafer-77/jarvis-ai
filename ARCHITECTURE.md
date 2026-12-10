@@ -1,7 +1,7 @@
 # ARCHITECTURE — JARVIS AI
 
 > **Status legend:** `PLANNED` = designed, not built. `IMPLEMENTED` = built and verified.
-> As of the outcome-analytics slice, engine wiring, the price/macro/calendar/news/release adapters, the deterministic TA core, **Gold Snapshot v5**, **scheduled-event risk**, **news context**, **release-surprise context**, **observed post-release moves**, **local snapshot history**, **snapshot outcome review**, **deterministic outcome analytics (calibration + patterns)**, **scheduled monitor runs**, **local-first alerts with priority tiers and escalation**, **adaptive session-aware scheduling**, the **Gold specialist agent**, **hidden scheduled-task execution**, **daily outcome refresh**, and the **read-only local dashboard with a server-rendered price path** are **IMPLEMENTED** (the registered monitor task keeps its 15-minute heartbeat; both scheduled tasks run through `pythonw.exe`; re-registered elevated on 2026-12-08); every item marked **PLANNED** is not built.
+> As of the specialist-panel slice, engine wiring, the price/macro/calendar/news/release adapters, the deterministic TA core, **Gold Snapshot v5**, **scheduled-event risk**, **news context**, **release-surprise context**, **observed post-release moves**, **local snapshot history**, **snapshot outcome review**, **deterministic outcome analytics (calibration + patterns)**, **scheduled monitor runs**, **local-first alerts with priority tiers and escalation**, **adaptive session-aware scheduling**, the **Gold specialist agent**, the **deterministic specialist panel + master synthesis**, **hidden scheduled-task execution**, **daily outcome refresh**, and the **read-only local dashboard with a server-rendered price path** are **IMPLEMENTED** (the registered monitor task keeps its 15-minute heartbeat; both scheduled tasks run through `pythonw.exe`; re-registered elevated on 2026-12-08); every item marked **PLANNED** is not built.
 
 ---
 
@@ -81,14 +81,19 @@ jarvis_ext/
   ui/server.py           # loopback ThreadingHTTPServer + JSON/CSS routes + headers
   ui/static/dashboard.css# local-only data-dense dashboard styles
   agents/gold.py         # GoldAgent: one deterministic snapshot prefetch + model explanation
-  agents/__init__.py     # registers/export the Gold specialist agent
+  agents/master.py       # MasterAgent: GoldAgent + deterministic specialist synthesis prompt
+  agents/__init__.py     # registers/exports the Gold and Master agents
+  specialists/types.py   # SpecialistView + MasterSynthesis (frozen, JSON-ready)
+  specialists/analysis.py# deterministic panel from one snapshot + non-averaging synthesis
+  specialists/format.py  # text/JSON renderers for the synthesis
+  specialists/__init__.py# public specialist API
   tools/market_price.py  # BaseTool -> ToolRegistry "market_price" (injected PriceProvider)
   tools/macro.py         # BaseTool -> ToolRegistry "macro" (injected MacroProvider)
   tools/calendar.py      # BaseTool -> ToolRegistry "economic_calendar" (injected CalendarProvider)
   tools/news.py          # BaseTool -> ToolRegistry "news" (injected NewsProvider)
   tools/technical.py     # BaseTool -> ToolRegistry "technical_analysis" (injected PriceProvider)
   tools/gold_snapshot.py # BaseTool -> ToolRegistry "gold_snapshot" (fetch + build + JSON)
-  __main__.py            # doctor / price / macro / calendar / news / surprises / ta / snapshot / history / review outcomes / review analytics / monitor / dashboard / ask launcher (ask --agent gold)
+  __main__.py            # doctor / price / macro / calendar / news / surprises / ta / snapshot / synthesize / history / review outcomes / review analytics / monitor / dashboard / ask launcher (ask --agent gold|master)
 ```
 
 Planned:
@@ -98,7 +103,8 @@ jarvis_ext/
   modes/       ModeManager, personas, tool-permission gating, memory namespaces
   data/        fedwatch(derived), geopolitics adapters
   tools/       advanced TA (cross-market divergence, deeper economic surprise)
-  agents/      Forex, USD/DXY, News, Economic, Fed, Risk, Regime, Global, Master
+  specialists/ deeper context opinions (only the deterministic four-view panel exists today)
+  agents/      Forex, USD/DXY, News, Economic, Fed, Risk, Regime, Global (master synthesis IMPLEMENTED)
   pipeline/    Observe→Validate→Detect→Classify→Investigate→Analyze→Synthesize→Decide→Explain→Alert→Record→Review
   alerts/      desktop delivery (local log, dedup, priority routing, escalation, retry; Telegram IMPLEMENTED)
   monitor/     calendar-polled event refresh and richer adaptive policy (15-minute heartbeat + due gate IMPLEMENTED)
@@ -260,12 +266,27 @@ snapshot's bias/confidence, treats headlines and release text as untrusted conte
 recommends or executes trades, and reports `error`/`fallback`/`bias`/`confidence` metadata.
 `ask --agent gold` is explicit; when selected without `--tools`, the CLI enables `gold_snapshot`.
 
+Specialist-panel rules: `jarvis_ext/specialists/` derives four views from one saved
+`gold_snapshot` payload without fetching or re-deciding: `technical` (`trend`/`momentum`/
+`structure`/`breakout`/`volatility` evidence), `usd_rates` (`dxy`/`us10y`/`us2y`), `events_context`
+(scheduled events, news, and release surprises; always neutral and context-only), and `risk_regime`
+(regime, volatility, data quality, contradictions, warnings, weekly/4H alignment; a modifier, not a
+call). Each view is `available`/`unavailable` with a `bullish`/`bearish`/`neutral` stance and a 0-3
+strength. `MasterSynthesis` copies the snapshot bias/confidence and reports `aligned`/`mixed`/
+`opposed`/`non_directional`/`insufficient` consensus, strongest/weakest evidence, conflicts,
+uncertainties, and what-would-change; it never averages stances and never changes the decision. The
+`MasterAgent` subclasses `GoldAgent`, performs the same single `gold_snapshot` prefetch, and injects
+the synthesis JSON alongside the snapshot for one explanation call; `ask --agent master` enables the
+tool by default. `synthesize` is an offline CLI over the latest saved snapshot, and an invalid
+payload degrades to explaining the raw snapshot rather than inventing a panel.
+
 **Dashboard (IMPLEMENTED):** `jarvis_ext/ui/` is a read-only local dashboard on the standard-library `ThreadingHTTPServer`, not FastAPI. `jarvis dashboard` binds IPv4 loopback only and serves server-rendered HTML at `/`, JSON at `/api/dashboard.json`, a static CSS file, and `/healthz`. `load_dashboard()` reads up to 60 recent snapshots and changes, the latest payload, stored outcome stats plus calibration/pattern analytics, alert conditions, monitor state/decision, Windows task health, and launcher activity. The outcomes panel shows confidence calibration and context-pattern tables with Wilson 95% intervals and sample-adequacy badges. The HTML includes a server-rendered SVG price path over saved closes with a `?window=12|24|48|all` filter (default 24), plus window change, low/high, range, and latest close. Tables are keyboard-focusable scroll regions with a sticky first column and a mobile scroll hint; the recent-snapshots table is capped at 12 rows while the chart can use the 60-record load. Task health comes from a hidden PowerShell `Get-ScheduledTaskInfo` probe with a 30s cache; launcher activity comes from `%LOCALAPPDATA%\JARVIS\scheduled-tasks.log`. Every snapshot/news/calendar/error string is HTML-escaped. Responses send CSP, `nosniff`, `X-Frame-Options: DENY`, and no-referrer headers. The dashboard has no fetch, alert, monitor, or trade actions, and no write endpoints.
 
 **PLANNED:** news verification/sentiment/investigation, release revisions and causal attribution,
 DXY/yield intraday reactions, FedWatch/geopolitics, per-timeframe TA calibration, remaining
-specialist agents (Forex/USD/News/Econ/Fed/Risk/Regime/Global), master synthesis, calendar-polled
-event refresh, desktop alert delivery, and dashboard chat/actions/richer visualizations. Gold Snapshot v5 uses daily decisions with weekly/4H context,
+specialist agents (Forex/USD/News/Econ/Fed/Risk/Regime/Global beyond the implemented deterministic
+four-view panel), calendar-polled event refresh, desktop alert delivery, and dashboard
+chat/actions/richer visualizations. Gold Snapshot v5 uses daily decisions with weekly/4H context,
 scheduled high-impact USD event risk, context-only headlines, actual-vs-forecast release context,
 and observed post-release moves; it does not verify or score news, does not infer release causality
 or assess geopolitics, and never executes trades.
@@ -276,7 +297,7 @@ llama.cpp CUDA 12.4 build **b12900** at `C:\Users\rmjaw\tools\llama.cpp-cuda`, s
 
 ## 7. Interfaces (IMPLEMENTED v0 subset; remaining PLANNED)
 
-CLI (`python -m jarvis_ext doctor|price|macro|calendar|news|surprises|ta|snapshot|history|review outcomes|review analytics|monitor|dashboard|ask`) + Python SDK implemented; `calendar` returns JSON events, `news` returns recent headlines, `surprises` returns release context, `snapshot` renders a text briefing by default and `--format json` for machine output, `surprises --with-reactions` adds observed 15-minute moves, `history` is offline, `review outcomes` measures saved snapshots (`--horizons`, `--save`, `--format`, `--json`), `review analytics` is offline/read-only calibration and pattern analysis over stored outcomes (`--horizons`, `--min-samples`, `--symbol`, `--format`, `--json`), `monitor run` applies the due gate and builds/saves/alerts once (`--check`, `--force`, `--ignore-budget`), `monitor status` reports schedule/session/due/credit state, alert conditions, and the configured priority routing, `dashboard` serves a read-only loopback UI/API from local state, `ask --agent gold` explains one deterministic Gold Snapshot, while the `gold_snapshot` tool always returns JSON. FastAPI server (OpenAI-compatible) and dashboard chat/actions/richer visualizations remain planned. WorldMonitor runs as a separate optional Docker service.
+CLI (`python -m jarvis_ext doctor|price|macro|calendar|news|surprises|ta|snapshot|synthesize|history|review outcomes|review analytics|monitor|dashboard|ask`) + Python SDK implemented; `calendar` returns JSON events, `news` returns recent headlines, `surprises` returns release context, `snapshot` renders a text briefing by default and `--format json` for machine output, `surprises --with-reactions` adds observed 15-minute moves, `history` is offline, `review outcomes` measures saved snapshots (`--horizons`, `--save`, `--format`, `--json`), `review analytics` is offline/read-only calibration and pattern analysis over stored outcomes (`--horizons`, `--min-samples`, `--symbol`, `--format`, `--json`), `monitor run` applies the due gate and builds/saves/alerts once (`--check`, `--force`, `--ignore-budget`), `monitor status` reports schedule/session/due/credit state, alert conditions, and the configured priority routing, `dashboard` serves a read-only loopback UI/API from local state, `synthesize` renders/JSON-prints the deterministic specialist panel for the latest saved snapshot, `ask --agent gold` explains one deterministic Gold Snapshot, `ask --agent master` explains the snapshot plus its specialist synthesis, while the `gold_snapshot` tool always returns JSON. FastAPI server (OpenAI-compatible) and dashboard chat/actions/richer visualizations remain planned. WorldMonitor runs as a separate optional Docker service.
 
 ## 8. Boundaries
 

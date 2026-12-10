@@ -37,8 +37,9 @@ def _cmd_doctor(args: argparse.Namespace) -> int:
     ):
         state = "registered" if ToolRegistry.contains(name) else "missing"
         print(f"tool.{name}: {state}")
-    agent_state = "registered" if AgentRegistry.contains("gold") else "missing"
-    print(f"agent.gold: {agent_state}")
+    for name in ("gold", "master"):
+        agent_state = "registered" if AgentRegistry.contains(name) else "missing"
+        print(f"agent.{name}: {agent_state}")
     resolved = get_engine(config, "llamacpp")
     if resolved is None:
         print("engine: unavailable")
@@ -782,7 +783,7 @@ def _cmd_ask(args: argparse.Namespace) -> int:
     client = Jarvis(config_path=str(_CONFIG_PATH), engine_key="llamacpp")
     try:
         tools = args.tools.split(",") if args.tools else None
-        if args.agent == "gold" and not tools:
+        if args.agent in ("gold", "master") and not tools:
             tools = ["gold_snapshot"]
         answer = client.ask(
             args.query,
@@ -794,6 +795,53 @@ def _cmd_ask(args: argparse.Namespace) -> int:
         client.close()
     print(answer)
     return 0 if answer.strip() else 1
+
+
+def _cmd_synthesize(args: argparse.Namespace) -> int:
+    from jarvis_ext.history import (
+        HistoryError,
+        SnapshotStore,
+        default_history_path,
+    )
+    from jarvis_ext.specialists import (
+        SynthesisError,
+        analyze_snapshot,
+        render_synthesis,
+        synthesis_payload,
+    )
+
+    try:
+        record = SnapshotStore(default_history_path()).latest(
+            symbol=args.symbol, interval=args.interval
+        )
+    except HistoryError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
+    if record is None:
+        print(
+            "error: no saved snapshot found; run `jarvis snapshot --save` first.",
+            file=sys.stderr,
+        )
+        return 1
+    try:
+        payload = json.loads(record.payload_json)
+    except ValueError:
+        payload = None
+    if not isinstance(payload, dict):
+        print("error: saved snapshot payload is unreadable.", file=sys.stderr)
+        return 1
+    try:
+        synthesis = analyze_snapshot(payload)
+    except SynthesisError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
+
+    if args.format == "json":
+        data = {"snapshot_id": record.id, **synthesis_payload(synthesis)}
+        print(json.dumps(data, ensure_ascii=True, indent=2, default=str))
+    else:
+        print(render_synthesis(synthesis))
+    return 0
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -986,6 +1034,17 @@ def main(argv: list[str] | None = None) -> int:
     ask.add_argument("--tools", default=None)
     ask.add_argument("--max-tokens", type=int, default=256)
     ask.set_defaults(func=_cmd_ask)
+
+    synthesize = sub.add_parser(
+        "synthesize",
+        help="Explain the latest saved snapshot with deterministic specialists",
+    )
+    synthesize.add_argument("symbol", nargs="?", default="XAU/USD")
+    synthesize.add_argument("--interval", default="1day")
+    synthesize.add_argument(
+        "--format", choices=["text", "json"], default="text"
+    )
+    synthesize.set_defaults(func=_cmd_synthesize)
 
     args = parser.parse_args(argv)
     return args.func(args)
