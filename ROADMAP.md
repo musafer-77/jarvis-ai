@@ -57,7 +57,7 @@ hardware/model loop → OpenJarvis config → data adapters → deterministic to
 23. (Done) Let the daily review cover newer snapshots (or run the review manually); stored outcomes now cover 308 rows across 77 snapshots, with 80 snapshots saved and latest #80 `no_clear_direction/low`.
 24. (Done) Evidence-grounded master explanations + historical analogs (ADR-038): deterministic `[S#]` manifest/citation audit, completed `+1d` matching with deterministic broadening, cache schema v2 with v1 compatibility, and dashboard panels; 429 tests at that slice.
 25. (Done) Official CFTC COT positioning context (ADR-039): keyless Legacy Futures Only adapter, deterministic net/OI/weekly-change metrics with lag, atomic `jarvis cot --save` cache, and a read-only dashboard panel; COT never enters the decision path; 440 tests at that slice.
-26. (Done) Interactive saved-close chart (ADR-040): local canvas with wheel zoom, pointer/touch pan, hover crosshair/tooltip, keyboard controls, zoom buttons, and double-click reset; SVG fallback remains; no OHLC source or third-party library.
+26. (Done) Interactive saved-close chart (ADR-040): local canvas with wheel zoom, pointer/touch pan, hover crosshair/tooltip, keyboard controls, zoom buttons, and double-click reset; SVG fallback remains; no OHLC source or third-party library. The evidence/analog, COT, and chart slices are committed as `2f5fa07`.
 27. (Next) No slice is approved. Refresh stored outcomes, `jarvis explain --save`, and `jarvis cot --save` when freshness matters. Candlesticks require a new free OHLC source/cache decision, validation, staleness handling, and license review.
 
 ## First milestone (v0) — why

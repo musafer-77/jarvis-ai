@@ -8,7 +8,7 @@ Append-only. Newest under "Unreleased".
 - Added a locally written interactive canvas chart in `jarvis_ext/ui/static/dashboard.js`, served at `/static/dashboard.js` with `script-src 'self'`: wheel zoom, pointer/touch pan, hover crosshair and tooltip, keyboard pan/zoom/reset, zoom buttons, and double-click reset.
 - Embedded the selected snapshot closes as escaped JSON on the chart frame. The server-rendered SVG remains the accessible description and no-JS fallback; the canvas has an accessible label and keyboard support.
 - Auto-refresh now pauses while the user interacts and resumes when idle; `noscript` retains the 60-second refresh. It never fetches external data, calls a model, writes state, or changes decisions.
-- Added `jarvis_ext/ui/static/dashboard.js`, dashboard script serving/CSP, chart CSS, and tests for the chart payload, script route, and CSP. Headless Edge verified initialization, canvas sizing, controls, and a synthetic hover tooltip; 1440 px and 500 px visual checks passed. Extended dashboard tests for the chart payload, script route, and CSP; 440 tests pass; `compileall`, `ruff check jarvis_ext tests`, `node --check`, and `scripts/check.ps1` pass. Added ADR-040.
+- Added `jarvis_ext/ui/static/dashboard.js`, dashboard script serving/CSP, chart CSS, and tests for the chart payload, script route, and CSP. Headless Edge verified initialization, canvas sizing, controls, and a synthetic hover tooltip; 1440 px and 500 px visual checks passed. Extended dashboard tests for the chart payload, script route, and CSP; 440 tests pass; `compileall`, `ruff check jarvis_ext tests`, `node --check`, and `scripts/check.ps1` pass. Added ADR-040. Committed with the consolidated evidence/analog/COT/chart slice as `2f5fa07`.
 
 ### 2026-12-11 - Phase 19: official CFTC COT positioning context
 - Added `jarvis_ext/data/cot.py`: keyless official CFTC Legacy Futures Only adapter (`6dca-aqww`) for gold contract `088691`, with response validation, dedupe, malformed-row warnings, and a provider composition root.
@@ -16,7 +16,7 @@ Append-only. Newest under "Unreleased".
 - Added `jarvis cot [--weeks N] [--save] [--cache-only] [--format text|json]`. It fetches the official dataset, computes context, prints it, and optionally caches it. The dashboard never fetches CFTC data.
 - Dashboard adds a full-width CFTC positioning panel with report lag, open interest, net positions, weekly changes, recent weekly series, warnings, and source attribution; missing cache shows `jarvis cot --save`, and malformed cache becomes a warning.
 - COT is context only: it does not enter `gold_snapshot`, alerts, monitoring, model prompts, bias, or confidence.
-- Live verified: `jarvis cot --weeks 8 --save` fetched the 2026-12-01 report (lag 10d, open interest 349,733, non-commercial net +151,238, +43.24% OI, weekly net change -6,111) and the dashboard rendered it without warnings. Added 11 tests; 440 tests pass; `compileall`, `ruff check jarvis_ext tests`, and `scripts/check.ps1` pass. Added ADR-039.
+- Live verified: `jarvis cot --weeks 8 --save` fetched the 2026-12-01 report (lag 10d, open interest 349,733, non-commercial net +151,238, +43.24% OI, weekly net change -6,111) and the dashboard rendered it without warnings. Added 11 tests; 440 tests pass; `compileall`, `ruff check jarvis_ext tests`, and `scripts/check.ps1` pass. Added ADR-039. Committed with the consolidated evidence/analog/COT/chart slice as `2f5fa07`.
 
 ### 2026-12-11 - Phase 17/18: evidence-grounded master explanations + historical analogs
 - Added `jarvis_ext/evidence/`: deterministic `EvidenceManifest` assembly from the saved snapshot with stable `[S#]` ids, JSON paths, and `audit_citations()` for `[S1]`/`[S1, S2]` references. Limits: 40 sources, 320 detail chars. No network access or model input.
@@ -26,7 +26,7 @@ Append-only. Newest under "Unreleased".
 - `jarvis explain` builds the evidence manifest and analog report from stored outcomes, passes both to the agent, saves v2 sources/citations, and includes `analogs`/`sources` in JSON.
 - Dashboard adds Evidence sources and Historical analogs panels, citation badges, and cached-source display; it still performs no model call, write, or additional fetch.
 - Live state at verification: 77 saved snapshots (latest #77 `wait/low`), 308 stored outcome rows (58 complete `+1d`, 19 pending; 4 complete `+5d`, 73 pending; all `+10d`/`+20d` pending), cache #65 stale versus #77, 31 evidence sources, and 0 analog matches for `wait` + `consolidation`.
-- Added 16 tests (evidence manifest/citations, analog matching/broadening, v1/v2 cache, prompt injection, dashboard panels); 429 tests pass; `compileall`, `ruff check jarvis_ext tests`, and `scripts/check.ps1` pass. Added ADR-038.
+- Added 16 tests (evidence manifest/citations, analog matching/broadening, v1/v2 cache, prompt injection, dashboard panels); 429 tests pass; `compileall`, `ruff check jarvis_ext tests`, and `scripts/check.ps1` pass. Added ADR-038. Committed with the consolidated evidence/analog/COT/chart slice as `2f5fa07`.
 
 ### 2026-12-10 - Docs: five-source research triage
 - Added `RESEARCH.md` §15 with the reviewed findings for FXStreet, Myfxbook, Wickline, TradingAgents, and n8n, including access/license, useful concepts, risks, and disposition. None was adopted as a runtime dependency or data source.
