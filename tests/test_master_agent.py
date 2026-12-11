@@ -13,6 +13,7 @@ from openjarvis.tools._stubs import BaseTool, ToolSpec
 
 from jarvis_ext import __main__ as cli
 from jarvis_ext.agents.master import MasterAgent
+from jarvis_ext.analogs import AnalogMatch, AnalogReport
 
 
 def _payload(**overrides: Any) -> dict[str, Any]:
@@ -168,6 +169,9 @@ def test_master_agent_prefetches_once_and_injects_synthesis() -> None:
     assert "not a vote" in messages[0].text
     assert "<gold_snapshot>" in messages[-1].text
     assert "<specialist_synthesis>" in messages[-1].text
+    assert "<evidence_sources>" in messages[-1].text
+    assert '"id":"S1"' in messages[-1].text
+    assert "<historical_analogs>\nunavailable" in messages[-1].text
     assert '"consensus":"aligned"' in messages[-1].text
     assert "What does the panel say?" in messages[-1].text
     assert result.content == "Bias: BUY BIAS\nConfidence: MEDIUM"
@@ -291,6 +295,52 @@ def test_master_agent_explains_supplied_payload_without_tools() -> None:
     assert result.metadata["consensus"] == "aligned"
     assert result.metadata["error"] is False
     assert result.metadata["fallback"] is False
+
+
+def test_master_agent_explain_payload_injects_historical_analogs() -> None:
+    report = AnalogReport(
+        symbol="XAU/USD",
+        interval="1day",
+        horizon_days=1,
+        criteria=(("bias", "buy_bias"),),
+        matched_fields=("bias", "confidence", "regime", "event_risk_level"),
+        relaxed_fields=(),
+        matches=(
+            AnalogMatch(
+                snapshot_id=3,
+                generated_at="2026-12-03T00:00:00Z",
+                bias="buy_bias",
+                confidence="medium",
+                regime="trending",
+                event_risk_level="low",
+                baseline_date="2026-12-01",
+                target_date="2026-12-02",
+                return_pct=2.0,
+                directional_correct=True,
+            ),
+        ),
+        sample_size=1,
+        directional_samples=1,
+        hits=1,
+        hit_rate=1.0,
+        average_return_pct=2.0,
+        median_return_pct=2.0,
+        sufficient=False,
+        min_samples=3,
+        warnings=("Only 1 completed analog; sample is below the minimum of 3.",),
+    )
+    engine = _FakeEngine("Bias: BUY BIAS [S1]\nConfidence: MEDIUM [S2]")
+    agent = MasterAgent(engine, "fake", tools=[])
+
+    result = agent.explain_payload(_payload(), analogs=report)
+
+    messages = engine.calls[0]["messages"]
+    assert '"sample_size":1' in messages[-1].text
+    assert '"snapshot_id":3' in messages[-1].text
+    assert result.metadata["analogs"]["sample_size"] == 1
+    assert result.metadata["analogs"]["sufficient"] is False
+    assert result.metadata["citation_audit"]["ok"] is True
+    assert result.metadata["citation_audit"]["cited"] == ("S1", "S2")
 
 
 def test_master_agent_explain_payload_falls_back_when_model_fails() -> None:
@@ -496,13 +546,23 @@ def _install_explain_fakes(
             calls["latest"] = kwargs
             return calls.get("record")
 
+        def list_outcomes(self, **kwargs: Any) -> Any:
+            calls["outcomes"] = kwargs
+            return calls.get("outcomes_value", ())
+
     class _FakeMaster:
         def __init__(self, engine: Any, model: str, tools: Any) -> None:
             calls["agent"] = {"engine": engine, "model": model, "tools": tools}
 
-        def explain_payload(self, value: dict[str, Any], question: str) -> Any:
+        def explain_payload(
+            self,
+            value: dict[str, Any],
+            question: str,
+            **kwargs: Any,
+        ) -> Any:
             calls["payload"] = value
             calls["question"] = question
+            calls["explain_kwargs"] = kwargs
             return SimpleNamespace(
                 content=content,
                 metadata=metadata
@@ -550,6 +610,7 @@ def test_cli_explain_saves_cached_explanation(
     assert "saved explanation for #7" in captured.err
     assert calls["question"] == "Explain the saved snapshot."
     assert calls["agent"]["model"] == "fake-model"
+    assert calls["explain_kwargs"]["analogs"].sample_size == 0
     cached = load_explanation()
     assert cached is not None
     assert cached.snapshot_id == 7
@@ -581,6 +642,8 @@ def test_cli_explain_json_reports_cache_state(
     assert data["confidence"] == "medium"
     assert data["consensus"] == "aligned"
     assert data["saved_path"] is None
+    assert data["analogs"]["sample_size"] == 0
+    assert data["sources"]
 
 
 def test_cli_explain_without_saved_snapshot_fails(

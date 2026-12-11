@@ -1,4 +1,4 @@
-"""Price, macro, calendar, news and release data adapters."""
+"""Price, macro, calendar, news, release, and CFTC COT data adapters."""
 
 from __future__ import annotations
 
@@ -8,6 +8,7 @@ from jarvis_ext.data.calendar import (
     FXMacroDataCalendarProvider,
     ShowMyTradesCalendarProvider,
 )
+from jarvis_ext.data.cot import CftcCotProvider, CotProvider
 from jarvis_ext.data.macro import FallbackMacroProvider, MacroProvider
 from jarvis_ext.data.news import (
     GDELTNewsProvider,
@@ -59,9 +60,17 @@ def get_release_provider() -> ReleaseProvider:
     return BiquoteReleaseProvider()
 
 
+def get_cot_provider() -> CotProvider:
+    """Build the configured CFTC COT provider at the composition root."""
+
+    return CftcCotProvider()
+
+
 __all__ = [
     "BiquoteReleaseProvider",
     "CalendarProvider",
+    "CftcCotProvider",
+    "CotProvider",
     "FallbackCalendarProvider",
     "FXMacroDataCalendarProvider",
     "GDELTNewsProvider",
@@ -71,6 +80,7 @@ __all__ = [
     "ReleaseResult",
     "ShowMyTradesCalendarProvider",
     "get_calendar_provider",
+    "get_cot_provider",
     "get_macro_provider",
     "get_news_provider",
     "get_price_provider",

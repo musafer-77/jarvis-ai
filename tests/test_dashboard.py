@@ -3,12 +3,15 @@ from __future__ import annotations
 import json
 import urllib.error
 import urllib.request
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from pathlib import Path
 
 import pytest
 
 from jarvis_ext.alerts import Alert, AlertStateStore
+from jarvis_ext.cot import build_cot_context
+from jarvis_ext.data.cot import COT_GOLD_CODE, CotReport, CotResult
+from jarvis_ext.evidence import EvidenceSource
 from jarvis_ext.explanations import ExplanationRecord
 from jarvis_ext.history import (
     SnapshotHistoryRecord,
@@ -26,6 +29,13 @@ _SHA_FIRST = "a" * 64
 _SHA_SECOND = "b" * 64
 
 
+@pytest.fixture(autouse=True)
+def _isolate_cot_cache(monkeypatch, tmp_path: Path) -> None:
+    monkeypatch.setenv(
+        "JARVIS_COT_CACHE_PATH", str(tmp_path / "missing-cot.json")
+    )
+
+
 def _payload(**overrides: object) -> dict[str, object]:
     payload: dict[str, object] = {
         "symbol": "XAU/USD",
@@ -40,6 +50,7 @@ def _payload(**overrides: object) -> dict[str, object]:
         "technical": {
             "close": 2500.0,
             "change_pct": 0.5,
+            "regime": "trending_up",
             "as_of": "2026-12-09",
         },
         "macro": [
@@ -165,6 +176,7 @@ def _dashboard(tmp_path: Path):
         task_loader=lambda: (),
         activity_loader=lambda: (),
         explanation_loader=lambda: None,
+        cot_loader=lambda: None,
     )
 
 
@@ -280,6 +292,38 @@ def test_dashboard_handles_missing_cached_explanation(tmp_path: Path) -> None:
     assert data.to_dict()["master_explanation"] is None
 
 
+def test_dashboard_handles_missing_cot_cache(tmp_path: Path) -> None:
+    data = _dashboard(tmp_path)
+
+    text = render_dashboard(data)
+    assert "No cached COT context" in text
+    assert "jarvis cot --save" in text
+    assert data.to_dict()["cot_context"] is None
+
+
+def test_dashboard_warns_when_cot_cache_is_unreadable(tmp_path: Path) -> None:
+    history, alert_store, monitor = _seed(tmp_path)
+
+    def broken() -> None:
+        from jarvis_ext.cot import CotCacheError
+
+        raise CotCacheError("bad cache")
+
+    data = load_dashboard(
+        config_path=CONFIG_PATH,
+        history_store=history,
+        alert_store=alert_store,
+        monitor_state_store=monitor,
+        now=lambda: NOW,
+        task_loader=lambda: (),
+        activity_loader=lambda: (),
+        explanation_loader=lambda: None,
+        cot_loader=broken,
+    )
+
+    assert any("COT context is unavailable" in item for item in data.warnings)
+
+
 def test_dashboard_escapes_cached_model_text(tmp_path: Path) -> None:
     history, alert_store, monitor = _seed(tmp_path)
     cached = _explanation(content="Bias: <script>alert(1)</script>")
@@ -328,6 +372,114 @@ def test_dashboard_renders_outcome_analytics(tmp_path: Path) -> None:
     analytics = data.to_dict()["outcomes"]["analytics"]
     assert analytics[0]["horizon_days"] == 1
     assert analytics[0]["calibration"][0]["confidence"] == "high"
+
+
+def test_dashboard_exposes_evidence_and_historical_analogs(
+    tmp_path: Path,
+) -> None:
+    history, alert_store, monitor = _seed(tmp_path)
+    history.save_outcomes(
+        [
+            _outcome(snapshot_id=1, return_pct=2.0),
+            _outcome(snapshot_id=3, return_pct=-1.0),
+        ]
+    )
+    data = load_dashboard(
+        config_path=CONFIG_PATH,
+        history_store=history,
+        alert_store=alert_store,
+        monitor_state_store=monitor,
+        now=lambda: NOW,
+        task_loader=lambda: (),
+        activity_loader=lambda: (),
+        explanation_loader=lambda: None,
+    )
+
+    assert data.evidence_manifest is not None
+    assert data.evidence_manifest.sources[0].id == "S1"
+    assert data.analog_report is not None
+    assert data.analog_report.sample_size == 2
+    assert data.analog_report.sufficient is False
+
+    text = render_dashboard(data)
+    assert "Evidence sources" in text
+    assert "[S1]" in text
+    assert "Historical analogs" in text
+    assert "+1d" in text
+    payload = data.to_dict()
+    assert payload["evidence"]["sources"][0]["id"] == "S1"
+    assert payload["historical_analogs"]["sample_size"] == 2
+
+
+def test_dashboard_exposes_cached_cot_context(tmp_path: Path) -> None:
+    history, alert_store, monitor = _seed(tmp_path)
+    report = CotReport(
+        report_date=date(2026, 12, 1),
+        contract_code=COT_GOLD_CODE,
+        market="GOLD - COMMODITY EXCHANGE INC.",
+        open_interest=349_733,
+        noncommercial_long=205_002,
+        noncommercial_short=53_764,
+        noncommercial_spread=53_635,
+        commercial_long=50_639,
+        commercial_short=222_229,
+        nonreportable_long=40_457,
+        nonreportable_short=20_105,
+    )
+    context = build_cot_context(
+        CotResult(
+            reports=(report,),
+            fetched_at="2026-12-11T03:00:00+00:00",
+        ),
+        as_of="2026-12-11T04:00:00+00:00",
+    )
+    data = load_dashboard(
+        config_path=CONFIG_PATH,
+        history_store=history,
+        alert_store=alert_store,
+        monitor_state_store=monitor,
+        now=lambda: NOW,
+        task_loader=lambda: (),
+        activity_loader=lambda: (),
+        explanation_loader=lambda: None,
+        cot_loader=lambda: context,
+    )
+
+    assert data.cot_context == context
+    text = render_dashboard(data)
+    assert "CFTC positioning (COT)" in text
+    assert "+151,238" in text
+    assert "349,733" in text
+    assert "Official free data" in text
+    payload = data.to_dict()
+    assert payload["cot_context"]["report_date"] == "2026-12-01"
+    assert payload["cot_context"]["noncommercial_net"] == 151_238
+
+
+def test_dashboard_labels_citation_audit(tmp_path: Path) -> None:
+    history, alert_store, monitor = _seed(tmp_path)
+    source = EvidenceSource("S1", "trend", "Uptrend.", "evidence[0]", "bullish")
+    cached = _explanation(
+        version=2,
+        sources=(source,),
+        cited_source_ids=("S1",),
+        citation_count=1,
+    )
+    data = load_dashboard(
+        config_path=CONFIG_PATH,
+        history_store=history,
+        alert_store=alert_store,
+        monitor_state_store=monitor,
+        now=lambda: NOW,
+        task_loader=lambda: (),
+        activity_loader=lambda: (),
+        explanation_loader=lambda: cached,
+    )
+
+    text = render_dashboard(data)
+    assert "1 source(s) cited" in text
+    assert "cached source(s)" in text
+    assert "Cached explanation #2 sources" in text
 
 
 def test_load_dashboard_assembles_local_state(tmp_path: Path) -> None:
@@ -405,7 +557,11 @@ def test_render_dashboard_is_escaped_and_uses_saved_state(
     assert "&lt;script&gt;alert(1)&lt;/script&gt;" in text
     assert "<script>" not in text
     assert "Auto-refresh 60s" in text
+    assert '<script src="/static/dashboard.js" defer></script>' in text
     assert 'class="price-chart"' in text
+    assert 'class="price-canvas"' in text
+    assert "data-chart-points=" in text
+    assert "&quot;close&quot;:2500.0" in text
     assert 'href="?window=12#price-path"' in text
     assert 'href="?window=all#price-path"' in text
     assert "2 of 2 saved snapshots" in text
@@ -474,6 +630,16 @@ def test_server_serves_dashboard_json_and_css(tmp_path: Path) -> None:
         ) as response:
             css = response.read().decode("utf-8")
             assert "--gold" in css
+        with urllib.request.urlopen(
+            server.url + "static/dashboard.js", timeout=5
+        ) as response:
+            script = response.read().decode("utf-8")
+            assert "class PriceChart" in script
+            assert "data-chart-points" in script
+            assert "text/javascript" in response.headers["Content-Type"]
+            assert "script-src 'self'" in response.headers[
+                "Content-Security-Policy"
+            ]
         with pytest.raises(urllib.error.HTTPError) as found:
             urllib.request.urlopen(server.url + "missing", timeout=5)
         assert found.value.code == 404

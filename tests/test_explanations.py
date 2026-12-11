@@ -8,7 +8,9 @@ from pathlib import Path
 
 import pytest
 
+from jarvis_ext.evidence import EvidenceSource
 from jarvis_ext.explanations import (
+    CACHE_VERSION,
     EXPLANATION_CACHE_ENV,
     ExplanationCacheError,
     ExplanationRecord,
@@ -95,7 +97,7 @@ def test_cache_rejects_malformed_json(tmp_path: Path, content: str) -> None:
         {"content": "   "},
         {"consensus": "sideways"},
         {"fallback": "no"},
-        {"version": 2},
+        {"version": 3},
     ],
 )
 def test_record_validates_fields(overrides: dict[str, object]) -> None:
@@ -118,3 +120,51 @@ def test_cache_rejects_unknown_or_missing_fields(tmp_path: Path) -> None:
 
     with pytest.raises(ExplanationCacheError, match="unknown"):
         load_explanation(path)
+
+
+def test_v1_cache_without_source_fields_still_loads(tmp_path: Path) -> None:
+    path = tmp_path / "master_explanation.json"
+    data = _record(version=1).to_dict()
+    for name in (
+        "sources",
+        "cited_source_ids",
+        "unknown_citations",
+        "uncited_source_ids",
+        "citation_count",
+    ):
+        data.pop(name)
+    path.write_text(json.dumps(data), encoding="utf-8")
+
+    loaded = load_explanation(path)
+
+    assert loaded is not None
+    assert loaded.version == 1
+    assert loaded.sources == ()
+    assert loaded.citation_count == 0
+
+
+def test_v2_cache_round_trips_sources_and_citations(tmp_path: Path) -> None:
+    path = tmp_path / "master_explanation.json"
+    source = EvidenceSource(
+        "S1",
+        "trend",
+        "Uptrend.",
+        "evidence[0]",
+        "bullish",
+    )
+    record = _record(
+        version=CACHE_VERSION,
+        sources=(source,),
+        cited_source_ids=("S1",),
+        unknown_citations=(),
+        uncited_source_ids=(),
+        citation_count=1,
+    )
+
+    save_explanation(record, path)
+
+    loaded = load_explanation(path)
+    assert loaded == record
+    assert loaded is not None
+    assert loaded.sources[0].id == "S1"
+    assert loaded.citation_count == 1

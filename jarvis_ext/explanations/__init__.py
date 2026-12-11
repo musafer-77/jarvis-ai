@@ -8,6 +8,7 @@ from jarvis_ext.explanations.paths import (
 from jarvis_ext.explanations.store import load_explanation, save_explanation
 from jarvis_ext.explanations.types import (
     CACHE_VERSION,
+    SUPPORTED_CACHE_VERSIONS,
     ExplanationCacheError,
     ExplanationRecord,
 )
@@ -18,6 +19,7 @@ __all__ = [
     "EXPLANATION_CACHE_FILENAME",
     "ExplanationCacheError",
     "ExplanationRecord",
+    "SUPPORTED_CACHE_VERSIONS",
     "default_explanation_path",
     "load_explanation",
     "save_explanation",

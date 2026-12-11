@@ -13,6 +13,13 @@ from jarvis_ext.alerts import (
     default_alert_state_path,
     telegram_configured,
 )
+from jarvis_ext.analogs import AnalogError, find_analogs
+from jarvis_ext.cot import CotCacheError, load_cot_context
+from jarvis_ext.cot.types import CotContext
+from jarvis_ext.evidence import (
+    EvidenceError,
+    build_evidence_manifest,
+)
 from jarvis_ext.explanations import (
     ExplanationCacheError,
     ExplanationRecord,
@@ -69,6 +76,7 @@ def load_dashboard(
     task_loader: Callable[[], tuple[TaskHealth, ...]] | None = None,
     activity_loader: Callable[[], tuple[ActivityEntry, ...]] | None = None,
     explanation_loader: Callable[[], ExplanationRecord | None] | None = None,
+    cot_loader: Callable[[], CotContext | None] | None = None,
 ) -> DashboardData:
     warnings: list[str] = []
     clock = now or (lambda: datetime.now(timezone.utc))
@@ -100,6 +108,12 @@ def load_dashboard(
         else ()
     )
     latest_payload = _latest_payload(records[0] if records else None, warnings)
+    evidence_manifest = None
+    if latest_payload is not None:
+        try:
+            evidence_manifest = build_evidence_manifest(latest_payload)
+        except EvidenceError as exc:
+            warnings.append(f"Evidence manifest is unavailable: {exc}")
 
     synthesis: MasterSynthesis | None = None
     if latest_payload is not None:
@@ -123,6 +137,7 @@ def load_dashboard(
     outcomes = ()
     outcome_summary = {}
     outcome_analytics: tuple[OutcomeAnalytics, ...] = ()
+    analog_report = None
     if history is not None:
         try:
             outcomes = history.list_outcomes(limit=OUTCOME_LIMIT)
@@ -131,6 +146,22 @@ def load_dashboard(
                 outcome_analytics = analyze_outcomes(outcomes).horizons
         except (HistoryError, ValueError) as exc:
             warnings.append(f"Outcome history is unavailable: {exc}")
+    if latest_payload is not None and records:
+        try:
+            analog_report = find_analogs(
+                latest_payload,
+                outcomes,
+                snapshot_id=records[0].id,
+            )
+        except (AnalogError, ValueError) as exc:
+            warnings.append(f"Historical analogs are unavailable: {exc}")
+
+    cot_context: CotContext | None = None
+    cot_load = cot_loader or load_cot_context
+    try:
+        cot_context = cot_load()
+    except (CotCacheError, ValueError) as exc:
+        warnings.append(f"COT context is unavailable: {exc}")
 
     alerts = _build_alerts(
         alert_store or _build_alert_store(warnings),
@@ -161,6 +192,9 @@ def load_dashboard(
         outcome_summary=outcome_summary,
         outcome_analytics=outcome_analytics,
         synthesis=synthesis,
+        evidence_manifest=evidence_manifest,
+        analog_report=analog_report,
+        cot_context=cot_context,
         master_explanation=cached_explanation,
         master_explanation_fresh=cached_fresh,
         alerts=alerts,

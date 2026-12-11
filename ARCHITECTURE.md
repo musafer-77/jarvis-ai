@@ -1,7 +1,12 @@
 # ARCHITECTURE — JARVIS AI
 
 > **Status legend:** `PLANNED` = designed, not built. `IMPLEMENTED` = built and verified.
-> As of the specialist-panel slice, engine wiring, the price/macro/calendar/news/release adapters, the deterministic TA core, **Gold Snapshot v5**, **scheduled-event risk**, **news context**, **release-surprise context**, **observed post-release moves**, **local snapshot history**, **snapshot outcome review**, **deterministic outcome analytics (calibration + patterns)**, **scheduled monitor runs**, **local-first alerts with priority tiers and escalation**, **adaptive session-aware scheduling**, the **Gold specialist agent**, the **deterministic specialist panel + master synthesis**, the **cached master explanation**, **hidden scheduled-task execution**, **daily outcome refresh**, and the **read-only local dashboard with a server-rendered price path** are **IMPLEMENTED** (the registered monitor task keeps its 15-minute heartbeat; both scheduled tasks run through `pythonw.exe`; re-registered elevated on 2026-12-08); every item marked **PLANNED** is not built.
+> As of the interactive-chart slice, engine wiring, the price/macro/calendar/news/release adapters, the deterministic TA core, **Gold Snapshot v5**, **scheduled-event risk**, **news context**, **release-surprise context**, **observed post-release moves**, **local snapshot history**, **snapshot outcome review**, **deterministic outcome analytics (calibration + patterns)**, **scheduled monitor runs**, **local-first alerts with priority tiers and escalation**, **adaptive session-aware scheduling**, the **Gold specialist agent**, the **deterministic specialist panel + master synthesis**, the **cached master explanation**, the **deterministic evidence manifest + citation audit**,
+**historical +1d analog matching**, **official CFTC COT positioning context**, **hidden scheduled-task execution**,
+**daily outcome refresh**, and the **read-only local dashboard with an interactive saved-close chart, evidence-source
+panel, analog panel, and COT panel** are **IMPLEMENTED** (the
+registered monitor task keeps its 15-minute heartbeat; both scheduled tasks run through `pythonw.exe`; re-registered
+elevated on 2026-12-08); every item marked **PLANNED** is not built.
 
 ---
 
@@ -41,7 +46,8 @@ jarvis_ext/
   data/calendar.py       # CalendarProvider + ShowMyTrades/FXMacroData adapters + fallback
   data/news.py           # NewsProvider + RSS/Atom aggregation + optional GDELT
   data/releases.py       # ReleaseProvider/ReleaseEvent + keyless biquote actual/forecast adapter
-  data/__init__.py       # get_price_provider() / get_macro_provider() / get_calendar_provider() / get_news_provider() / get_release_provider()
+  data/cot.py            # CFTC Legacy Futures Only gold COT adapter (official, keyless)
+  data/__init__.py       # provider composition roots, including get_cot_provider()
   ta/types.py            # TAParameters + deterministic analysis result types
   ta/indicators.py       # pure SMA/EMA/RSI/ATR/ADX/Bollinger/swing/ROC functions
   ta/engine.py           # analyze(series) -> trend/momentum/volatility/structure/regime
@@ -80,6 +86,7 @@ jarvis_ext/
   ui/render.py           # escaped server-rendered HTML
   ui/server.py           # loopback ThreadingHTTPServer + JSON/CSS routes + headers
   ui/static/dashboard.css# local-only data-dense dashboard styles
+  ui/static/dashboard.js # local interactive saved-close chart + idle-aware refresh
   agents/gold.py         # GoldAgent: one deterministic snapshot prefetch + model explanation
   agents/master.py       # MasterAgent: GoldAgent + deterministic specialist synthesis prompt
   agents/__init__.py     # registers/exports the Gold and Master agents
@@ -87,7 +94,19 @@ jarvis_ext/
   specialists/analysis.py# deterministic panel from one snapshot + non-averaging synthesis
   specialists/format.py  # text/JSON renderers for the synthesis
   specialists/__init__.py# public specialist API
-  explanations/types.py  # validated cached ExplanationRecord (schema v1)
+  evidence/types.py      # EvidenceSource/EvidenceManifest/CitationAudit
+  evidence/manifest.py   # deterministic snapshot sources + citation audit
+  evidence/__init__.py   # public evidence API
+  analogs/types.py       # AnalogMatch/AnalogReport (frozen, JSON-ready)
+  analogs/analysis.py    # deterministic +1d matching with broadening
+  analogs/__init__.py    # public analog API
+  cot/types.py           # CotContext/CotWeek/cache schema (context only)
+  cot/analysis.py        # deterministic latest/prior COT metrics + lag warnings
+  cot/store.py           # atomic local cot_context.json save/load
+  cot/paths.py           # JARVIS_COT_CACHE_PATH + repo-path guard
+  cot/format.py          # text renderer
+  cot/__init__.py        # public COT API
+  explanations/types.py  # validated cached ExplanationRecord (schema v2, v1-compatible)
   explanations/paths.py  # JARVIS_MASTER_EXPLANATION_PATH + repo-path guard
   explanations/store.py  # atomic save/load of master_explanation.json
   explanations/__init__.py# public cache API
@@ -113,7 +132,7 @@ jarvis_ext/
   alerts/      desktop delivery (local log, dedup, priority routing, escalation, retry; Telegram IMPLEMENTED)
   monitor/     calendar-polled event refresh and richer adaptive policy (15-minute heartbeat + due gate IMPLEMENTED)
   memory/      separate trading vs companion collections; durable pattern evaluation
-  ui/          chat, actions, and richer visualizations (read-only dashboard + SVG price path IMPLEMENTED)
+  ui/          chat, actions, and candlestick OHLC (read-only dashboard + interactive saved-close chart IMPLEMENTED)
 ```
 
 ## 3. Data adapters (IMPLEMENTED v0 subset; remaining PLANNED)
@@ -284,15 +303,30 @@ the synthesis JSON alongside the snapshot for one explanation call; `ask --agent
 tool by default. `synthesize` is an offline CLI over the latest saved snapshot, and an invalid
 payload degrades to explaining the raw snapshot rather than inventing a panel.
 
-**Cached master explanation (IMPLEMENTED):** `jarvis_ext/explanations/` stores one validated, versioned `ExplanationRecord` as `master_explanation.json` in the OpenJarvis data directory (`JARVIS_MASTER_EXPLANATION_PATH` override; repo-local paths rejected). Writes use a same-directory temporary file, `fsync`, and `os.replace`. `MasterAgent.explain_payload()` hardens a saved snapshot through the same `_explain_messages` prompt/generation/fallback seam used by `GoldAgent.run`, without fetching. `jarvis explain [symbol] [--interval] [--question] [--save] [--format text|json]` loads the latest saved snapshot, needs a healthy local llama.cpp server, and saves only with `--save`. The cached record carries `snapshot_id`, `payload_sha256`, `generated_at`, `recorded_at`, `model`, `content`, `bias`, `confidence`, `consensus`, `fallback`, and `error`; malformed or unknown-version files are dashboard warnings, not crashes. This path has no schedule and costs no Twelve Data credits.
+**Cached master explanation (IMPLEMENTED):** `jarvis_ext/explanations/` stores one validated, versioned `ExplanationRecord` as `master_explanation.json` in the OpenJarvis data directory (`JARVIS_MASTER_EXPLANATION_PATH` override; repo-local paths rejected). Writes use a same-directory temporary file, `fsync`, and `os.replace`. `MasterAgent.explain_payload()` hardens a saved snapshot through the same `_explain_messages` prompt/generation/fallback seam used by `GoldAgent.run`, without fetching. `jarvis explain [symbol] [--interval] [--question] [--save] [--format text|json]` loads the latest saved snapshot, needs a healthy local llama.cpp server, and saves only with `--save`. The cache is schema v2 and still loads v1 files; v2 carries `snapshot_id`, `payload_sha256`, `generated_at`, `recorded_at`, `model`, `content`, `bias`, `confidence`, `consensus`, `fallback`, `error`, plus the evidence sources and citation-audit fields. Malformed or unknown-version files are dashboard warnings, not crashes. This path has no schedule and costs no Twelve Data credits.
 
-**Dashboard (IMPLEMENTED):** `jarvis_ext/ui/` is a read-only local dashboard on the standard-library `ThreadingHTTPServer`, not FastAPI. `jarvis dashboard` binds IPv4 loopback only and serves server-rendered HTML at `/`, JSON at `/api/dashboard.json`, a static CSS file, and `/healthz`. `load_dashboard()` reads up to 60 recent snapshots and changes, the latest payload, stored outcome stats plus calibration/pattern analytics, alert conditions, monitor state/decision, Windows task health, and launcher activity. It computes the deterministic specialist synthesis from the latest saved payload and reads the cached master explanation; freshness is exact `payload_sha256` equality, stale caches are labeled with their source snapshot, missing caches show the manual command, and cached model text is escaped. The outcomes panel shows confidence calibration and context-pattern tables with Wilson 95% intervals and sample-adequacy badges. The HTML includes a server-rendered SVG price path over saved closes with a `?window=12|24|48|all` filter (default 24), plus window change, low/high, range, and latest close. Tables are keyboard-focusable scroll regions with a sticky first column and a mobile scroll hint; the recent-snapshots table is capped at 12 rows while the chart can use the 60-record load. Task health comes from a hidden PowerShell `Get-ScheduledTaskInfo` probe with a 30s cache; launcher activity comes from `%LOCALAPPDATA%\JARVIS\scheduled-tasks.log`. Every snapshot/news/calendar/error string is HTML-escaped. Responses send CSP, `nosniff`, `X-Frame-Options: DENY`, and no-referrer headers. The dashboard has no fetch, alert, monitor, or trade actions, and no write endpoints.
+**Evidence-grounded explanation (IMPLEMENTED):** `jarvis_ext/evidence/` builds a deterministic manifest from the saved snapshot: snapshot evidence, technical snapshot, macro readings, event risk, weekly/4H context, headlines, release surprises, and data limits. Every source gets a stable `[S#]` id and JSON path. The master prompt requires inline citations, and `audit_citations()` reports cited, unknown, and uncited ids. The audit is metadata and a dashboard badge; it never edits the model text or changes the decision. No external content is fetched or ingested.
+
+**Historical analogs (IMPLEMENTED):** `jarvis_ext/analogs/` matches the current snapshot against completed `+1d` outcomes on bias, confidence, regime, and event risk. If the exact tier has fewer than three matches, it broadens deterministically by dropping event risk, then confidence. The report includes sample size, directional hit rate, average/median return, relaxed fields, and warnings for insufficient samples. Analogs are descriptive context only: they are not a forecast, not a vote, and never change bias or confidence. The dashboard and `jarvis explain --format json` expose the report.
+
+**CFTC COT positioning context (IMPLEMENTED):** `jarvis_ext/data/cot.py` fetches the official, keyless CFTC Legacy Futures Only dataset (`6dca-aqww`) for gold contract `088691`. `jarvis cot [--weeks N] [--save] [--cache-only] [--format text|json]` computes latest non-commercial/commercial/non-reportable net positions, open interest, weekly changes, long/short ratio, and report lag deterministically. `jarvis_ext/cot/` validates the context and atomically caches it at `<OpenJarvis data dir>/cot_context.json` (`JARVIS_COT_CACHE_PATH` override; repo-local paths rejected). The dashboard reads only the cache; it never fetches CFTC data. COT is weekly, as of Tuesday, released Friday, and explicitly context-only: it does not enter `gold_snapshot`, alerts, monitoring, prompts, bias, or confidence.
+
+**Dashboard (IMPLEMENTED):** `jarvis_ext/ui/` is a read-only local dashboard on the standard-library `ThreadingHTTPServer`, not FastAPI. `jarvis dashboard` binds IPv4 loopback only and serves server-rendered HTML at `/`, JSON at `/api/dashboard.json`, static CSS/JS files, and `/healthz`. `load_dashboard()` reads up to 60 recent snapshots and changes, the latest payload, stored outcome stats plus calibration/pattern
+analytics, the latest evidence manifest, the completed `+1d` analog report, alert conditions, monitor state/decision,
+Windows task health, and launcher activity. It computes the deterministic specialist synthesis from the latest saved
+payload and reads the cached master explanation; freshness is exact `payload_sha256` equality, stale caches are
+labeled with their source snapshot, missing caches show the manual command, and cached model text is escaped. An
+Evidence sources panel shows the citable `[S#]` sources (cached sources when available), a Historical analogs panel
+shows sample size, hit rate, returns, warnings, and the matched outcomes, and a CFTC positioning panel reads the local
+COT cache with report lag, open interest, net positions, weekly changes, and the recent weekly series. Citation badges
+report known/unknown citations. The outcomes panel shows confidence calibration and context-pattern tables with Wilson
+95% intervals and sample-adequacy badges. The HTML includes an interactive saved-close chart with a `?window=12|24|48|all` filter (default 24), window change, low/high, range, and latest close. `dashboard.js` draws the local canvas with wheel zoom, pointer/touch pan, hover crosshair/tooltip, keyboard pan/zoom/reset, zoom buttons, and double-click reset; the server-rendered SVG remains the accessible no-JS fallback, and auto-refresh pauses while the user interacts. The chart uses only saved closes, not OHLC. Tables are keyboard-focusable scroll regions with a sticky first column and a mobile scroll hint; the recent-snapshots table is capped at 12 rows while the chart can use the 60-record load. Task health comes from a hidden PowerShell `Get-ScheduledTaskInfo` probe with a 30s cache; launcher activity comes from `%LOCALAPPDATA%\JARVIS\scheduled-tasks.log`. Every snapshot/news/calendar/error string is HTML-escaped. Responses send CSP, `nosniff`, `X-Frame-Options: DENY`, and no-referrer headers. The dashboard has no fetch, alert, monitor, or trade actions, and no write endpoints.
 
 **PLANNED:** news verification/sentiment/investigation, release revisions and causal attribution,
 DXY/yield intraday reactions, FedWatch/geopolitics, per-timeframe TA calibration, remaining
 specialist agents (Forex/USD/News/Econ/Fed/Risk/Regime/Global beyond the implemented deterministic
 four-view panel), calendar-polled event refresh, desktop alert delivery, and dashboard
-chat/actions/richer visualizations. Gold Snapshot v5 uses daily decisions with weekly/4H context,
+chat/actions/candlesticks (requires a new OHLC source and cache). Gold Snapshot v5 uses daily decisions with weekly/4H context,
 scheduled high-impact USD event risk, context-only headlines, actual-vs-forecast release context,
 and observed post-release moves; it does not verify or score news, does not infer release causality
 or assess geopolitics, and never executes trades.
@@ -303,7 +337,11 @@ llama.cpp CUDA 12.4 build **b12900** at `C:\Users\rmjaw\tools\llama.cpp-cuda`, s
 
 ## 7. Interfaces (IMPLEMENTED v0 subset; remaining PLANNED)
 
-CLI (`python -m jarvis_ext doctor|price|macro|calendar|news|surprises|ta|snapshot|synthesize|explain|history|review outcomes|review analytics|monitor|dashboard|ask`) + Python SDK implemented; `calendar` returns JSON events, `news` returns recent headlines, `surprises` returns release context, `snapshot` renders a text briefing by default and `--format json` for machine output, `surprises --with-reactions` adds observed 15-minute moves, `history` is offline, `review outcomes` measures saved snapshots (`--horizons`, `--save`, `--format`, `--json`), `review analytics` is offline/read-only calibration and pattern analysis over stored outcomes (`--horizons`, `--min-samples`, `--symbol`, `--format`, `--json`), `monitor run` applies the due gate and builds/saves/alerts once (`--check`, `--force`, `--ignore-budget`), `monitor status` reports schedule/session/due/credit state, alert conditions, and the configured priority routing, `dashboard` serves a read-only loopback UI/API from local state, `synthesize` renders/JSON-prints the deterministic specialist panel for the latest saved snapshot, `explain` asks the local model to explain that snapshot and optionally atomically caches the result for the dashboard (`--save`, `--question`, `--format`), `ask --agent gold` explains one deterministic Gold Snapshot, `ask --agent master` explains the snapshot plus its specialist synthesis, while the `gold_snapshot` tool always returns JSON. FastAPI server (OpenAI-compatible) and dashboard chat/actions/richer visualizations remain planned. WorldMonitor runs as a separate optional Docker service.
+CLI (`python -m jarvis_ext doctor|price|macro|calendar|news|surprises|cot|ta|snapshot|synthesize|explain|history|review outcomes|review analytics|monitor|dashboard|ask`) + Python SDK implemented; `calendar` returns JSON events, `news` returns recent headlines, `surprises` returns release context, `cot` fetches/caches official CFTC gold positioning context, `snapshot` renders a text briefing by default and `--format json` for machine output, `surprises --with-reactions` adds observed 15-minute moves, `history` is offline, `review outcomes` measures saved snapshots (`--horizons`, `--save`, `--format`, `--json`), `review analytics` is offline/read-only calibration and pattern analysis over stored outcomes (`--horizons`, `--min-samples`, `--symbol`, `--format`, `--json`), `monitor run` applies the due gate and builds/saves/alerts once (`--check`, `--force`, `--ignore-budget`), `monitor status` reports schedule/session/due/credit state, alert conditions, and the configured priority routing, `dashboard` serves a read-only loopback UI/API from local state, `synthesize` renders/JSON-prints the deterministic specialist panel for the latest saved snapshot, `explain` asks the local model to explain that snapshot with citable
+evidence and completed `+1d` analogs and optionally atomically caches the result for the dashboard (`--save`,
+`--question`, `--format`), `ask --agent gold` explains one deterministic Gold Snapshot, `ask --agent master` explains
+the snapshot plus its specialist synthesis, evidence sources, and analog context when supplied, while the
+`gold_snapshot` tool always returns JSON. FastAPI server (OpenAI-compatible) and dashboard chat/actions/richer visualizations remain planned. WorldMonitor runs as a separate optional Docker service.
 
 ## 8. Boundaries
 

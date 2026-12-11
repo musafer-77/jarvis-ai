@@ -3,9 +3,13 @@
 from __future__ import annotations
 
 import html
+import json
 from datetime import datetime, timezone
 from typing import Any
 
+from jarvis_ext.analogs.types import ANALOG_FIELD_LABELS, AnalogReport
+from jarvis_ext.cot.types import CotContext
+from jarvis_ext.evidence.types import EvidenceManifest
 from jarvis_ext.explanations.types import ExplanationRecord
 from jarvis_ext.history.types import SnapshotHistoryRecord, SnapshotOutcome
 from jarvis_ext.review.types import OutcomeAnalytics, OutcomeStats
@@ -93,9 +97,10 @@ def render_dashboard(
         "<head>",
         '<meta charset="utf-8">',
         '<meta name="viewport" content="width=device-width, initial-scale=1">',
-        '<meta http-equiv="refresh" content="60">',
+        '<noscript><meta http-equiv="refresh" content="60"></noscript>',
         "<title>JARVIS Gold desk</title>",
         '<link rel="stylesheet" href="/static/dashboard.css">',
+        '<script src="/static/dashboard.js" defer></script>',
         "</head>",
         "<body>",
         '<a class="skip" href="#main">Skip to dashboard</a>',
@@ -105,7 +110,8 @@ def render_dashboard(
         '<div class="topbar-meta">',
         f'<span class="badge {health_class}">{_e(health_label)}</span>',
         f'<span class="muted">Updated {_fmt_time(data.generated_at)}</span>',
-        '<span class="muted">Auto-refresh 60s</span>',
+        '<span class="muted" title="Auto-refresh pauses while you interact">'
+        "Auto-refresh 60s</span>",
         "</div>",
         "</header>",
         '<main id="main">',
@@ -143,6 +149,20 @@ def render_dashboard(
     )
     parts.append(
         '<div class="columns">'
+        + _evidence_sources_panel(
+            data.evidence_manifest,
+            data.master_explanation,
+        )
+        + _analog_panel(data.analog_report)
+        + "</div>"
+    )
+    parts.append(
+        '<div class="columns columns-wide">'
+        + _cot_panel(data.cot_context)
+        + "</div>"
+    )
+    parts.append(
+        '<div class="columns">'
         + _calendar_panel(event_risk)
         + _news_panel(news)
         + "</div>"
@@ -164,8 +184,8 @@ def render_dashboard(
             '<footer class="footer">',
             "<p>Analysis only. This is not investment advice, a forecast, "
             "or a trade instruction; JARVIS never executes trades.</p>",
-            "<p>Read-only dashboard. Data comes from local snapshot, alert, "
-            "and monitor state.</p>",
+            "<p>Read-only dashboard. Data comes from local snapshot, COT "
+            "cache, alert, monitor, and log state.</p>",
             "</footer>",
             "</main>",
             "</body>",
@@ -381,8 +401,25 @@ def _price_chart(records: tuple[SnapshotHistoryRecord, ...]) -> str:
         f"{len(records)} snapshots; low {_num(low)}, high {_num(high)}, "
         f"latest {_num(records[-1].close)}."
     )
+    points_json = _e(
+        json.dumps(
+            [
+                {
+                    "id": record.id,
+                    "at": record.generated_at,
+                    "close": record.close,
+                    "bias": record.bias,
+                    "confidence": record.confidence,
+                    "regime": record.regime,
+                }
+                for record in records
+            ],
+            ensure_ascii=True,
+            separators=(",", ":"),
+        )
+    )
     return (
-        '<div class="chart-frame">'
+        f'<div class="chart-frame" data-chart-points="{points_json}">'
         f'<svg class="price-chart" viewBox="0 0 {width:.0f} {height:.0f}" '
         'role="img" aria-label="'
         + _e(description)
@@ -394,7 +431,12 @@ def _price_chart(records: tuple[SnapshotHistoryRecord, ...]) -> str:
         + f'<path class="chart-area" d="{area}"/>'
         + f'<polyline class="chart-line" points="{point_text}"/>'
         + f'<circle class="chart-dot" cx="{last_x:.1f}" cy="{last_y:.1f}" r="4.5"/>'
-        + "</svg></div>"
+        + "</svg>"
+        '<canvas class="price-canvas" aria-hidden="true"></canvas>'
+        '<div class="chart-tip" aria-hidden="true" hidden></div>'
+        '<p class="chart-hint">Scroll to zoom · drag to pan · '
+        "double-click to reset</p>"
+        "</div>"
     )
 
 
@@ -609,6 +651,20 @@ def _master_explanation_panel(
         badges.append('<span class="badge warning">deterministic fallback</span>')
     if record.error:
         badges.append('<span class="badge negative">generation error</span>')
+    if record.unknown_citations:
+        badges.append(
+            '<span class="badge negative">unknown citations '
+            + _e(", ".join(record.unknown_citations))
+            + "</span>"
+        )
+    elif record.citation_count:
+        badges.append(
+            '<span class="badge positive">'
+            + _e(f"{len(record.cited_source_ids)} source(s) cited")
+            + "</span>"
+        )
+    else:
+        badges.append('<span class="badge warning">no source citations</span>')
     blocks = [
         block.strip()
         for block in record.content.replace("\r\n", "\n").split("\n\n")
@@ -626,6 +682,8 @@ def _master_explanation_panel(
         + _e(record.model)
         + " - recorded "
         + _e(_fmt_time(record.recorded_at))
+        + " - "
+        + _e(f"{len(record.sources)} cached source(s)")
         + "</p>",
     ]
     return _panel(
@@ -633,6 +691,233 @@ def _master_explanation_panel(
         "".join(body),
         "Model text is untrusted context, not a decision input.",
     )
+
+
+def _evidence_sources_panel(
+    manifest: EvidenceManifest | None,
+    cached: ExplanationRecord | None,
+) -> str:
+    sources = ()
+    subtitle = "Citable deterministic snapshot sources."
+    if cached is not None and cached.sources:
+        sources = cached.sources
+        subtitle = (
+            f"Cached explanation #{cached.snapshot_id} sources; "
+            "citations refer to these ids."
+        )
+    elif manifest is not None:
+        sources = manifest.sources
+        if manifest.warnings:
+            subtitle = manifest.warnings[0]
+    if not sources:
+        return _panel(
+            "Evidence sources",
+            '<p class="empty">No evidence sources are available.</p>',
+            subtitle,
+        )
+    rows = "".join(
+        '<div class="evidence-row"><span class="badge neutral">['
+        + _e(source.id)
+        + "]</span><div><strong>"
+        + _e(source.label)
+        + (" " if source.stance else "")
+        + (
+            f'<span class="badge {_STANCE_CLASSES.get(source.stance, "muted")}">'
+            + _e(source.stance)
+            + "</span>"
+            if source.stance
+            else ""
+        )
+        + "</strong><p>"
+        + _e(source.detail)
+        + '</p><p class="micro">'
+        + _e(source.source)
+        + "</p></div></div>"
+        for source in sources
+    )
+    return _panel(
+        "Evidence sources",
+        rows,
+        subtitle,
+    )
+
+
+def _analog_panel(report: AnalogReport | None) -> str:
+    if report is None:
+        return _panel(
+            "Historical analogs",
+            '<p class="empty">No historical analog report is available.</p>',
+            "Completed +1d outcomes only; descriptive context.",
+        )
+    matched = ", ".join(
+        ANALOG_FIELD_LABELS.get(field, field) for field in report.matched_fields
+    )
+    sample_class = "positive" if report.sufficient else "warning"
+    sample_label = "sufficient" if report.sufficient else "insufficient"
+    summary = (
+        '<div class="metric-row">'
+        f"<div><span>Horizon</span><strong>+{report.horizon_days}d</strong></div>"
+        f"<div><span>Sample</span><strong>{report.sample_size}</strong></div>"
+        f"<div><span>Hit rate</span><strong>{_rate(report.hit_rate)}</strong></div>"
+        f"<div><span>Avg return</span><strong>{_pct(report.average_return_pct)}</strong></div>"
+        f"<div><span>Median</span><strong>{_pct(report.median_return_pct)}</strong></div>"
+        f'<div><span>Sample</span><strong><span class="badge {sample_class}">'
+        f"{_e(sample_label)}</span></strong></div>"
+        "</div>"
+    )
+    meta = (
+        '<p class="panel-copy"><strong>Matched on:</strong> '
+        + _e(matched)
+        + (
+            " - relaxed "
+            + _e(
+                ", ".join(
+                    ANALOG_FIELD_LABELS.get(field, field)
+                    for field in report.relaxed_fields
+                )
+            )
+            if report.relaxed_fields
+            else ""
+        )
+        + "</p>"
+    )
+    warnings = (
+        '<ul class="watch-list">'
+        + "".join(f"<li>{_e(item)}</li>" for item in report.warnings)
+        + "</ul>"
+        if report.warnings
+        else ""
+    )
+    if not report.matches:
+        body = summary + meta + warnings
+    else:
+        rows = "".join(
+            "<tr><td>#"
+            + _e(str(match.snapshot_id))
+            + "</td><td>"
+            + _e(_fmt_time(match.generated_at))
+            + "</td><td>"
+            + _e(match.confidence)
+            + " / "
+            + _e(match.regime)
+            + " / "
+            + _e(match.event_risk_level or "unknown")
+            + '</td><td class="num '
+            + _move_class(match.return_pct)
+            + '">'
+            + _pct(match.return_pct)
+            + "</td><td>"
+            + _e(_analog_verdict(match.directional_correct))
+            + "</td></tr>"
+            for match in report.matches[:8]
+        )
+        table = _table(
+            '<table class="data-table"><thead><tr>'
+            "<th>Snap</th><th>Date</th><th>Context</th><th>+1d</th>"
+            "<th>Verdict</th></tr></thead>"
+            f"<tbody>{rows}</tbody></table>",
+            "Historical analogs",
+        )
+        body = summary + meta + warnings + table
+    return _panel(
+        "Historical analogs",
+        body,
+        "Descriptive only; analogs are not a forecast or a vote.",
+    )
+
+
+def _analog_verdict(value: bool | None) -> str:
+    if value is True:
+        return "hit"
+    if value is False:
+        return "miss"
+    return "no directional call"
+
+
+def _cot_panel(context: CotContext | None) -> str:
+    if context is None:
+        return _panel(
+            "CFTC positioning (COT)",
+            '<p class="empty">No cached COT context. Run '
+            "<code>jarvis cot --save</code> to fetch the official weekly "
+            "CFTC report.</p>",
+            "Context only; not a decision input.",
+        )
+    lag_class = "warning" if context.lag_days > 10 else "positive"
+    summary = (
+        '<div class="metric-row">'
+        f"<div><span>Report date</span><strong>{_e(context.report_date)}</strong></div>"
+        f'<div><span>Lag</span><strong><span class="badge {lag_class}">'
+        f"{_e(str(context.lag_days))}d</span></strong></div>"
+        f"<div><span>Open interest</span><strong>{_e(_cot_int(context.open_interest))}</strong></div>"
+        f"<div><span>Non-comm net</span><strong>{_e(_cot_signed(context.noncommercial_net))}</strong></div>"
+        f"<div><span>Net / OI</span><strong>{_e(f'{context.noncommercial_net_pct_open_interest:+.2f}%')}</strong></div>"
+        f"<div><span>Weekly net change</span><strong>{_e(_cot_change(context.noncommercial_net_change))}</strong></div>"
+        "</div>"
+    )
+    position_lines = (
+        '<p class="panel-copy">'
+        f"Non-commercial long {_e(_cot_int(context.noncommercial_long))} / "
+        f"short {_e(_cot_int(context.noncommercial_short))} / "
+        f"spread {_e(_cot_int(context.noncommercial_spread))}. "
+        f"Commercial net {_e(_cot_signed(context.commercial_net))}; "
+        f"non-reportable net {_e(_cot_signed(context.nonreportable_net))}."
+        "</p>"
+    )
+    rows = "".join(
+        "<tr><td>"
+        + _e(week.report_date)
+        + '</td><td class="num">'
+        + _e(_cot_int(week.open_interest))
+        + '</td><td class="num">'
+        + _e(_cot_signed(week.noncommercial_net))
+        + '</td><td class="num">'
+        + _e(f"{week.noncommercial_net_pct_open_interest:+.2f}%")
+        + "</td></tr>"
+        for week in context.weeks[:8]
+    )
+    table = _table(
+        '<table class="data-table"><thead><tr>'
+        "<th>Report date</th><th>Open interest</th><th>Non-comm net</th>"
+        "<th>Net / OI</th></tr></thead>"
+        f"<tbody>{rows}</tbody></table>",
+        "Weekly COT reports",
+    )
+    warnings = "".join(
+        f'<li>{_e(item)}</li>' for item in context.warnings
+    )
+    warnings_block = (
+        f'<ul class="warning-list">{warnings}</ul>' if warnings else ""
+    )
+    body = (
+        summary
+        + position_lines
+        + warnings_block
+        + table
+        + '<p class="panel-copy">Source: '
+        + _e(context.source)
+        + " ("
+        + _e(context.contract_code)
+        + "). Weekly positions are as of Tuesday and released Friday."
+        "</p>"
+    )
+    return _panel(
+        "CFTC positioning (COT)",
+        body,
+        "Official free data; context only, never a decision input.",
+    )
+
+
+def _cot_int(value: int) -> str:
+    return f"{value:,}"
+
+
+def _cot_signed(value: int) -> str:
+    return f"{value:+,}"
+
+
+def _cot_change(value: int | None) -> str:
+    return "n/a" if value is None else f"{value:+,}"
 
 
 def _calendar_panel(event_risk: dict[str, Any]) -> str:

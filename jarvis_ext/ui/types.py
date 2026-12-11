@@ -6,6 +6,9 @@ from dataclasses import asdict, dataclass
 from typing import Any
 
 from jarvis_ext.alerts.state import AlertCondition
+from jarvis_ext.analogs.types import AnalogReport
+from jarvis_ext.cot.types import CotContext
+from jarvis_ext.evidence.types import EvidenceManifest
 from jarvis_ext.explanations.types import ExplanationRecord
 from jarvis_ext.history.types import (
     SnapshotChange,
@@ -109,6 +112,9 @@ class DashboardData:
     decision: ScheduleDecision
     outcome_analytics: tuple[OutcomeAnalytics, ...] = ()
     synthesis: MasterSynthesis | None = None
+    evidence_manifest: EvidenceManifest | None = None
+    analog_report: AnalogReport | None = None
+    cot_context: CotContext | None = None
     master_explanation: ExplanationRecord | None = None
     master_explanation_fresh: bool = False
     tasks: tuple[TaskHealth, ...] = ()
@@ -148,6 +154,21 @@ class DashboardData:
             },
             "synthesis": (
                 self.synthesis.to_dict() if self.synthesis is not None else None
+            ),
+            "evidence": (
+                self.evidence_manifest.to_dict()
+                if self.evidence_manifest is not None
+                else None
+            ),
+            "historical_analogs": (
+                self.analog_report.to_dict()
+                if self.analog_report is not None
+                else None
+            ),
+            "cot_context": (
+                self.cot_context.to_dict()
+                if self.cot_context is not None
+                else None
             ),
             "master_explanation": (
                 {

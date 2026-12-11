@@ -238,6 +238,63 @@ def _cmd_surprises(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_cot(args: argparse.Namespace) -> int:
+    from datetime import datetime, timezone
+
+    from jarvis_ext.cot import (
+        CotCacheError,
+        build_cot_context,
+        load_cot_cache,
+        render_cot_text,
+        save_cot_context,
+    )
+    from jarvis_ext.data import get_cot_provider
+    from jarvis_ext.data.cot import CotError
+
+    if args.cache_only and args.save:
+        print("error: --cache-only cannot be combined with --save.", file=sys.stderr)
+        return 1
+
+    saved_path = None
+    try:
+        if args.cache_only:
+            record = load_cot_cache()
+            if record is None or record.context is None:
+                print(
+                    "error: no cached COT context; run `jarvis cot --save` first.",
+                    file=sys.stderr,
+                )
+                return 1
+            context = record.context
+        else:
+            provider = get_cot_provider()
+            try:
+                result = provider.fetch(weeks=args.weeks)
+            finally:
+                close = getattr(provider, "close", None)
+                if callable(close):
+                    close()
+            context = build_cot_context(
+                result,
+                as_of=datetime.now(timezone.utc),
+                symbol="XAU/USD",
+            )
+            if args.save:
+                saved_path = save_cot_context(context)
+                print(f"saved COT context to {saved_path}", file=sys.stderr)
+    except (CotCacheError, CotError, ValueError) as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
+
+    if args.format == "json":
+        payload = context.to_dict()
+        payload["saved_path"] = str(saved_path) if saved_path else None
+        print(json.dumps(payload, ensure_ascii=True, indent=2, default=str))
+    else:
+        print(render_cot_text(context), end="")
+    return 0
+
+
 def _cmd_ta(args: argparse.Namespace) -> int:
     from jarvis_ext.data import get_price_provider
     from jarvis_ext.tools.technical import TechnicalAnalysisTool
@@ -851,6 +908,8 @@ def _cmd_explain(args: argparse.Namespace) -> int:
     from openjarvis.engine import get_engine
 
     from jarvis_ext.agents.master import MasterAgent
+    from jarvis_ext.analogs import AnalogError, find_analogs
+    from jarvis_ext.evidence import audit_citations, build_evidence_manifest
     from jarvis_ext.explanations import (
         CACHE_VERSION,
         ExplanationCacheError,
@@ -864,7 +923,8 @@ def _cmd_explain(args: argparse.Namespace) -> int:
     )
 
     try:
-        record = SnapshotStore(default_history_path()).latest(
+        store = SnapshotStore(default_history_path())
+        record = store.latest(
             symbol=args.symbol, interval=args.interval
         )
     except HistoryError as exc:
@@ -887,6 +947,17 @@ def _cmd_explain(args: argparse.Namespace) -> int:
         print("error: saved snapshot has no history id.", file=sys.stderr)
         return 1
 
+    analogs = None
+    try:
+        outcomes = store.list_outcomes(limit=10_000)
+        analogs = find_analogs(
+            payload,
+            outcomes,
+            snapshot_id=record.id,
+        )
+    except (HistoryError, AnalogError, ValueError) as exc:
+        print(f"warning: historical analogs unavailable: {exc}", file=sys.stderr)
+
     try:
         config = load_config(_CONFIG_PATH)
         resolved = get_engine(config, "llamacpp")
@@ -904,7 +975,11 @@ def _cmd_explain(args: argparse.Namespace) -> int:
     model = config.intelligence.default_model
     try:
         agent = MasterAgent(engine, model, tools=[])
-        result = agent.explain_payload(payload, args.question)
+        result = agent.explain_payload(
+            payload,
+            args.question,
+            analogs=analogs,
+        )
     except Exception as exc:
         print(f"error: saved snapshot explanation failed: {exc}", file=sys.stderr)
         return 1
@@ -912,6 +987,8 @@ def _cmd_explain(args: argparse.Namespace) -> int:
         print("error: the explanation model returned no content.", file=sys.stderr)
         return 1
 
+    manifest = build_evidence_manifest(payload)
+    audit = audit_citations(result.content, manifest)
     explanation = ExplanationRecord(
         version=CACHE_VERSION,
         snapshot_id=record.id,
@@ -929,6 +1006,11 @@ def _cmd_explain(args: argparse.Namespace) -> int:
         consensus=result.metadata.get("consensus"),
         fallback=bool(result.metadata.get("fallback")),
         error=bool(result.metadata.get("error")),
+        sources=manifest.sources,
+        cited_source_ids=audit.cited,
+        unknown_citations=audit.unknown,
+        uncited_source_ids=audit.uncited,
+        citation_count=audit.citation_count,
     )
     saved_path = None
     if args.save:
@@ -945,6 +1027,7 @@ def _cmd_explain(args: argparse.Namespace) -> int:
     if args.format == "json":
         data = explanation.to_dict()
         data["saved_path"] = str(saved_path) if saved_path else None
+        data["analogs"] = analogs.to_dict() if analogs is not None else None
         print(json.dumps(data, ensure_ascii=True, indent=2, default=str))
     else:
         print(explanation.content)
@@ -1001,6 +1084,25 @@ def main(argv: list[str] | None = None) -> int:
         help="Include observed 15-minute post-release moves.",
     )
     surprises.set_defaults(func=_cmd_surprises)
+
+    cot = sub.add_parser(
+        "cot", help="Fetch official CFTC gold positioning context"
+    )
+    cot.add_argument("--weeks", type=int, default=12)
+    cot.add_argument(
+        "--save",
+        action="store_true",
+        help="Atomically cache the context for the read-only dashboard.",
+    )
+    cot.add_argument(
+        "--cache-only",
+        action="store_true",
+        help="Read the cached context without fetching CFTC.",
+    )
+    cot.add_argument(
+        "--format", choices=["text", "json"], default="text"
+    )
+    cot.set_defaults(func=_cmd_cot)
 
     ta = sub.add_parser("ta", help="Run deterministic technical analysis")
     ta.add_argument("symbol")

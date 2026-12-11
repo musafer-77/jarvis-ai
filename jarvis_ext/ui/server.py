@@ -17,6 +17,7 @@ from jarvis_ext.ui.render import render_dashboard
 from jarvis_ext.ui.types import DashboardData, DashboardError
 
 _CSS_PATH = Path(__file__).with_name("static") / "dashboard.css"
+_JS_PATH = Path(__file__).with_name("static") / "dashboard.js"
 _CACHE_SECONDS = 20.0
 _LOGGER = logging.getLogger(__name__)
 
@@ -66,6 +67,7 @@ class DashboardServer:
         self._cache: DashboardData | None = None
         self._cache_at = 0.0
         self._css: bytes | None = None
+        self._js: bytes | None = None
 
     @property
     def port(self) -> int:
@@ -93,6 +95,12 @@ class DashboardServer:
             if self._css is None:
                 self._css = _CSS_PATH.read_bytes()
             return self._css
+
+    def script(self) -> bytes:
+        with self._lock:
+            if self._js is None:
+                self._js = _JS_PATH.read_bytes()
+            return self._js
 
     def bind(self) -> DashboardServer:
         if self._httpd is None:
@@ -159,6 +167,8 @@ class _DashboardHandler(BaseHTTPRequestHandler):
             self._send_json()
         elif path == "/static/dashboard.css":
             self._send_css()
+        elif path == "/static/dashboard.js":
+            self._send_js()
         elif path == "/healthz":
             self._send_bytes(
                 200,
@@ -225,6 +235,20 @@ class _DashboardHandler(BaseHTTPRequestHandler):
             cache="public, max-age=300",
         )
 
+    def _send_js(self) -> None:
+        try:
+            body = self._dashboard().script()
+        except OSError:
+            _LOGGER.exception("dashboard script missing")
+            self._send_problem(500, "Script is unavailable.")
+            return
+        self._send_bytes(
+            200,
+            "text/javascript; charset=utf-8",
+            body,
+            cache="public, max-age=300",
+        )
+
     def _send_not_found(self) -> None:
         self._send_bytes(
             404,
@@ -262,8 +286,9 @@ class _DashboardHandler(BaseHTTPRequestHandler):
         self.send_header("Referrer-Policy", "no-referrer")
         self.send_header(
             "Content-Security-Policy",
-            "default-src 'none'; style-src 'self'; img-src 'self' data:; "
-            "base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+            "default-src 'none'; style-src 'self'; script-src 'self'; "
+            "img-src 'self' data:; base-uri 'none'; form-action 'none'; "
+            "frame-ancestors 'none'",
         )
         self.send_header("Connection", "close")
         self.end_headers()

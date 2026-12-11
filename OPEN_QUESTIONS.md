@@ -22,3 +22,11 @@ Unresolved items requiring research or user input.
 16. **biquote reliability and field stability.** Terms permit internal use and derived analysis, but biquote has no SLA, is a third-party aggregator rather than official consensus, and its fields/coverage may change. Monitor availability and validate `revisedPrevious`/`timeMode` behavior; do not redistribute the raw feed. (Owner: Phase 8.)
 
 17. **Post-release move attribution and intraday quality.** Validate Twelve Data 15-minute coverage/delays around releases, the 500-bar window, and overlap detection against a second source. Observed moves are descriptive only; do not treat them as causal. (Owner: Phase 8.)
+
+18. **FXStreet automated ingestion/redistribution.** The terms reviewed in-session were read as restricting reproduction/redistribution and LLM ingestion. No adapter, scraper, or article-text ingestion is planned. The exact clause and attribution requirements were not re-verified; keep the safe rule "do not ingest" unless legal review changes it. (Owner: user/legal if the source is ever reconsidered.)
+
+19. **Myfxbook API and redistribution.** The homepage was reachable, but feature pages returned HTTP 403. Access is reported to be account/session-based, IP-bound, and limited to about 100 requests/24h. Exact API, caching, and redistribution terms remain unverified. Not adopted; do not add credentials or a dependency without a new decision. (Owner: user if retail sentiment becomes a requirement.)
+
+20. **n8n license scope if code reuse is proposed.** n8n is fair-code under the Sustainable Use License, not OSI open source. Personal/internal self-hosting is free, but redistribution/hosted-service obligations differ. No code reuse is planned; verify the license before copying any n8n code. (Owner: user/engineering if a workflow surface is adopted.)
+
+21. ~~**Interactive chart data scope.**~~ **RESOLVED (2026-12-11):** use saved decision closes only; no OHLC source or candlestick cache. The chart supports zoom/pan/crosshair/tooltips over saved closes and keeps the server SVG as fallback (ADR-040). Candlesticks would require a new free OHLC source/cache decision, validation, staleness handling, and license review; they remain PLANNED, not approved.

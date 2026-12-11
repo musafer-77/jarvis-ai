@@ -121,7 +121,7 @@ Cloned to `openjarvis/` (shallow). Evidence:
 
 ## 13. News feeds + context (VERIFIED live 2026-12-04)
 - **Default RSS feeds (VERIFIED live, HTTP 200):** Federal Reserve monetary-policy press releases (`https://www.federalreserve.gov/feeds/press_monetary.xml`, RSS, UTF-8 BOM, 15 items); BLS CPI (`https://www.bls.gov/feed/cpi.rss`, Atom, 12 items); BLS Employment Situation (`https://www.bls.gov/feed/empsit.rss`, Atom, 12 items); BEA (`https://apps.bea.gov/rss/rss.xml`, RSS, 51 items, `us-ascii`); CNBC Economy (`https://www.cnbc.com/id/20910258/device/rss/rss.html`, RSS, 30 items); Forexlive (`https://www.forexlive.com/feed/news`, HTTP 301 -> `https://investinglive.com/feed/news`, RSS). The adapter follows redirects so Forexlive is usable without a warning.
-- **Tested but not selected (VERIFIED):** MarketWatch and FXStreet were not adopted; Yahoo Finance and Kitco returned 404; BLS `bls_latest` returned only 1 item; BLS `unemployment` returned 404. These are not part of the default set.
+- **Tested but not selected (VERIFIED):** MarketWatch and FXStreet were not adopted; Yahoo Finance and Kitco returned 404; BLS `bls_latest` returned only 1 item; BLS `unemployment` returned 404. These are not part of the default set. See §15.1 for the 2026-12-10 editorial-reference review.
 - **GDELT (VERIFIED live):** the DOC 2.0 API returned HTTP 429 in a live check. `GDELTNewsProvider` exists and handles 429 explicitly, but it is optional and not in the default composition.
 - **Encoding/format behavior (VERIFIED via tests):** the adapter accepts RSS 2.0, RSS 1.0/RDF, and Atom, UTF-8 BOM, RFC-822 and ISO-8601 dates, strips HTML from summaries, canonicalizes URLs, removes tracking parameters, dedupes, and filters by recency. Feed-level failures become warnings; all-feed failure raises `NewsError`.
 - **Implemented context behavior (VERIFIED via tests):** news is deterministic relevance/category/ranking context only. It never enters required `missing`, never forces WAIT, and never changes bias or confidence. Unavailable news produces a quality warning only. Headlines are untrusted external text; the snapshot sanitizes/truncates them and does not let them authorize tools or override rules.
@@ -141,3 +141,78 @@ Cloned to `openjarvis/` (shallow). Evidence:
 - **Implemented post-release moves (VERIFIED via tests):** the evaluator sorts/dedupes bars, uses only completed bars, takes the last completed close at or before the release as baseline, and the first completed close at or after each window endpoint. Endpoint bars may not start before the release. Defaults are 30 and 120 minutes; a 30-minute baseline gap and one-bar endpoint gap are tolerated. Unelapsed windows or an uncompleted next bar are pending; missing/stale bars are unavailable; another high-impact USD release inside the window marks overlap.
 - **Live post-release moves (VERIFIED 2026-12-04):** `python -m jarvis_ext surprises --limit 2 --with-reactions` returned complete reactions for the 15:00 releases with baseline `14:45` at `3761.82255`, 30-minute close `15:15`, and 2-hour close `16:45`; overlapping same-time releases were marked. Live `snapshot --format text` returned `gold_snapshot_v5` with observed moves for all 8 releases; no warnings.
 - **Caveats:** biquote coverage, field stability, consensus source, and uptime are not guaranteed; failures degrade to a warning. The 15-minute bars are third-party and delayed. Observed moves are descriptive, may overlap other events, and do not establish causality or gold direction.
+
+## 15. Candidate-source review - five external links (2026-12-10)
+
+Scope: the five links reviewed for inspiration or possible reuse. None was adopted as a runtime dependency, and none enters the deterministic decision path. The exact deep-link paths were not retained in the repository; the official site or repository links below are the canonical references.
+
+| Source | Canonical link | Access/license | Disposition | Zero-cost status |
+|---|---|---|---|---|
+| FXStreet | `https://www.fxstreet.com/` | Free editorial site; copyrighted content | Editorial reference only | Free to read; not free to ingest or redistribute |
+| Myfxbook | `https://www.myfxbook.com/` | Free account; session-based API | Not adopted | Account/quota burden; no paid need |
+| Wickline | `https://github.com/keptaduona/wickline` | MIT | Concepts only | Free |
+| TradingAgents | `https://github.com/TauricResearch/TradingAgents` | Apache-2.0 | Concepts only | Free code; upstream data may be paid/gated |
+| n8n | `https://github.com/n8n-io/n8n` | Fair-code Sustainable Use License | Not adopted | Free for personal/internal self-hosting |
+
+### 15.1 FXStreet
+- **VERIFIED FACT:** FXStreet publishes public market news, analysis, and economic-calendar material, including short event briefs with "what happened / why it matters / what to watch" structure.
+- **RESEARCH FINDING:** The event-brief structure is useful as an editorial reference for JARVIS explanations, but the article text itself is not needed.
+- **RESEARCH FINDING:** The terms reviewed in-session were read as restricting reproduction/redistribution and LLM ingestion; no article text was stored or fed to a model.
+- **PROPOSAL:** Editorial reference only. Do not add an adapter, scraper, or model-ingestion path.
+- **UNRESOLVED QUESTION:** The exact attribution/redistribution clauses were not re-verified. The safe operating rule is "do not ingest."
+
+### 15.2 Myfxbook
+- **VERIFIED FACT:** The public site advertises community outlook/trader-sentiment features and free account access.
+- **VERIFIED FACT:** The homepage was reachable during the review, while feature pages returned HTTP 403 in the session.
+- **RESEARCH FINDING:** API access is account/session-based, IP-bound, and quota-limited (about 100 requests per 24 hours was reported); it is not a clean anonymous public feed.
+- **RESEARCH FINDING:** Retail positioning could be context, but it does not fill a compelling gap over the existing free data set and would add credential/quota handling.
+- **PROPOSAL:** Do not adopt. If retail sentiment is revisited, use an official free source with clear redistribution terms.
+- **UNRESOLVED QUESTION:** Exact API, caching, and redistribution terms remain unverified because the feature pages returned 403.
+
+### 15.3 Wickline
+- **VERIFIED FACT:** Wickline is an MIT-licensed Electron/Node desktop charting and backtesting application.
+- **RESEARCH FINDING:** Useful ideas include interactive chart UX, local cache behavior, conservative backtest presentation, and script sandboxing.
+- **RESEARCH FINDING:** The Electron/Node stack does not fit JARVIS's Python + stdlib dashboard; the repository is a reference, not a dependency.
+- **PROPOSAL:** Borrow concepts only. Do not copy the Electron stack or wholesale code. If a small MIT-licensed code fragment is reused, retain the MIT notice and attribution.
+- **ZERO-COST:** Free and compatible with the project constraint.
+
+### 15.4 TradingAgents
+- **VERIFIED FACT:** TradingAgents is Apache-2.0 licensed.
+- **RESEARCH FINDING:** The project's useful concepts are specialist evidence, counterarguments, source citations, and outcome memory in a multi-agent analysis workflow.
+- **RESEARCH FINDING:** The current repository/pipeline is a different TypeScript/Tauric CLI stack with paid/gated data, so it is not a drop-in dependency.
+- **PROPOSAL:** Use concepts only. Keep JARVIS analysis-only, deterministic in its decision path, and free of trade execution. If a small Apache-2.0 fragment is reused, retain the license/NOTICE and attribution.
+- **ZERO-COST:** The code license is free, but the upstream data path is not assumed free.
+
+### 15.5 n8n
+- **VERIFIED FACT:** n8n uses the fair-code Sustainable Use License, not an OSI open-source license. Personal/internal self-hosting is free, but commercial redistribution and hosted-service rules differ.
+- **RESEARCH FINDING:** Useful concepts are workflow observability, approval gates, and run history. The existing Python + Windows Task Scheduler design is simpler for this local project.
+- **PROPOSAL:** Do not adopt. Revisit only if a workflow/approval surface becomes a real requirement.
+- **ZERO-COST:** Free for personal/internal self-hosting; no paid tier is required for the reviewed use.
+
+### 15.6 Cross-source conclusions
+- No paid source or SaaS is introduced.
+- None of the five becomes a runtime dependency.
+- Small MIT/Apache-licensed code reuse is allowed only with attribution and review; FXStreet content is not ingested.
+- External content remains untrusted and cannot authorize tools or override system rules.
+- The official free CFTC COT feed is the preferred positioning-context source for the later slice, not Myfxbook.
+- These findings do not change `gold_snapshot_v5`, alerts, monitoring, or any decision logic.
+
+## 16. Follow-up source verification (not one of the original five)
+
+These were verified during the subsequent planning pass and are recorded here so the findings are not lost.
+
+### 16.1 CFTC Commitments of Traders (COT)
+- **VERIFIED FACT:** Official Socrata API, no key: `https://publicreporting.cftc.gov/resource/6dca-aqww.json` (Legacy Futures Only dataset `6dca-aqww`).
+- **VERIFIED FACT:** Gold contract code `088691`, market `GOLD - COMMODITY EXCHANGE INC.`.
+- **VERIFIED FACT:** Useful fields include `report_date_as_yyyy_mm_dd`, `open_interest_all`, `noncomm_positions_long_all`, `noncomm_positions_short_all`, `noncomm_postions_spread_all` (dataset spelling), `comm_positions_long_all`, `comm_positions_short_all`, `nonrept_positions_long_all`, `nonrept_positions_short_all`, and the corresponding change fields.
+- **VERIFIED FACT:** CFTC Web Policy treats government information as public domain with requested attribution; private contributed items may be copyrighted.
+- **RESEARCH FINDING:** Reports are weekly, positions are as of Tuesday, and release is Friday; the lag must be shown wherever COT context is displayed.
+- **PROPOSAL:** Treat COT as context only, refresh no more than daily, and never let it change bias, confidence, alerts, or execution. Do not scrape the website when the JSON API is available.
+- **IMPLEMENTED (2026-12-11):** `jarvis_ext/data/cot.py` + `jarvis_ext/cot/` use this official dataset with a separate local cache and dashboard panel; COT remains outside snapshots, prompts, alerts, monitoring, and decisions. See ADR-039.
+
+### 16.2 TradingView Lightweight Charts
+- **VERIFIED FACT:** `lightweight-charts` is Apache-2.0; the reviewed npm version was `5.4.0`.
+- **VERIFIED FACT:** The standalone build `lightweight-charts.standalone.production.js` exposes `window.LightweightCharts`.
+- **PROPOSAL:** Vendor the standalone file locally with its license/attribution; do not use a CDN or external asset.
+- **RESOLVED (2026-12-11):** Saved snapshots store closes but not OHLC bars. The approved chart uses saved closes with a local interactive canvas and an SVG fallback; no third-party chart library was vendored for this line-only slice (ADR-040).
+- **UNRESOLVED QUESTION:** Candlesticks require a new local OHLC source/cache, validation, staleness handling, and license review. Not approved.

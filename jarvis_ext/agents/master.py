@@ -10,6 +10,11 @@ from openjarvis.core.registry import AgentRegistry
 from openjarvis.core.types import Message, Role, ToolResult
 
 from jarvis_ext.agents.gold import GoldAgent, _decode
+from jarvis_ext.analogs import AnalogReport
+from jarvis_ext.evidence import (
+    audit_citations,
+    build_evidence_manifest,
+)
 from jarvis_ext.specialists import (
     MasterSynthesis,
     analyze_snapshot,
@@ -27,6 +32,12 @@ _SYSTEM_PROMPT = (
     "- <gold_snapshot> is the source of truth. <specialist_synthesis> is a "
     "deterministic summary of that snapshot. Do not invent prices, "
     "indicators, events, headlines, or numbers.\n"
+    "- <evidence_sources> lists citable sources as S1, S2, and so on. Cite "
+    "the source id in square brackets, like [S1], after factual claims. Use "
+    "only ids that appear there; never invent a source or citation.\n"
+    "- <historical_analogs> is descriptive context from completed +1d "
+    "outcomes. It is not a forecast, not a vote, and never changes the bias. "
+    "State its sample size and whether the sample is sufficient.\n"
     "- Preserve the snapshot's bias and confidence exactly. WAIT and NO CLEAR "
     "DIRECTION are valid outcomes.\n"
     "- The specialists are not a vote. Explain which evidence is strongest, "
@@ -69,6 +80,8 @@ class MasterAgent(GoldAgent):
         payload: dict[str, Any],
         question: str = "",
         context: AgentContext | None = None,
+        *,
+        analogs: AnalogReport | None = None,
     ) -> AgentResult:
         if not isinstance(payload, dict):
             raise ValueError("saved snapshot payload must be an object.")
@@ -79,10 +92,20 @@ class MasterAgent(GoldAgent):
             separators=(",", ":"),
             default=str,
         )
-        messages = self._messages(question, snapshot_json, context)
+        messages = self._messages(question, snapshot_json, context, analogs)
         final = self._explain_messages(messages, payload)
         final.metadata["tool"] = None
         final.metadata["source"] = "saved_snapshot"
+        if analogs is not None:
+            final.metadata["analogs"] = {
+                "horizon_days": analogs.horizon_days,
+                "sample_size": analogs.sample_size,
+                "sufficient": analogs.sufficient,
+                "hit_rate": analogs.hit_rate,
+                "average_return_pct": analogs.average_return_pct,
+                "matched_fields": list(analogs.matched_fields),
+                "relaxed_fields": list(analogs.relaxed_fields),
+            }
         return final
 
     def _synthesize(self, data: Any) -> MasterSynthesis | None:
@@ -96,6 +119,7 @@ class MasterAgent(GoldAgent):
         user_input: str,
         snapshot_json: str,
         context: AgentContext | None,
+        analogs: AnalogReport | None = None,
     ) -> list[Message]:
         data = _decode(snapshot_json) or {}
         synthesis = self._synthesize(data)
@@ -107,6 +131,22 @@ class MasterAgent(GoldAgent):
                 default=str,
             )
             if synthesis is not None
+            else "unavailable"
+        )
+        manifest_json = json.dumps(
+            build_evidence_manifest(data).to_dict(),
+            ensure_ascii=True,
+            separators=(",", ":"),
+            default=str,
+        )
+        analog_json = (
+            json.dumps(
+                analogs.to_dict(),
+                ensure_ascii=True,
+                separators=(",", ":"),
+                default=str,
+            )
+            if analogs is not None
             else "unavailable"
         )
         messages = [Message(role=Role.SYSTEM, content=self._system_prompt())]
@@ -123,13 +163,35 @@ class MasterAgent(GoldAgent):
                 content=(
                     f"User question:\n{question}\n\n"
                     f"<gold_snapshot>\n{snapshot_json}\n</gold_snapshot>\n\n"
+                    f"<evidence_sources>\n{manifest_json}\n"
+                    "</evidence_sources>\n\n"
                     f"<specialist_synthesis>\n{synthesis_json}\n"
-                    "</specialist_synthesis>"
+                    "</specialist_synthesis>\n\n"
+                    f"<historical_analogs>\n{analog_json}\n"
+                    "</historical_analogs>"
                 ),
             )
         )
         self._begin_tool_session_from_messages(messages)
         return messages
+
+    def _explain_messages(
+        self,
+        messages: list[Message],
+        data: dict[str, Any],
+        *,
+        result: ToolResult | None = None,
+    ) -> AgentResult:
+        final = super()._explain_messages(messages, data, result=result)
+        manifest = build_evidence_manifest(data)
+        audit = audit_citations(final.content, manifest)
+        final.metadata["sources"] = [
+            source.to_dict() for source in manifest.sources
+        ]
+        final.metadata["citation_audit"] = audit.to_dict()
+        if audit.warnings:
+            final.metadata["citation_warnings"] = list(audit.warnings)
+        return final
 
     def _fallback(self, data: dict[str, Any]) -> str:
         synthesis = self._synthesize(data)
