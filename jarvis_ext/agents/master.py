@@ -114,6 +114,12 @@ class MasterAgent(GoldAgent):
         except Exception:
             return None
 
+    def _synthesis_payload(self, synthesis: MasterSynthesis) -> dict[str, Any]:
+        return synthesis_payload(synthesis)
+
+    def _render_synthesis(self, synthesis: MasterSynthesis) -> str:
+        return render_synthesis(synthesis)
+
     def _messages(
         self,
         user_input: str,
@@ -125,7 +131,7 @@ class MasterAgent(GoldAgent):
         synthesis = self._synthesize(data)
         synthesis_json = (
             json.dumps(
-                synthesis_payload(synthesis),
+                self._synthesis_payload(synthesis),
                 ensure_ascii=True,
                 separators=(",", ":"),
                 default=str,
@@ -197,7 +203,7 @@ class MasterAgent(GoldAgent):
         synthesis = self._synthesize(data)
         if synthesis is not None:
             return (
-                render_synthesis(synthesis)
+                self._render_synthesis(synthesis)
                 + "\nAnalysis only. No trade was executed."
             )
         lines = [

@@ -4,6 +4,12 @@ Append-only. Newest under "Unreleased".
 
 ## Unreleased
 
+### 2026-12-11 - Phase 22: deterministic routing + focused specialist agents
+- Added `jarvis_ext/routing/`: ordered case-insensitive phrase rules with word boundaries; longest phrase wins, cross-agent ties fall back to `master` with rivals recorded, same-agent ties use rule order, and empty/unmatched queries use `master`. No model, fuzzy match, or stemming.
+- Added focused agents `technical` (`trend_momentum`, `structure_levels`, `volatility_regime`), `usd_rates` (`usd`, `rates`), `events` (`events_context`), and `risk` (`data_quality`, `volatility_regime`). Each subclasses `MasterAgent`, reuses the single `gold_snapshot` prefetch and fallback seam, and injects only its views plus filtered strongest/weakest entries; the evidence manifest, citation audit, conflicts, uncertainties, and analog context remain shared.
+- Added `jarvis route <query> [--format text|json]`; `ask --agent auto` routes deterministically and prints the reason to stderr; explicit `--agent` remains authoritative; `doctor` lists all six agents; snapshot agents enable `gold_snapshot` by default.
+- Added routing/focused-agent tests (routing cases, CLI text/JSON, `auto` and explicit-agent behavior, view filtering, fallback). 472 tests pass; `ruff check` and `scripts/check.ps1` pass. Added ADR-042.
+
 ### 2026-12-11 - Phase 21: seven specialist views + family-based consensus
 - Split the deterministic panel from four views into seven: `trend_momentum`, `structure_levels`, `volatility_regime`, `usd`, `rates`, `events_context`, and `data_quality`. Trend and momentum no longer share a vote with structure and breakout, and DXY no longer shares a vote with yields.
 - Added `structure_levels` support/resistance/Bollinger details, `volatility_regime` ATR%/ADX/anomaly details, and a `rates` 10Y-2Y spread from existing snapshot macro readings. All values come from the saved payload; no fetch or adapter was added.

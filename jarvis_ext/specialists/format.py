@@ -36,6 +36,17 @@ def synthesis_payload(synthesis: MasterSynthesis) -> dict[str, Any]:
     return synthesis.to_dict()
 
 
+def render_views(
+    views: tuple[SpecialistView, ...],
+    *,
+    title: str = "Specialist views",
+) -> str:
+    lines = [f"{title}:"]
+    for view in views:
+        lines.extend(_view_lines(view))
+    return "\n".join(lines)
+
+
 def _view_lines(view: SpecialistView) -> list[str]:
     state = "available" if view.available else "unavailable"
     lines = [
@@ -61,4 +72,4 @@ def _bias_label(bias: str) -> str:
     return BIAS_LABELS.get(bias, bias)
 
 
-__all__ = ["render_synthesis", "synthesis_payload"]
+__all__ = ["render_synthesis", "render_views", "synthesis_payload"]

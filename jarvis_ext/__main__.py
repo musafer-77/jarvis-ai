@@ -12,6 +12,7 @@ import jarvis_ext  # noqa: F401
 
 _ROOT = Path(__file__).resolve().parent.parent
 _CONFIG_PATH = _ROOT / "config" / "jarvis.toml"
+_SNAPSHOT_AGENTS = ("gold", "master", "technical", "usd_rates", "events", "risk")
 
 
 def _cmd_doctor(args: argparse.Namespace) -> int:
@@ -37,7 +38,7 @@ def _cmd_doctor(args: argparse.Namespace) -> int:
     ):
         state = "registered" if ToolRegistry.contains(name) else "missing"
         print(f"tool.{name}: {state}")
-    for name in ("gold", "master"):
+    for name in ("gold", "master", "technical", "usd_rates", "events", "risk"):
         agent_state = "registered" if AgentRegistry.contains(name) else "missing"
         print(f"agent.{name}: {agent_state}")
     resolved = get_engine(config, "llamacpp")
@@ -837,14 +838,22 @@ def _cmd_dashboard(args: argparse.Namespace) -> int:
 def _cmd_ask(args: argparse.Namespace) -> int:
     from openjarvis import Jarvis
 
+    from jarvis_ext.routing import route_query
+
+    agent = args.agent
+    if agent == "auto":
+        decision = route_query(args.query)
+        agent = decision.agent
+        print(f"route: {decision.reason}", file=sys.stderr)
+
     client = Jarvis(config_path=str(_CONFIG_PATH), engine_key="llamacpp")
     try:
         tools = args.tools.split(",") if args.tools else None
-        if args.agent in ("gold", "master") and not tools:
+        if agent in _SNAPSHOT_AGENTS and not tools:
             tools = ["gold_snapshot"]
         answer = client.ask(
             args.query,
-            agent=args.agent,
+            agent=agent,
             tools=tools,
             max_tokens=args.max_tokens,
         )
@@ -852,6 +861,19 @@ def _cmd_ask(args: argparse.Namespace) -> int:
         client.close()
     print(answer)
     return 0 if answer.strip() else 1
+
+
+def _cmd_route(args: argparse.Namespace) -> int:
+    from jarvis_ext.routing import route_query
+
+    decision = route_query(args.query)
+    if args.format == "json":
+        print(json.dumps(decision.to_dict(), ensure_ascii=True, indent=2))
+    else:
+        print(f"agent: {decision.agent}")
+        print(f"matched: {decision.matched_phrase or '(none)'}")
+        print(f"reason: {decision.reason}")
+    return 0
 
 
 def _cmd_synthesize(args: argparse.Namespace) -> int:
@@ -1239,10 +1261,24 @@ def main(argv: list[str] | None = None) -> int:
 
     ask = sub.add_parser("ask", help="Ask the local model")
     ask.add_argument("query")
-    ask.add_argument("--agent", default=None)
+    ask.add_argument(
+        "--agent",
+        default=None,
+        help="Agent name, or 'auto' for deterministic phrase routing.",
+    )
     ask.add_argument("--tools", default=None)
     ask.add_argument("--max-tokens", type=int, default=256)
     ask.set_defaults(func=_cmd_ask)
+
+    route = sub.add_parser(
+        "route",
+        help="Show which specialist agent a query would use",
+    )
+    route.add_argument("query")
+    route.add_argument(
+        "--format", choices=["text", "json"], default="text"
+    )
+    route.set_defaults(func=_cmd_route)
 
     synthesize = sub.add_parser(
         "synthesize",
