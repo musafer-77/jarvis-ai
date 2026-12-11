@@ -6,6 +6,8 @@ from typing import Any
 import pytest
 
 from jarvis_ext.specialists import (
+    SPECIALIST_NAMES,
+    CONSENSUS_LABELS,
     SynthesisError,
     analyze_snapshot,
     render_synthesis,
@@ -76,19 +78,41 @@ def _payload(**overrides: Any) -> dict[str, Any]:
     return payload
 
 
-def test_groups_technical_and_usd_evidence() -> None:
+def test_specialist_names_are_stable_and_ordered() -> None:
+    assert SPECIALIST_NAMES == (
+        "trend_momentum",
+        "structure_levels",
+        "volatility_regime",
+        "usd",
+        "rates",
+        "events_context",
+        "data_quality",
+    )
+    assert CONSENSUS_LABELS["non_directional"] == "non-directional"
+
+
+def test_groups_evidence_into_seven_views() -> None:
     synthesis = analyze_snapshot(_payload())
 
-    technical = synthesis.view("technical")
-    usd = synthesis.view("usd_rates")
+    trend = synthesis.view("trend_momentum")
+    structure = synthesis.view("structure_levels")
+    volatility = synthesis.view("volatility_regime")
+    usd = synthesis.view("usd")
+    rates = synthesis.view("rates")
 
-    assert technical.stance == "bullish"
-    assert technical.strength == 3
-    assert any("trend: Uptrend." in item for item in technical.evidence)
-    assert not any("dxy" in item for item in technical.evidence)
+    assert trend.stance == "bullish"
+    assert trend.strength == 2
+    assert any("trend: Uptrend." in item for item in trend.evidence)
+    assert not any("dxy" in item for item in trend.evidence)
+    assert structure.stance == "bullish"
+    assert any("breakout: No breakout." in item for item in structure.evidence)
+    assert volatility.available is True
+    assert volatility.stance == "neutral"
     assert usd.stance == "bullish"
-    assert usd.strength == 3
-    assert len(usd.evidence) == 3
+    assert usd.strength == 1
+    assert len(usd.evidence) == 1
+    assert rates.stance == "bullish"
+    assert rates.strength == 2
 
 
 def test_aligned_consensus_preserves_bias() -> None:
@@ -102,10 +126,11 @@ def test_aligned_consensus_preserves_bias() -> None:
     assert synthesis.weakest
 
 
-def test_mixed_consensus_when_usd_opposes() -> None:
+def test_mixed_consensus_when_macro_opposes() -> None:
     payload = _payload()
     payload["evidence"] = [
         {"factor": "trend", "stance": "bullish", "detail": "Uptrend."},
+        {"factor": "momentum", "stance": "bullish", "detail": "RSI firm."},
         {"factor": "dxy", "stance": "bearish", "detail": "DXY firm."},
         {"factor": "us10y", "stance": "bearish", "detail": "Yields up."},
     ]
@@ -113,7 +138,30 @@ def test_mixed_consensus_when_usd_opposes() -> None:
     synthesis = analyze_snapshot(payload)
 
     assert synthesis.consensus == "mixed"
-    assert any("USD and rates leans bearish" in item for item in synthesis.conflicts)
+    assert any(
+        "Macro (USD and rates) family leans bearish" in item
+        for item in synthesis.conflicts
+    )
+
+
+def test_family_conflict_is_not_directional() -> None:
+    payload = _payload()
+    payload["evidence"] = [
+        {"factor": "trend", "stance": "bullish", "detail": "Uptrend."},
+        {"factor": "momentum", "stance": "bullish", "detail": "RSI firm."},
+        {"factor": "structure", "stance": "bearish", "detail": "Lower high."},
+        {"factor": "dxy", "stance": "bullish", "detail": "DXY weak."},
+        {"factor": "us10y", "stance": "bullish", "detail": "Yields soft."},
+        {"factor": "us2y", "stance": "bullish", "detail": "Yields soft."},
+    ]
+
+    synthesis = analyze_snapshot(payload)
+
+    assert synthesis.consensus == "insufficient"
+    assert any(
+        "Technical evidence is internally mixed" in item
+        for item in synthesis.conflicts
+    )
 
 
 def test_wait_bias_is_non_directional() -> None:
@@ -133,10 +181,12 @@ def test_wait_bias_is_non_directional() -> None:
     assert _bias_direction("wait") is None
 
 
-def test_insufficient_when_only_one_directional_view() -> None:
+def test_insufficient_when_only_one_directional_family() -> None:
     payload = _payload()
     payload["evidence"] = [
         {"factor": "trend", "stance": "bullish", "detail": "Uptrend."},
+        {"factor": "momentum", "stance": "bullish", "detail": "RSI firm."},
+        {"factor": "structure", "stance": "neutral", "detail": "Range."},
         {"factor": "dxy", "stance": "neutral", "detail": "Flat."},
         {"factor": "us10y", "stance": "unavailable", "detail": "missing"},
     ]
@@ -144,10 +194,9 @@ def test_insufficient_when_only_one_directional_view() -> None:
     synthesis = analyze_snapshot(payload)
 
     assert synthesis.consensus == "insufficient"
-    assert synthesis.view("usd_rates").stance == "neutral"
-    assert any(
-        "us2y" in item for item in synthesis.view("usd_rates").caveats
-    )
+    assert synthesis.view("usd").stance == "neutral"
+    assert any("us2y" in item for item in synthesis.view("rates").caveats)
+    assert "Macro (USD and rates) is unavailable" in synthesis.consensus_reason
 
 
 def test_events_and_news_are_context_only() -> None:
@@ -176,7 +225,72 @@ def test_events_unavailable_when_all_sources_missing() -> None:
     assert events.strength == 0
 
 
-def test_risk_view_collects_quality_flags() -> None:
+def test_events_reach_max_strength_during_blackout() -> None:
+    payload = _payload()
+    payload["event_risk"]["blackout"] = True
+
+    events = analyze_snapshot(payload).view("events_context")
+
+    assert events.strength == 3
+
+
+def test_volatility_view_reports_regime_details() -> None:
+    payload = _payload()
+    payload["technical"]["indicators"] = {"atr_pct": 1.25, "adx": 31.4}
+
+    volatility = analyze_snapshot(payload).view("volatility_regime")
+
+    assert volatility.available is True
+    assert volatility.stance == "neutral"
+    assert volatility.strength == 2
+    assert any("ATR is 1.25%" in item for item in volatility.evidence)
+    assert any("ADX is 31.4" in item for item in volatility.evidence)
+
+
+def test_volatility_is_max_strength_when_extreme() -> None:
+    payload = _payload()
+    payload["technical"]["volatility"] = "extreme"
+
+    volatility = analyze_snapshot(payload).view("volatility_regime")
+
+    assert volatility.strength == 3
+
+
+def test_structure_view_reports_price_levels() -> None:
+    payload = _payload()
+    payload["technical"]["close"] = 2000.0
+    payload["technical"]["indicators"] = {
+        "support": 1950.0,
+        "resistance": 2050.0,
+        "bb_percent_b": 0.7,
+    }
+
+    structure = analyze_snapshot(payload).view("structure_levels")
+
+    assert any("above support 1950" in item for item in structure.evidence)
+    assert any("below resistance 2050" in item for item in structure.evidence)
+    assert any("percent-B is 0.70" in item for item in structure.evidence)
+
+
+def test_rates_view_reports_yield_spread() -> None:
+    payload = _payload()
+    payload["evidence"] = []
+    payload["macro"] = [
+        {"key": "US10Y", "price": 4.5},
+        {"key": "US2Y", "price": 4.8},
+    ]
+
+    rates = analyze_snapshot(payload).view("rates")
+
+    assert rates.available is True
+    assert rates.stance == "neutral"
+    assert any(
+        "10Y-2Y spread is -0.30 percentage points (inverted)" in item
+        for item in rates.evidence
+    )
+
+
+def test_data_quality_collects_flags() -> None:
     payload = _payload(
         contradictions=["DXY moved with gold."],
         missing=["US2Y"],
@@ -185,28 +299,31 @@ def test_risk_view_collects_quality_flags() -> None:
     )
     payload["technical"]["data_quality"]["flags"] = ["partial history"]
 
-    risk = analyze_snapshot(payload).view("risk_regime")
+    quality = analyze_snapshot(payload).view("data_quality")
 
-    assert risk.available is True
-    assert risk.strength == 2
-    assert any("partial history" in item for item in risk.evidence)
-    assert any("Weekly context opposes" in item for item in risk.caveats)
+    assert quality.available is True
+    assert quality.strength == 3
+    assert any("partial history" in item for item in quality.evidence)
+    assert any("Weekly context opposes" in item for item in quality.caveats)
 
 
-def test_risk_is_max_strength_during_blackout() -> None:
+def test_data_quality_is_max_strength_when_stale() -> None:
     payload = _payload()
-    payload["event_risk"]["blackout"] = True
+    payload["technical"]["data_quality"]["stale"] = True
 
-    risk = analyze_snapshot(payload).view("risk_regime")
+    quality = analyze_snapshot(payload).view("data_quality")
 
-    assert risk.strength == 3
+    assert quality.strength == 3
 
 
-def test_risk_unavailable_without_technical() -> None:
-    risk = analyze_snapshot(_payload(technical={})).view("risk_regime")
+def test_data_quality_unavailable_without_technical() -> None:
+    payload = _payload(technical={}, quality={}, weekly_context={})
+    payload["four_hour_context"] = {}
 
-    assert risk.available is False
-    assert risk.stance == "unavailable"
+    quality = analyze_snapshot(payload).view("data_quality")
+
+    assert quality.available is False
+    assert quality.stance == "unavailable"
 
 
 def test_mixed_evidence_is_neutral() -> None:
@@ -217,18 +334,33 @@ def test_mixed_evidence_is_neutral() -> None:
         ]
     )
 
-    technical = analyze_snapshot(payload).view("technical")
+    trend = analyze_snapshot(payload).view("trend_momentum")
 
-    assert technical.stance == "neutral"
-    assert any("disagree" in item for item in technical.caveats)
+    assert trend.stance == "neutral"
+    assert any("disagree" in item for item in trend.caveats)
 
 
 def test_missing_evidence_is_unavailable() -> None:
     synthesis = analyze_snapshot(_payload(evidence=[]))
 
-    assert synthesis.view("technical").available is False
-    assert synthesis.view("usd_rates").available is False
+    assert synthesis.view("trend_momentum").available is False
+    assert synthesis.view("usd").available is False
     assert synthesis.consensus == "insufficient"
+
+
+def test_strongest_and_weakest_do_not_repeat_families() -> None:
+    synthesis = analyze_snapshot(_payload())
+
+    strongest_families = {
+        view.split(":", 1)[0] for view in synthesis.strongest
+    }
+    weakest_families = {
+        view.split(":", 1)[0] for view in synthesis.weakest
+    }
+
+    assert len(strongest_families) == len(synthesis.strongest)
+    assert len(weakest_families) == len(synthesis.weakest)
+    assert strongest_families.isdisjoint(weakest_families)
 
 
 def test_what_would_change_falls_back_when_explanation_empty() -> None:
@@ -249,8 +381,13 @@ def test_uncertainties_include_missing_and_unavailable_views() -> None:
     synthesis = analyze_snapshot(payload)
 
     assert "US2Y" in synthesis.uncertainties
-    assert any("Technical is unavailable" in item for item in synthesis.uncertainties)
-    assert any("Weekly context is unavailable" in item for item in synthesis.uncertainties)
+    assert any(
+        "Trend and momentum is unavailable" in item
+        for item in synthesis.uncertainties
+    )
+    assert any(
+        "Weekly context is unavailable" in item for item in synthesis.uncertainties
+    )
 
 
 def test_render_and_payload_are_serializable() -> None:
@@ -263,12 +400,7 @@ def test_render_and_payload_are_serializable() -> None:
     assert "Consensus: aligned" in text
     assert "Analysis only." in text
     assert data["consensus"] == "aligned"
-    assert [view["name"] for view in data["views"]] == [
-        "technical",
-        "usd_rates",
-        "events_context",
-        "risk_regime",
-    ]
+    assert [view["name"] for view in data["views"]] == list(SPECIALIST_NAMES)
     json.dumps(data, default=str)
 
 

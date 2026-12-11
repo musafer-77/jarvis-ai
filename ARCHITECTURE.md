@@ -1,7 +1,7 @@
 # ARCHITECTURE — JARVIS AI
 
 > **Status legend:** `PLANNED` = designed, not built. `IMPLEMENTED` = built and verified.
-> As of the interactive-chart slice, engine wiring, the price/macro/calendar/news/release adapters, the deterministic TA core, **Gold Snapshot v5**, **scheduled-event risk**, **news context**, **release-surprise context**, **observed post-release moves**, **local snapshot history**, **snapshot outcome review**, **deterministic outcome analytics (calibration + patterns)**, **scheduled monitor runs**, **local-first alerts with priority tiers and escalation**, **adaptive session-aware scheduling**, the **Gold specialist agent**, the **deterministic specialist panel + master synthesis**, the **cached master explanation**, the **deterministic evidence manifest + citation audit**,
+> As of the deeper-specialists slice, engine wiring, the price/macro/calendar/news/release adapters, the deterministic TA core, **Gold Snapshot v5**, **scheduled-event risk**, **news context**, **release-surprise context**, **observed post-release moves**, **local snapshot history**, **snapshot outcome review**, **deterministic outcome analytics (calibration + patterns)**, **scheduled monitor runs**, **local-first alerts with priority tiers and escalation**, **adaptive session-aware scheduling**, the **Gold specialist agent**, the **seven-view deterministic specialist panel with family-based consensus + master synthesis**, the **cached master explanation**, the **deterministic evidence manifest + citation audit**,
 **historical +1d analog matching**, **official CFTC COT positioning context**, **hidden scheduled-task execution**,
 **daily outcome refresh**, and the **read-only local dashboard with an interactive saved-close chart, evidence-source
 panel, analog panel, and COT panel** are **IMPLEMENTED** (the
@@ -126,7 +126,7 @@ jarvis_ext/
   modes/       ModeManager, personas, tool-permission gating, memory namespaces
   data/        fedwatch(derived), geopolitics adapters
   tools/       advanced TA (cross-market divergence, deeper economic surprise)
-  specialists/ deeper context opinions (only the deterministic four-view panel exists today)
+  specialists/ deeper context opinions (the deterministic seven-view panel exists today)
   agents/      Forex, USD/DXY, News, Economic, Fed, Risk, Regime, Global (master synthesis IMPLEMENTED)
   pipeline/    Observe→Validate→Detect→Classify→Investigate→Analyze→Synthesize→Decide→Explain→Alert→Record→Review
   alerts/      desktop delivery (local log, dedup, priority routing, escalation, retry; Telegram IMPLEMENTED)
@@ -289,15 +289,20 @@ snapshot's bias/confidence, treats headlines and release text as untrusted conte
 recommends or executes trades, and reports `error`/`fallback`/`bias`/`confidence` metadata.
 `ask --agent gold` is explicit; when selected without `--tools`, the CLI enables `gold_snapshot`.
 
-Specialist-panel rules: `jarvis_ext/specialists/` derives four views from one saved
-`gold_snapshot` payload without fetching or re-deciding: `technical` (`trend`/`momentum`/
-`structure`/`breakout`/`volatility` evidence), `usd_rates` (`dxy`/`us10y`/`us2y`), `events_context`
-(scheduled events, news, and release surprises; always neutral and context-only), and `risk_regime`
-(regime, volatility, data quality, contradictions, warnings, weekly/4H alignment; a modifier, not a
-call). Each view is `available`/`unavailable` with a `bullish`/`bearish`/`neutral` stance and a 0-3
-strength. `MasterSynthesis` copies the snapshot bias/confidence and reports `aligned`/`mixed`/
-`opposed`/`non_directional`/`insufficient` consensus, strongest/weakest evidence, conflicts,
-uncertainties, and what-would-change; it never averages stances and never changes the decision. The
+Specialist-panel rules: `jarvis_ext/specialists/` derives seven views from one saved
+`gold_snapshot` payload without fetching or re-deciding: `trend_momentum` (`trend`/`momentum`
+evidence), `structure_levels` (`structure`/`breakout` evidence plus support/resistance/Bollinger
+levels), `volatility_regime` (regime, volatility, ATR%, ADX, anomalies), `usd` (`dxy`), `rates`
+(`us10y`/`us2y` plus the 10Y-2Y spread), `events_context` (scheduled events, news, and release
+surprises; always neutral and context-only), and `data_quality` (quality flags, contradictions,
+warnings, weekly/4H alignment; a modifier, not a call). Each view is `available`/`unavailable`
+with a `bullish`/`bearish`/`neutral` stance and a 0-3 strength. Consensus is family-based:
+technical is `trend_momentum` plus `structure_levels`; macro is `usd` plus `rates`; a family with
+conflicting directional members is non-directional, and fewer than two directional families is
+`insufficient`. `MasterSynthesis` copies the snapshot bias/confidence and reports
+`aligned`/`mixed`/`opposed`/`non_directional`/`insufficient` consensus, strongest/weakest
+evidence, conflicts, uncertainties, and what-would-change; it never averages stances and never
+changes the decision. Strongest/weakest lists and conflicts use at most one view per family. The
 `MasterAgent` subclasses `GoldAgent`, performs the same single `gold_snapshot` prefetch, and injects
 the synthesis JSON alongside the snapshot for one explanation call; `ask --agent master` enables the
 tool by default. `synthesize` is an offline CLI over the latest saved snapshot, and an invalid
@@ -324,8 +329,8 @@ report known/unknown citations. The outcomes panel shows confidence calibration 
 
 **PLANNED:** news verification/sentiment/investigation, release revisions and causal attribution,
 DXY/yield intraday reactions, FedWatch/geopolitics, per-timeframe TA calibration, remaining
-specialist agents (Forex/USD/News/Econ/Fed/Risk/Regime/Global beyond the implemented deterministic
-four-view panel), calendar-polled event refresh, desktop alert delivery, and dashboard
+specialist agents (Forex/News/Econ/Fed/Global beyond the implemented seven-view panel and
+deterministic routing), calendar-polled event refresh, desktop alert delivery, and dashboard
 chat/actions/candlesticks (requires a new OHLC source and cache). Gold Snapshot v5 uses daily decisions with weekly/4H context,
 scheduled high-impact USD event risk, context-only headlines, actual-vs-forecast release context,
 and observed post-release moves; it does not verify or score news, does not infer release causality

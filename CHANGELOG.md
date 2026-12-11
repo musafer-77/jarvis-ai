@@ -4,6 +4,12 @@ Append-only. Newest under "Unreleased".
 
 ## Unreleased
 
+### 2026-12-11 - Phase 21: seven specialist views + family-based consensus
+- Split the deterministic panel from four views into seven: `trend_momentum`, `structure_levels`, `volatility_regime`, `usd`, `rates`, `events_context`, and `data_quality`. Trend and momentum no longer share a vote with structure and breakout, and DXY no longer shares a vote with yields.
+- Added `structure_levels` support/resistance/Bollinger details, `volatility_regime` ATR%/ADX/anomaly details, and a `rates` 10Y-2Y spread from existing snapshot macro readings. All values come from the saved payload; no fetch or adapter was added.
+- Consensus is now family-based: technical (`trend_momentum` + `structure_levels`) and macro (`usd` + `rates`). Internal family conflict is non-directional, fewer than two directional families is `insufficient`, and context views never vote. Strongest/weakest and conflicts use at most one view per family. `CONSENSUS_LABELS` and explanation cache v2 are unchanged.
+- Updated tests for the seven-view shape, family conflict/insufficiency, levels, spread, volatility strength, and family deduplication; 448 tests pass; `compileall`, `ruff check`, and `scripts/check.ps1` pass. Added ADR-041.
+
 ### 2026-12-11 - Phase 20: interactive saved-close chart
 - Added a locally written interactive canvas chart in `jarvis_ext/ui/static/dashboard.js`, served at `/static/dashboard.js` with `script-src 'self'`: wheel zoom, pointer/touch pan, hover crosshair and tooltip, keyboard pan/zoom/reset, zoom buttons, and double-click reset.
 - Embedded the selected snapshot closes as escaped JSON on the chart frame. The server-rendered SVG remains the accessible description and no-JS fallback; the canvas has an accessible label and keyboard support.

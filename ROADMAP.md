@@ -23,7 +23,7 @@ hardware/model loop → OpenJarvis config → data adapters → deterministic to
 | 8 | Economic intelligence (calendar, releases, surprise, revisions, reaction) | **IN PROGRESS** (calendar + event-risk + actual-vs-forecast surprise + observed post-release moves; revisions/causal attribution PLANNED) |
 | 9 | Fed intelligence (events, speeches, FedWatch snapshots, repricing) | PLANNED |
 | 10 | Global intelligence (WorldMonitor integration, timelines, corroboration) | PLANNED |
-| 11 | Master orchestrator (agent selection, synthesis, confidence, alerts) | **IN PROGRESS** (deterministic specialist panel + non-averaging master synthesis, `ask --agent master`, and cached saved-snapshot explanations with evidence citations + historical analogs IMPLEMENTED; agent selection and deeper specialists PLANNED) |
+| 11 | Master orchestrator (agent selection, synthesis, confidence, alerts) | **IN PROGRESS** (seven-view deterministic specialist panel with family-based consensus, non-averaging master synthesis, cached saved-snapshot explanations with evidence citations + historical analogs IMPLEMENTED; deterministic query routing and focused specialist agents IN PROGRESS; remaining agents PLANNED) |
 | 12 | Alerting (Telegram, priorities, dedup, cooldowns, escalation, history) | **IN PROGRESS** (local JSONL log + optional Telegram, priority tiers/routing, per-tier cooldowns, persistent escalation, dedup/retry, adaptive session-aware scheduling; desktop delivery/history PLANNED) |
 | 13 | Dashboard (market, news, events, FedWatch, alerts, chat, health) | **IN PROGRESS** (read-only local dashboard with snapshots/outcomes/alerts/monitor/task health, interactive saved-close chart with SVG fallback, 12/24/48/all filter, specialist panel, cached master explanation, evidence/analog panels, and CFTC COT panel IMPLEMENTED; chat/actions/FedWatch/desktop alerts PLANNED) |
 | 14 | Companion mode (personality, tools, research, planning, memory) | PLANNED |
@@ -58,7 +58,8 @@ hardware/model loop → OpenJarvis config → data adapters → deterministic to
 24. (Done) Evidence-grounded master explanations + historical analogs (ADR-038): deterministic `[S#]` manifest/citation audit, completed `+1d` matching with deterministic broadening, cache schema v2 with v1 compatibility, and dashboard panels; 429 tests at that slice.
 25. (Done) Official CFTC COT positioning context (ADR-039): keyless Legacy Futures Only adapter, deterministic net/OI/weekly-change metrics with lag, atomic `jarvis cot --save` cache, and a read-only dashboard panel; COT never enters the decision path; 440 tests at that slice.
 26. (Done) Interactive saved-close chart (ADR-040): local canvas with wheel zoom, pointer/touch pan, hover crosshair/tooltip, keyboard controls, zoom buttons, and double-click reset; SVG fallback remains; no OHLC source or third-party library. The evidence/analog, COT, and chart slices are committed as `2f5fa07`.
-27. (Next) No slice is approved. Refresh stored outcomes, `jarvis explain --save`, and `jarvis cot --save` when freshness matters. Candlesticks require a new free OHLC source/cache decision, validation, staleness handling, and license review.
+27. (Done) Seven-view specialist panel + family-based consensus (ADR-041): split into trend/momentum, structure/levels, volatility/regime, USD, rates, events context, and data quality; technical and macro families; internal conflict and missing-family states; level/ATR/ADX/spread details from existing snapshot fields; 448 tests pass.
+28. (Next) Deterministic query router + focused specialist agents (ADR-042): ordered phrase routing, `jarvis route`, `ask --agent auto`, and technical/USD-rates/events/risk agents over the seven-view synthesis.
 
 ## First milestone (v0) — why
 

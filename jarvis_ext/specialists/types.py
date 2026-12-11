@@ -8,10 +8,13 @@ from typing import Any, Literal
 from jarvis_ext.snapshot.types import Bias, Confidence
 
 SpecialistName = Literal[
-    "technical",
-    "usd_rates",
+    "trend_momentum",
+    "structure_levels",
+    "volatility_regime",
+    "usd",
+    "rates",
     "events_context",
-    "risk_regime",
+    "data_quality",
 ]
 Stance = Literal["bullish", "bearish", "neutral", "unavailable"]
 Consensus = Literal[
@@ -23,10 +26,13 @@ Consensus = Literal[
 ]
 
 SPECIALIST_NAMES: tuple[SpecialistName, ...] = (
-    "technical",
-    "usd_rates",
+    "trend_momentum",
+    "structure_levels",
+    "volatility_regime",
+    "usd",
+    "rates",
     "events_context",
-    "risk_regime",
+    "data_quality",
 )
 
 CONSENSUS_LABELS: dict[Consensus, str] = {

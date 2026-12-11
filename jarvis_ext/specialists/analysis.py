@@ -2,19 +2,42 @@
 
 from __future__ import annotations
 
+import math
 from collections.abc import Iterable, Mapping
+from dataclasses import replace
 from typing import Any
 
 from jarvis_ext.snapshot.types import BIAS_LABELS, DISCLAIMER
 
 from .types import (
     MasterSynthesis,
+    SpecialistName,
     SpecialistView,
     SynthesisError,
 )
 
-_TECHNICAL_FACTORS = ("trend", "momentum", "structure", "breakout", "volatility")
-_USD_FACTORS = ("dxy", "us10y", "us2y")
+_TREND_FACTORS = ("trend", "momentum")
+_STRUCTURE_FACTORS = ("structure", "breakout")
+_VOLATILITY_FACTORS = ("volatility",)
+_USD_FACTORS = ("dxy",)
+_RATE_FACTORS = ("us10y", "us2y")
+_FAMILIES: dict[str, tuple[str, ...]] = {
+    "technical": ("trend_momentum", "structure_levels"),
+    "macro": ("usd", "rates"),
+}
+_FAMILY_LABELS: dict[str, str] = {
+    "technical": "Technical",
+    "macro": "Macro (USD and rates)",
+}
+_VIEW_FAMILIES: dict[str, str] = {
+    "trend_momentum": "technical",
+    "structure_levels": "technical",
+    "usd": "macro",
+    "rates": "macro",
+    "volatility_regime": "volatility",
+    "events_context": "events",
+    "data_quality": "quality",
+}
 _VALID_BIASES = ("buy_bias", "sell_bias", "wait", "no_clear_direction")
 _VALID_CONFIDENCES = ("low", "medium", "high")
 _VALID_STANCES = ("bullish", "bearish", "neutral", "unavailable")
@@ -41,19 +64,22 @@ def analyze_snapshot(payload: Mapping[str, Any]) -> MasterSynthesis:
     weekly = _mapping(payload.get("weekly_context"))
     four_hour = _mapping(payload.get("four_hour_context"))
     evidence = _evidence_items(payload.get("evidence"))
+    macro = _macro_readings(payload.get("macro"))
 
     views = (
-        _technical_view(evidence),
+        _trend_momentum_view(evidence),
+        _structure_levels_view(evidence, technical),
+        _volatility_regime_view(evidence, technical),
         _usd_view(evidence),
+        _rates_view(evidence, macro),
         _events_view(event_risk, news, surprises),
-        _risk_view(
+        _data_quality_view(
             technical,
             quality,
-            event_risk,
-            weekly,
-            four_hour,
             payload.get("contradictions"),
             payload.get("missing"),
+            weekly,
+            four_hour,
         ),
     )
 
@@ -97,35 +123,341 @@ def analyze_snapshot(payload: Mapping[str, Any]) -> MasterSynthesis:
     )
 
 
-def _technical_view(
+def _trend_momentum_view(
     evidence: tuple[tuple[str, str, str], ...],
 ) -> SpecialistView:
-    items = tuple(item for item in evidence if item[0] in _TECHNICAL_FACTORS)
+    items = _select_items(evidence, _TREND_FACTORS)
     return _evidence_view(
-        name="technical",
-        title="Technical",
+        name="trend_momentum",
+        title="Trend and momentum",
         items=items,
-        expected=_TECHNICAL_FACTORS,
-        neutral_note="Technical evidence is neutral.",
+        expected=_TREND_FACTORS,
+        neutral_note="Trend and momentum evidence is neutral or unavailable.",
+    )
+
+
+def _structure_levels_view(
+    evidence: tuple[tuple[str, str, str], ...],
+    technical: Mapping[str, Any],
+) -> SpecialistView:
+    items = _select_items(evidence, _STRUCTURE_FACTORS)
+    view = _evidence_view(
+        name="structure_levels",
+        title="Structure and levels",
+        items=items,
+        expected=_STRUCTURE_FACTORS,
+        neutral_note="Structure and breakout evidence is unavailable.",
+    )
+    details = _level_details(technical)
+    if not details:
+        return view
+    if not view.available:
+        return replace(
+            view,
+            available=True,
+            stance="neutral",
+            strength=1,
+            summary=(
+                "No directional structure evidence; price levels are context "
+                "only."
+            ),
+            evidence=tuple(details),
+            caveats=(
+                "Support, resistance, and Bollinger levels are rolling "
+                "indicator values, not fixed market levels.",
+            ),
+        )
+    return replace(
+        view,
+        evidence=view.evidence + tuple(details),
+        caveats=view.caveats
+        + (
+            "Support, resistance, and Bollinger levels are rolling indicator "
+            "values, not fixed market levels.",
+        ),
+    )
+
+
+def _volatility_regime_view(
+    evidence: tuple[tuple[str, str, str], ...],
+    technical: Mapping[str, Any],
+) -> SpecialistView:
+    items = _select_items(evidence, _VOLATILITY_FACTORS)
+    view = _evidence_view(
+        name="volatility_regime",
+        title="Volatility and regime",
+        items=items,
+        expected=_VOLATILITY_FACTORS,
+        neutral_note="Volatility and regime evidence is unavailable.",
+    )
+    if not technical:
+        return view
+    regime = _text(technical.get("regime")) or "unknown"
+    volatility = _text(technical.get("volatility")) or "unknown"
+    trend_strength = _text(technical.get("trend_strength")) or "unknown"
+    indicators = _mapping(technical.get("indicators"))
+    atr_pct = _number(indicators.get("atr_pct"))
+    adx = _number(indicators.get("adx"))
+    anomalies = _text_list(technical.get("anomalies"))
+    details = [
+        f"Regime is {regime}; volatility is {volatility}; trend strength is "
+        f"{trend_strength}."
+    ]
+    if atr_pct is not None:
+        details.append(f"ATR is {atr_pct:.2f}% of price.")
+    if adx is not None:
+        details.append(f"ADX is {adx:.1f}.")
+    if anomalies:
+        details.append("Anomalies: " + "; ".join(_dedupe(anomalies)) + ".")
+    strength = _volatility_strength(volatility, regime, trend_strength, anomalies)
+    summary = f"Regime {regime}, volatility {volatility}."
+    if anomalies:
+        summary += f" {len(anomalies)} anomaly(ies)."
+    return replace(
+        view,
+        available=True,
+        stance="neutral",
+        strength=strength,
+        summary=summary,
+        evidence=view.evidence + tuple(details),
+        caveats=view.caveats
+        + ("Volatility and regime are context, not direction.",),
     )
 
 
 def _usd_view(
     evidence: tuple[tuple[str, str, str], ...],
 ) -> SpecialistView:
-    items = tuple(item for item in evidence if item[0] in _USD_FACTORS)
+    items = _select_items(evidence, _USD_FACTORS)
     return _evidence_view(
-        name="usd_rates",
-        title="USD and rates",
+        name="usd",
+        title="USD (DXY)",
         items=items,
         expected=_USD_FACTORS,
-        neutral_note="USD and rates are neutral or unavailable.",
+        neutral_note="DXY evidence is neutral or unavailable.",
+    )
+
+
+def _rates_view(
+    evidence: tuple[tuple[str, str, str], ...],
+    macro: Mapping[str, float],
+) -> SpecialistView:
+    items = _select_items(evidence, _RATE_FACTORS)
+    view = _evidence_view(
+        name="rates",
+        title="US rates",
+        items=items,
+        expected=_RATE_FACTORS,
+        neutral_note="US yield evidence is neutral or unavailable.",
+    )
+    spread = _spread_detail(macro)
+    if spread is None:
+        return view
+    caveats = ("Rate changes and spreads are context only.",)
+    if not view.available:
+        return replace(
+            view,
+            available=True,
+            stance="neutral",
+            strength=1,
+            summary=(
+                "Rate evidence is unavailable; the 10Y-2Y spread is shown as "
+                "context."
+            ),
+            evidence=(spread,),
+            caveats=caveats,
+        )
+    return replace(
+        view,
+        evidence=view.evidence + (spread,),
+        caveats=view.caveats + caveats,
+    )
+
+
+def _events_view(
+    event_risk: Mapping[str, Any],
+    news: Mapping[str, Any],
+    surprises: Mapping[str, Any],
+) -> SpecialistView:
+    risk_available = event_risk.get("available") is True
+    news_items = _list_value(news.get("items"))
+    surprise_events = _list_value(surprises.get("events"))
+    news_available = news.get("available") is True or bool(news_items)
+    surprises_available = (
+        surprises.get("available") is True or bool(surprise_events)
+    )
+
+    if not (risk_available or news_available or surprises_available):
+        return SpecialistView(
+            name="events_context",
+            title="Events and news",
+            available=False,
+            stance="unavailable",
+            strength=0,
+            summary="Scheduled events, news, and release surprises are unavailable.",
+            caveats=(
+                "Context is missing; this is not evidence that no catalyst exists.",
+            ),
+        )
+
+    level = _text(event_risk.get("level")) or "unknown"
+    blackout = event_risk.get("blackout") is True
+    categories = _text_list(news.get("categories"))
+    reactions = [
+        event
+        for event in surprise_events
+        if isinstance(event, Mapping)
+        and isinstance(event.get("reaction"), Mapping)
+    ]
+    evidence: list[str] = []
+    summary = _text(event_risk.get("summary"))
+    if summary:
+        evidence.append(summary)
+    if risk_available:
+        evidence.append(
+            f"Event risk level is {level}"
+            + (", blackout active" if blackout else "")
+            + "."
+        )
+    if news_available:
+        evidence.append(
+            f"{len(news_items)} headline(s) across "
+            f"{', '.join(categories) or 'no categorized'} categories."
+        )
+    if surprises_available:
+        evidence.append(f"{len(surprise_events)} release surprise(s).")
+    if reactions:
+        evidence.append(f"{len(reactions)} observed post-release move set(s).")
+
+    if blackout or level == "imminent":
+        strength = 3
+    elif level == "elevated":
+        strength = 2
+    else:
+        strength = 1
+
+    caveats = [
+        "Context only: events, news, and surprises never change bias or confidence.",
+        "Third-party headlines and release data are unverified.",
+    ]
+    warnings = (
+        _text_list(event_risk.get("warnings"))
+        + _text_list(news.get("warnings"))
+        + _text_list(surprises.get("warnings"))
+    )
+    if warnings:
+        caveats.append("Warnings: " + "; ".join(_dedupe(warnings)))
+
+    return SpecialistView(
+        name="events_context",
+        title="Events and news",
+        available=True,
+        stance="neutral",
+        strength=strength,
+        summary=(
+            f"Event risk {level}; {len(news_items)} headline(s); "
+            f"{len(surprise_events)} release surprise(s); "
+            f"{len(reactions)} observed move set(s). Context only."
+        ),
+        evidence=tuple(evidence),
+        caveats=tuple(caveats),
+    )
+
+
+def _data_quality_view(
+    technical: Mapping[str, Any],
+    quality: Mapping[str, Any],
+    contradictions: Any,
+    missing: Any,
+    weekly: Mapping[str, Any],
+    four_hour: Mapping[str, Any],
+) -> SpecialistView:
+    if not (technical or quality or contradictions or missing or weekly or four_hour):
+        return SpecialistView(
+            name="data_quality",
+            title="Data quality and risk",
+            available=False,
+            stance="unavailable",
+            strength=0,
+            summary="Data quality and risk data are unavailable.",
+            caveats=(
+                "Quality, completeness, and contradictions could not be assessed.",
+            ),
+        )
+
+    data_quality = _mapping(technical.get("data_quality"))
+    flags = _text_list(data_quality.get("flags"))
+    warnings = _text_list(quality.get("warnings"))
+    conflicts = _text_list(contradictions)
+    absent = _text_list(missing)
+    anomalies = _text_list(technical.get("anomalies"))
+    technical_conflicts = _text_list(technical.get("contradictions"))
+    macro_complete = quality.get("macro_complete")
+    weekly_alignment = _text(weekly.get("alignment")) or "unavailable"
+    four_alignment = _text(four_hour.get("alignment")) or "unavailable"
+
+    high_risk = (
+        data_quality.get("usable") is False
+        or data_quality.get("stale") is True
+        or bool(conflicts)
+        or bool(absent)
+    )
+    elevated_risk = (
+        bool(flags or warnings or anomalies or technical_conflicts)
+        or macro_complete is False
+        or weekly_alignment == "opposes"
+        or four_alignment == "opposes"
+    )
+    strength = 3 if high_risk else 2 if elevated_risk else 1
+
+    evidence: list[str] = []
+    if technical:
+        evidence.append(
+            f"Data quality usable: {data_quality.get('usable')}; "
+            f"full: {data_quality.get('full')}; stale: {data_quality.get('stale')}."
+        )
+    else:
+        evidence.append("Technical data quality is unavailable.")
+    evidence.append(f"Macro data complete: {macro_complete}.")
+    evidence.append(
+        f"Weekly context {weekly_alignment}; 4H context {four_alignment}."
+    )
+    for label, values in (
+        ("Quality flags", flags),
+        ("Warnings", warnings),
+        ("Contradictions", conflicts),
+        ("Missing", absent),
+        ("Anomalies", anomalies),
+        ("Technical conflicts", technical_conflicts),
+    ):
+        if values:
+            evidence.append(f"{label}: " + "; ".join(_dedupe(values)))
+
+    caveats = ["Risk and data quality are modifiers, not directional calls."]
+    if weekly_alignment == "opposes":
+        caveats.append("Weekly context opposes the daily setup.")
+    if four_alignment == "opposes":
+        caveats.append("4H context opposes the daily setup.")
+
+    return SpecialistView(
+        name="data_quality",
+        title="Data quality and risk",
+        available=True,
+        stance="neutral",
+        strength=strength,
+        summary=(
+            f"Data usable: {data_quality.get('usable')}; "
+            f"{len(warnings)} warning(s); {len(conflicts)} contradiction(s); "
+            f"{len(absent)} missing item(s)."
+        ),
+        evidence=tuple(evidence),
+        caveats=tuple(caveats),
     )
 
 
 def _evidence_view(
     *,
-    name: str,
+    name: SpecialistName,
     title: str,
     items: tuple[tuple[str, str, str], ...],
     expected: tuple[str, ...],
@@ -133,7 +465,7 @@ def _evidence_view(
 ) -> SpecialistView:
     if not items:
         return SpecialistView(
-            name=name,  # type: ignore[arg-type]
+            name=name,
             title=title,
             available=False,
             stance="unavailable",
@@ -179,177 +511,13 @@ def _evidence_view(
         caveats.append("The factors disagree; this view is not directional.")
 
     return SpecialistView(
-        name=name,  # type: ignore[arg-type]
+        name=name,
         title=title,
         available=any(item[1] != "unavailable" for item in items),
-        stance=stance,  # type: ignore[arg-type]
+        stance=stance,
         strength=strength,
         summary=summary,
         evidence=tuple(f"{factor}: {detail}" for factor, _, detail in items),
-        caveats=tuple(caveats),
-    )
-
-
-def _events_view(
-    event_risk: Mapping[str, Any],
-    news: Mapping[str, Any],
-    surprises: Mapping[str, Any],
-) -> SpecialistView:
-    risk_available = event_risk.get("available") is True
-    news_items = _list_value(news.get("items"))
-    surprise_events = _list_value(surprises.get("events"))
-    news_available = news.get("available") is True or bool(news_items)
-    surprises_available = (
-        surprises.get("available") is True or bool(surprise_events)
-    )
-
-    if not (risk_available or news_available or surprises_available):
-        return SpecialistView(
-            name="events_context",
-            title="Events and news",
-            available=False,
-            stance="unavailable",
-            strength=0,
-            summary="Scheduled events, news, and release surprises are unavailable.",
-            caveats=(
-                "Context is missing; this is not evidence that no catalyst exists.",
-            ),
-        )
-
-    level = _text(event_risk.get("level")) or "unknown"
-    blackout = event_risk.get("blackout") is True
-    categories = _text_list(news.get("categories"))
-    evidence: list[str] = []
-    summary = _text(event_risk.get("summary"))
-    if summary:
-        evidence.append(summary)
-    if risk_available:
-        evidence.append(
-            f"Event risk level is {level}"
-            + (", blackout active" if blackout else "")
-            + "."
-        )
-    if news_available:
-        evidence.append(
-            f"{len(news_items)} headline(s) across "
-            f"{', '.join(categories) or 'no categorized'} categories."
-        )
-    if surprises_available:
-        evidence.append(f"{len(surprise_events)} release surprise(s).")
-
-    if blackout or level == "imminent":
-        strength = 3
-    elif level == "elevated":
-        strength = 2
-    else:
-        strength = 1
-
-    caveats = [
-        "Context only: events, news, and surprises never change bias or confidence.",
-        "Third-party headlines and release data are unverified.",
-    ]
-    warnings = _text_list(event_risk.get("warnings")) + _text_list(
-        news.get("warnings")
-    ) + _text_list(surprises.get("warnings"))
-    if warnings:
-        caveats.append("Warnings: " + "; ".join(_dedupe(warnings)))
-
-    return SpecialistView(
-        name="events_context",
-        title="Events and news",
-        available=True,
-        stance="neutral",
-        strength=strength,
-        summary=(
-            f"Event risk {level}; {len(news_items)} headline(s); "
-            f"{len(surprise_events)} release surprise(s). Context only."
-        ),
-        evidence=tuple(evidence),
-        caveats=tuple(caveats),
-    )
-
-
-def _risk_view(
-    technical: Mapping[str, Any],
-    quality: Mapping[str, Any],
-    event_risk: Mapping[str, Any],
-    weekly: Mapping[str, Any],
-    four_hour: Mapping[str, Any],
-    contradictions: Any,
-    missing: Any,
-) -> SpecialistView:
-    if not technical:
-        return SpecialistView(
-            name="risk_regime",
-            title="Risk and regime",
-            available=False,
-            stance="unavailable",
-            strength=0,
-            summary="Technical risk and regime data are unavailable.",
-            caveats=("Regime, volatility, and data quality could not be assessed.",),
-        )
-
-    data_quality = _mapping(technical.get("data_quality"))
-    regime = _text(technical.get("regime")) or "unknown"
-    volatility = _text(technical.get("volatility")) or "unknown"
-    trend_strength = _text(technical.get("trend_strength")) or "unknown"
-    weekly_alignment = _text(weekly.get("alignment")) or "unavailable"
-    four_alignment = _text(four_hour.get("alignment")) or "unavailable"
-    flags = _text_list(data_quality.get("flags"))
-    warnings = _text_list(quality.get("warnings"))
-    conflicts = _text_list(contradictions)
-    absent = _text_list(missing)
-    anomalies = _text_list(technical.get("anomalies"))
-    technical_conflicts = _text_list(technical.get("contradictions"))
-    macro_complete = quality.get("macro_complete")
-
-    high_risk = (
-        data_quality.get("usable") is False
-        or data_quality.get("stale") is True
-        or volatility == "extreme"
-        or (regime == "high_volatility" and trend_strength != "strong")
-        or event_risk.get("blackout") is True
-    )
-    elevated_risk = bool(
-        flags or warnings or conflicts or absent or anomalies or technical_conflicts
-    ) or macro_complete is False or weekly_alignment == "opposes"
-    strength = 3 if high_risk else 2 if elevated_risk else 1
-
-    evidence = [
-        f"Regime {regime}; volatility {volatility}; trend strength {trend_strength}.",
-        f"Weekly context {weekly_alignment}; 4H context {four_alignment}.",
-        f"Macro data complete: {macro_complete}.",
-        f"Data quality usable: {data_quality.get('usable')}; "
-        f"full: {data_quality.get('full')}; stale: {data_quality.get('stale')}.",
-    ]
-    for label, values in (
-        ("Quality flags", flags),
-        ("Warnings", warnings),
-        ("Contradictions", conflicts),
-        ("Missing", absent),
-        ("Anomalies", anomalies),
-        ("Technical conflicts", technical_conflicts),
-    ):
-        if values:
-            evidence.append(f"{label}: " + "; ".join(_dedupe(values)))
-
-    caveats = ["Risk is a modifier, not a directional call."]
-    if weekly_alignment == "opposes":
-        caveats.append("Weekly context opposes the daily setup.")
-    if four_alignment == "opposes":
-        caveats.append("4H context opposes the daily setup.")
-
-    return SpecialistView(
-        name="risk_regime",
-        title="Risk and regime",
-        available=True,
-        stance="neutral",
-        strength=strength,
-        summary=(
-            f"Regime {regime}, volatility {volatility}; "
-            f"{len(conflicts)} contradiction(s), {len(warnings)} warning(s)."
-        ),
-        evidence=tuple(evidence),
         caveats=tuple(caveats),
     )
 
@@ -367,38 +535,69 @@ def _consensus(
             "descriptive and do not create a directional call.",
         )
 
-    directional = [
-        view
-        for view in views
-        if view.name in ("technical", "usd_rates")
-        and view.available
-        and view.stance in ("bullish", "bearish")
-    ]
-    supporters = [view for view in directional if view.stance == bias_direction]
-    opponents = [view for view in directional if view.stance != bias_direction]
-
+    results = {
+        family: _family_stance(views, names)
+        for family, names in _FAMILIES.items()
+    }
+    directional = {
+        family: stance
+        for family, (stance, _state) in results.items()
+        if stance is not None
+    }
     if len(directional) < 2:
-        return (
-            "insufficient",
-            "Fewer than two directional specialist views are available.",
-        )
+        details: list[str] = []
+        for family, (_stance, state) in results.items():
+            if state == "conflict":
+                details.append(f"{_FAMILY_LABELS[family]} evidence is mixed")
+            elif state == "unavailable":
+                details.append(f"{_FAMILY_LABELS[family]} is unavailable")
+        reason = "Fewer than two directional specialist families are available"
+        return ("insufficient", reason + f" ({'; '.join(details)})." if details else ".")
+
+    supporters = [
+        family for family, stance in directional.items() if stance == bias_direction
+    ]
+    opponents = [
+        family for family, stance in directional.items() if stance != bias_direction
+    ]
     if supporters and opponents:
         return (
             "mixed",
-            f"{len(supporters)} specialist view(s) support the snapshot bias and "
-            f"{len(opponents)} oppose it.",
+            f"{_family_phrase(len(supporters))} "
+            f"{_agreement(len(supporters))} the snapshot bias and "
+            f"{_family_phrase(len(opponents))} "
+            f"{_agreement(len(opponents), positive=False)} it.",
         )
     if opponents:
         return (
             "opposed",
-            f"All {len(opponents)} directional specialist view(s) oppose the "
-            "snapshot bias.",
+            f"All {_family_phrase(len(opponents))} "
+            f"{_agreement(len(opponents), positive=False)} the snapshot bias.",
         )
     return (
         "aligned",
-        f"All {len(supporters)} directional specialist view(s) support the "
-        "snapshot bias.",
+        f"All {_family_phrase(len(supporters))} "
+        f"{_agreement(len(supporters))} the snapshot bias.",
     )
+
+
+def _family_stance(
+    views: tuple[SpecialistView, ...],
+    names: tuple[str, ...],
+) -> tuple[str | None, str]:
+    directional = [
+        view
+        for view in views
+        if view.name in names
+        and view.available
+        and view.stance in ("bullish", "bearish")
+    ]
+    if not directional:
+        return None, "unavailable"
+    stances = {view.stance for view in directional}
+    if len(stances) > 1:
+        return None, "conflict"
+    return directional[0].stance, "directional"
 
 
 def _rank_views(
@@ -424,19 +623,43 @@ def _rank_views(
             return (0, view.strength, view.name)
         if not view.available:
             return (1, view.strength, view.name)
-        return (2, view.strength, view.name)
+        if view.stance == "neutral":
+            return (2, view.strength, view.name)
+        return (3, view.strength, view.name)
 
-    ordered = sorted(views, key=support_rank)
-    strongest_views = tuple(view for view in ordered if view.available)[:3]
+    available = [view for view in views if view.available]
+    directional = [
+        view for view in available if view.stance in ("bullish", "bearish")
+    ]
+    pool = directional or available
+    strongest_views: list[SpecialistView] = []
+    strongest_families: set[str] = set()
+    for view in sorted(pool, key=support_rank):
+        family = _VIEW_FAMILIES[view.name]
+        if family in strongest_families:
+            continue
+        strongest_views.append(view)
+        strongest_families.add(family)
+        if len(strongest_views) == 3:
+            break
+
     strongest_names = {view.name for view in strongest_views}
     remaining = [view for view in views if view.name not in strongest_names]
-    weakest_views = sorted(remaining, key=weakness_rank)[:3]
+    weakest_views: list[SpecialistView] = []
+    weakest_families: set[str] = set()
+    for view in sorted(remaining, key=weakness_rank):
+        family = _VIEW_FAMILIES[view.name]
+        if family in weakest_families:
+            continue
+        weakest_views.append(view)
+        weakest_families.add(family)
+        if len(weakest_views) == 3:
+            break
+
     strongest = tuple(
         f"{view.title}: {view.summary}" for view in strongest_views
     )
-    weakest = tuple(
-        f"{view.title}: {view.summary}" for view in weakest_views
-    )
+    weakest = tuple(f"{view.title}: {view.summary}" for view in weakest_views)
     return strongest, weakest
 
 
@@ -447,23 +670,27 @@ def _conflicts(
     bias_direction: str | None,
 ) -> tuple[str, ...]:
     items = list(_text_list(contradictions))
-    for view in views:
-        if (
+    results = {
+        family: _family_stance(views, names)
+        for family, names in _FAMILIES.items()
+    }
+    for family, (stance, state) in results.items():
+        if state == "conflict":
+            items.append(f"{_FAMILY_LABELS[family]} evidence is internally mixed.")
+        elif (
             bias_direction is not None
-            and view.available
-            and view.stance in ("bullish", "bearish")
-            and view.stance != bias_direction
+            and stance is not None
+            and stance != bias_direction
         ):
             items.append(
-                f"{view.title} leans {view.stance} against the "
+                f"{_FAMILY_LABELS[family]} family leans {stance} against the "
                 f"{BIAS_LABELS[bias]}."
             )
     if bias_direction is None and any(
-        view.available and view.stance in ("bullish", "bearish")
-        for view in views
+        stance is not None for stance, _state in results.values()
     ):
         items.append(
-            "Specialist views are directional while the snapshot is "
+            "Specialist families are directional while the snapshot is "
             f"{BIAS_LABELS[bias]}."
         )
     return _dedupe(items)
@@ -494,6 +721,64 @@ def _uncertainties(
     return _dedupe(items)
 
 
+def _level_details(technical: Mapping[str, Any]) -> tuple[str, ...]:
+    indicators = _mapping(technical.get("indicators"))
+    close = _number(technical.get("close"))
+    support = _number(indicators.get("support"))
+    resistance = _number(indicators.get("resistance"))
+    percent_b = _number(indicators.get("bb_percent_b"))
+    details: list[str] = []
+    if close is not None and close > 0 and support is not None:
+        distance = (close - support) / close * 100
+        details.append(f"Close is {distance:.2f}% above support {support:g}.")
+    if close is not None and close > 0 and resistance is not None:
+        distance = (resistance - close) / close * 100
+        details.append(f"Close is {distance:.2f}% below resistance {resistance:g}.")
+    if percent_b is not None:
+        details.append(f"Bollinger percent-B is {percent_b:.2f}.")
+    breakout = _text(technical.get("breakout"))
+    if breakout and breakout != "unknown":
+        details.append(f"Breakout state is {breakout}.")
+    return tuple(details)
+
+
+def _volatility_strength(
+    volatility: str,
+    regime: str,
+    trend_strength: str,
+    anomalies: tuple[str, ...],
+) -> int:
+    if volatility == "extreme" or regime == "high_volatility" or anomalies:
+        return 3
+    if volatility == "high" or trend_strength == "strong":
+        return 2
+    return 1
+
+
+def _macro_readings(value: Any) -> dict[str, float]:
+    readings: dict[str, float] = {}
+    if not isinstance(value, (list, tuple)):
+        return readings
+    for entry in value:
+        if not isinstance(entry, Mapping):
+            continue
+        key = _text(entry.get("key")).upper()
+        price = _number(entry.get("price"))
+        if key and price is not None:
+            readings[key] = price
+    return readings
+
+
+def _spread_detail(macro: Mapping[str, float]) -> str | None:
+    ten_year = macro.get("US10Y")
+    two_year = macro.get("US2Y")
+    if ten_year is None or two_year is None:
+        return None
+    spread = ten_year - two_year
+    state = "inverted" if spread < 0 else "positive"
+    return f"10Y-2Y spread is {spread:.2f} percentage points ({state})."
+
+
 def _evidence_items(value: Any) -> tuple[tuple[str, str, str], ...]:
     if not isinstance(value, (list, tuple)):
         return ()
@@ -509,12 +794,30 @@ def _evidence_items(value: Any) -> tuple[tuple[str, str, str], ...]:
     return tuple(items)
 
 
+def _select_items(
+    evidence: tuple[tuple[str, str, str], ...],
+    factors: tuple[str, ...],
+) -> tuple[tuple[str, str, str], ...]:
+    wanted = set(factors)
+    return tuple(item for item in evidence if item[0] in wanted)
+
+
 def _bias_direction(bias: str) -> str | None:
     if bias == "buy_bias":
         return "bullish"
     if bias == "sell_bias":
         return "bearish"
     return None
+
+
+def _family_phrase(count: int) -> str:
+    return f"{count} specialist famil{'y' if count == 1 else 'ies'}"
+
+
+def _agreement(count: int, *, positive: bool = True) -> str:
+    singular = "supports" if positive else "opposes"
+    plural = "support" if positive else "oppose"
+    return singular if count == 1 else plural
 
 
 def _required_text(payload: Mapping[str, Any], key: str) -> str:
@@ -547,6 +850,13 @@ def _text_list(value: Any) -> tuple[str, ...]:
 
 def _list_value(value: Any) -> list[Any]:
     return list(value) if isinstance(value, (list, tuple)) else []
+
+
+def _number(value: Any) -> float | None:
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return None
+    number = float(value)
+    return number if math.isfinite(number) else None
 
 
 def _dedupe(items: Iterable[str]) -> tuple[str, ...]:
