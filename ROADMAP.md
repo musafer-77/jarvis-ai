@@ -61,8 +61,8 @@ hardware/model loop → OpenJarvis config → data adapters → deterministic to
 27. (Done) Seven-view specialist panel + family-based consensus (ADR-041): split into trend/momentum, structure/levels, volatility/regime, USD, rates, events context, and data quality; technical and macro families; internal conflict and missing-family states; level/ATR/ADX/spread details from existing snapshot fields; 448 tests pass.
 28. (Done) Deterministic query router + focused specialist agents (ADR-042): ordered phrase routing with word boundaries, cross-agent ambiguity fallback to master, `jarvis route`, `ask --agent auto`, and technical/USD-rates/events/risk agents over the seven-view synthesis; 472 tests pass.
 29. (Done) Optional model profiles + Bonsai bake-off (ADR-043/ADR-044): `JARVIS_CONFIG_PATH`, 32K Bonsai launcher, process-scoped CLI wrapper, and read-only benchmark harness. Bonsai passed hard factual gates at 32K but failed the technical quality gate; LFM3 remains the default. 481 tests pass.
-30. (Done) Explanation output guard (ADR-045): reject raw/fenced JSON, snapshot/synthesis echoes, and residual think markers after think-tag stripping; require plain prose; fall back deterministically with `invalid_output=True`; report the flag in the benchmark. Saved snapshots #80/#76 both fell back without think leakage; 489 tests pass; uncommitted.
-31. (Next) User decision on the next slice; candlesticks require a new OHLC source/cache and license review. Optional Bonsai re-test at recommended sampling or thinking mode. Commit the explanation guard only if requested.
+30. (Done) Explanation output guard (ADR-045): reject raw/fenced JSON, snapshot/synthesis echoes, and residual think markers after think-tag stripping; require plain prose; fall back deterministically with `invalid_output=True`; report the flag in the benchmark. Saved snapshots #80/#76 both fell back without think leakage; 489 tests pass; committed as `71f0563`.
+31. (Next) User decision on the next slice; candlesticks require a new OHLC source/cache and license review. Optional Bonsai re-test at recommended sampling or thinking mode.
 
 ## First milestone (v0) — why
 
