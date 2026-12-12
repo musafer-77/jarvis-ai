@@ -11,6 +11,7 @@ Append-only. Newest under "Unreleased".
 - Added tests for profile selection/parity, env override/fallback, and benchmark numeric/trade-advice/agent validation; `scripts/check.ps1` now compiles and lints the benchmark script. 481 tests pass.
 - Ran the approved 10-prompt bake-off on snapshots `80,79,78,77,76`. Bonsai at 16K failed 4/10 runs on context overflow; at 32K it passed all 10, used 1123/2048 MiB VRAM, and ran ~54-70 s/run. It matched bias/confidence and had no unknown citations or numeric-audit flags, but its technical explanations were too thin (4/5 citation-only or 53-103 words), so it was not promoted. LFM3 remains the default.
 - Added ADR-043 (optional profiles) and ADR-044 (Bonsai not promoted), plus `RESEARCH.md` §17 with the method and results.
+- Committed as `ef820f0`.
 
 ### 2026-12-11 - Phase 22: deterministic routing + focused specialist agents
 - Added `jarvis_ext/routing/`: ordered case-insensitive phrase rules with word boundaries; longest phrase wins, cross-agent ties fall back to `master` with rivals recorded, same-agent ties use rule order, and empty/unmatched queries use `master`. No model, fuzzy match, or stemming.
