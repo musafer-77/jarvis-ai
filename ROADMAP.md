@@ -60,7 +60,8 @@ hardware/model loop → OpenJarvis config → data adapters → deterministic to
 26. (Done) Interactive saved-close chart (ADR-040): local canvas with wheel zoom, pointer/touch pan, hover crosshair/tooltip, keyboard controls, zoom buttons, and double-click reset; SVG fallback remains; no OHLC source or third-party library. The evidence/analog, COT, and chart slices are committed as `2f5fa07`.
 27. (Done) Seven-view specialist panel + family-based consensus (ADR-041): split into trend/momentum, structure/levels, volatility/regime, USD, rates, events context, and data quality; technical and macro families; internal conflict and missing-family states; level/ATR/ADX/spread details from existing snapshot fields; 448 tests pass.
 28. (Done) Deterministic query router + focused specialist agents (ADR-042): ordered phrase routing with word boundaries, cross-agent ambiguity fallback to master, `jarvis route`, `ask --agent auto`, and technical/USD-rates/events/risk agents over the seven-view synthesis; 472 tests pass.
-29. (Next) User decision on the next slice; candlesticks require a new OHLC source/cache and license review.
+29. (Done) Optional model profiles + Bonsai bake-off (ADR-043/ADR-044): `JARVIS_CONFIG_PATH`, 32K Bonsai launcher, process-scoped CLI wrapper, and read-only benchmark harness. Bonsai passed hard factual gates at 32K but failed the technical quality gate; LFM3 remains the default. 481 tests pass.
+30. (Next) User decision on the next slice; candlesticks require a new OHLC source/cache and license review. Optional Bonsai re-test at recommended sampling or thinking mode.
 
 ## First milestone (v0) — why
 

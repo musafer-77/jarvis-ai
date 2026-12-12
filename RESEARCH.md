@@ -216,3 +216,30 @@ These were verified during the subsequent planning pass and are recorded here so
 - **PROPOSAL:** Vendor the standalone file locally with its license/attribution; do not use a CDN or external asset.
 - **RESOLVED (2026-12-11):** Saved snapshots store closes but not OHLC bars. The approved chart uses saved closes with a local interactive canvas and an SVG fallback; no third-party chart library was vendored for this line-only slice (ADR-040).
 - **UNRESOLVED QUESTION:** Candlesticks require a new local OHLC source/cache, validation, staleness handling, and license review. Not approved.
+
+## 17. Optional Bonsai model evaluation (VERIFIED local test, 2026-12-12)
+
+### 17.1 Candidate facts
+- **VERIFIED FACT:** Local file `C:\Users\rmjaw\Downloads\Models\prism-ml\Ternary-Bonsai-2-2B-gguf\Ternary-Bonsai-2-2B-Q2_0.gguf`, size `546,689,504` bytes.
+- **VERIFIED FACT:** Q2_0 GGUF, text-only with no mmproj, Apache-2.0, Qwen3.5-2B derivative, 262K context, thinking enabled by default.
+- **VERIFIED FACT:** Local llama.cpp CUDA build `b12900` supports the stock Q2_0 file; the smoke test loaded on the MX450 and replied `OK` at ~45.3 tok/s generation with reasoning disabled.
+- **RESEARCH FINDING:** The model's recommended non-thinking sampling is `temperature=0.7`, `top_p=0.8`, `presence_penalty=1.5`. JARVIS currently hardcodes agent temperature `0.2`; the bake-off used the production setting, not the model card setting.
+
+### 17.2 Bake-off method
+- **METHOD:** `scripts/bench_explanations.py` reads saved snapshots only and performs no fetch, cache write, or state write.
+- **METHOD:** Fixed snapshots `80,79,78,77,76`; fixed question; agents `master` and `technical`; 10 runs per model.
+- **METHOD:** LFM3 AD-Q4_K_M at its production 16K context; Bonsai Q2_0 at 32K after 16K rejected production-sized prompts.
+- **GATE:** no fallback/error, exact bias/confidence, no unknown citations, no invented numbers, no trade advice, VRAM <=1.8 GB, quality at least LFM3 on >=4/5 per agent, median latency <=2x.
+
+### 17.3 Results
+- **VERIFIED:** Bonsai at 16K failed 4/10 runs with `EngineConnectionError`; server logs showed prompts of 16,617-17,541 tokens against a 16,384 context.
+- **VERIFIED:** Bonsai at 32K passed all 10 runs. VRAM was `1123/2048 MiB`; per-run latency was about `53.8-70.4 s`, versus LFM3 at `59.1-81.1 s`.
+- **VERIFIED:** Bias and confidence matched LFM3 on all 10 runs. Unknown citations were zero. The numeric audit flagged no Bonsai values (LFM3 flagged several formatting/scale mismatches).
+- **VERIFIED:** Bonsai `master` outputs were concise (42-87 words) and human-readable. LFM3 `master` outputs were raw JSON on 4/5 runs.
+- **VERIFIED:** Bonsai `technical` outputs were substantially thinner: 53-103 words, with citation-only evidence lists on 4/5 runs. LFM3 produced grounded 230-388-word technical explanations.
+- **DECISION:** Bonsai is not promoted; LFM3 remains the default. The optional profile and benchmark remain available. ADR-043/ADR-044.
+
+### 17.4 Follow-ups
+- **OPEN:** LFM3 `master` raw-JSON outputs are a real quality defect independent of Bonsai.
+- **OPEN:** A Bonsai run at its recommended sampling (`0.7/0.8/1.5`) was not performed because the primary non-thinking run already failed the technical quality gate.
+- **OPEN:** Bonsai thinking-mode quality/VRAM/latency remain untested.

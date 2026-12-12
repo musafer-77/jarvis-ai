@@ -1,0 +1,52 @@
+# JARVIS optional Bonsai runtime profile (OpenJarvis-compatible).
+
+[intelligence]
+default_model = "bonsai"
+preferred_engine = "llamacpp"
+provider = "local"
+temperature = 0.7
+max_tokens = 1024
+
+[engine]
+default = "llamacpp"
+
+[engine.llamacpp]
+host = "http://127.0.0.1:8080"
+
+[agent]
+default_agent = "simple"
+tools = "market_price,macro,economic_calendar,news,technical_analysis,gold_snapshot"
+max_turns = 6
+
+[tools]
+enabled = "market_price,macro,economic_calendar,news,technical_analysis,gold_snapshot"
+
+[monitor]
+symbol = "XAU/USD"
+interval = "1day"
+outputsize = 250
+
+[schedule]
+enabled = true
+session_aware = true
+base_interval_minutes = 30
+hot_interval_minutes = 15
+event_hot_before_minutes = 120
+event_hot_after_minutes = 120
+stale_after_hours = 6
+error_retry_minutes = 15
+max_credits_per_day = 700
+credits_per_run = 4
+
+[alerts]
+telegram_enabled = false
+min_severity = "high"
+notify_on_first_run = false
+log_min_priority = "info"
+telegram_min_priority = "high"
+critical_cooldown_minutes = 60
+high_cooldown_minutes = 360
+normal_cooldown_minutes = 720
+info_cooldown_minutes = 1440
+escalate_after_suppressions = 3
+escalation_floor_minutes = 120

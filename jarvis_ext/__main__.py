@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 from dataclasses import asdict
 from pathlib import Path
@@ -15,6 +16,11 @@ _CONFIG_PATH = _ROOT / "config" / "jarvis.toml"
 _SNAPSHOT_AGENTS = ("gold", "master", "technical", "usd_rates", "events", "risk")
 
 
+def _config_path() -> Path:
+    override = os.environ.get("JARVIS_CONFIG_PATH")
+    return Path(override).expanduser() if override else _CONFIG_PATH
+
+
 def _cmd_doctor(args: argparse.Namespace) -> int:
     from openjarvis.core.config import load_config
     from openjarvis.core.registry import AgentRegistry, ToolRegistry
@@ -22,7 +28,7 @@ def _cmd_doctor(args: argparse.Namespace) -> int:
 
     from jarvis_ext.data.twelve_data import resolve_api_key
 
-    config = load_config(_CONFIG_PATH)
+    config = load_config(_config_path())
     print(f"engine.default: {config.engine.default}")
     print(f"engine.llamacpp.host: {config.engine.llamacpp.host}")
     print(f"intelligence.default_model: {config.intelligence.default_model}")
@@ -576,7 +582,7 @@ def _cmd_monitor_run(args: argparse.Namespace) -> int:
     from jarvis_ext.ta import TAError
 
     try:
-        config = load_monitor_config(_CONFIG_PATH)
+        config = load_monitor_config(_config_path())
         result = MonitorRunner(config).run(
             dry_run=args.dry_run,
             notify=not args.no_alert,
@@ -660,7 +666,7 @@ def _cmd_monitor_status(args: argparse.Namespace) -> int:
     )
 
     try:
-        config = load_monitor_config(_CONFIG_PATH)
+        config = load_monitor_config(_config_path())
         history = SnapshotStore(default_history_path())
         latest = history.latest()
         count = history.count()
@@ -846,7 +852,7 @@ def _cmd_ask(args: argparse.Namespace) -> int:
         agent = decision.agent
         print(f"route: {decision.reason}", file=sys.stderr)
 
-    client = Jarvis(config_path=str(_CONFIG_PATH), engine_key="llamacpp")
+    client = Jarvis(config_path=str(_config_path()), engine_key="llamacpp")
     try:
         tools = args.tools.split(",") if args.tools else None
         if agent in _SNAPSHOT_AGENTS and not tools:
@@ -981,7 +987,7 @@ def _cmd_explain(args: argparse.Namespace) -> int:
         print(f"warning: historical analogs unavailable: {exc}", file=sys.stderr)
 
     try:
-        config = load_config(_CONFIG_PATH)
+        config = load_config(_config_path())
         resolved = get_engine(config, "llamacpp")
     except Exception as exc:
         print(f"error: local engine setup failed: {exc}", file=sys.stderr)

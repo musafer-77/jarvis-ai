@@ -7,10 +7,10 @@ try {
     python -m compileall -q jarvis_ext tests
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-    python -m py_compile scripts\run-jarvis-task.pyw
+    python -m py_compile scripts\run-jarvis-task.pyw scripts\bench_explanations.py
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-    python -m ruff check jarvis_ext tests scripts\run-jarvis-task.pyw
+    python -m ruff check jarvis_ext tests scripts\run-jarvis-task.pyw scripts\bench_explanations.py
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
     python -m pytest tests
