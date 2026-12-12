@@ -1,7 +1,7 @@
 # ARCHITECTURE — JARVIS AI
 
 > **Status legend:** `PLANNED` = designed, not built. `IMPLEMENTED` = built and verified.
-> As of the deeper-specialists slice, engine wiring, the price/macro/calendar/news/release adapters, the deterministic TA core, **Gold Snapshot v5**, **scheduled-event risk**, **news context**, **release-surprise context**, **observed post-release moves**, **local snapshot history**, **snapshot outcome review**, **deterministic outcome analytics (calibration + patterns)**, **scheduled monitor runs**, **local-first alerts with priority tiers and escalation**, **adaptive session-aware scheduling**, the **Gold specialist agent**, the **seven-view deterministic specialist panel with family-based consensus + master synthesis**, **deterministic phrase routing + focused specialist agents**, the **cached master explanation**, the **deterministic evidence manifest + citation audit**,
+> As of the deeper-specialists slice, engine wiring, the price/macro/calendar/news/release adapters, the deterministic TA core, **Gold Snapshot v5**, **scheduled-event risk**, **news context**, **release-surprise context**, **observed post-release moves**, **local snapshot history**, **snapshot outcome review**, **deterministic outcome analytics (calibration + patterns)**, **scheduled monitor runs**, **local-first alerts with priority tiers and escalation**, **adaptive session-aware scheduling**, the **Gold specialist agent**, the **seven-view deterministic specialist panel with family-based consensus + master synthesis**, **deterministic phrase routing + focused specialist agents**, the **cached master explanation**, the **deterministic explanation output guard**, the **deterministic evidence manifest + citation audit**,
 **historical +1d analog matching**, **official CFTC COT positioning context**, **hidden scheduled-task execution**,
 **daily outcome refresh**, and the **read-only local dashboard with an interactive saved-close chart, evidence-source
 panel, analog panel, and COT panel** are **IMPLEMENTED** (the
@@ -286,11 +286,21 @@ Gold-agent rules: `GoldAgent` is registered as `gold` through `jarvis_ext`, not 
 agent. Its `run` method executes exactly one `gold_snapshot` call and never enters a tool loop.
 Missing tool, tool failure, or an unreadable payload stops before model generation and returns an
 honest error. A valid snapshot is sent once to the model with a strict system prompt, the user
-question, and prior non-system conversation; temperature is 0.2. Think tags are stripped, and an
-empty or failed model response falls back to a deterministic summary. The agent preserves the
+question, and prior non-system conversation; temperature is 0.2. Think tags are stripped. Empty,
+failed, or non-prose model output falls back to a deterministic summary. Non-prose means a leading
+JSON object or array, a fenced block, a snapshot/synthesis tag, or any residual `<think`/`</think`
+marker; the guard rejects output rather than repairing or parsing it. The agent preserves the
 snapshot's bias/confidence, treats headlines and release text as untrusted context, never
-recommends or executes trades, and reports `error`/`fallback`/`bias`/`confidence` metadata.
-`ask --agent gold` is explicit; when selected without `--tools`, the CLI enables `gold_snapshot`.
+recommends or executes trades, and reports `error`/`fallback`/`invalid_output`/`bias`/`confidence`
+metadata. `ask --agent gold` is explicit; when selected without `--tools`, the CLI enables
+`gold_snapshot`.
+
+**Explanation-output guard (IMPLEMENTED):** `_is_invalid_explanation` runs after think-tag
+stripping in `GoldAgent` and is inherited by `MasterAgent` and the focused agents. The Gold,
+Master, and focused prompts require plain prose only. A rejected response uses the same
+deterministic fallback as an empty/failed response and sets `invalid_output=True`;
+`scripts/bench_explanations.py` reports the flag. The guard is model-agnostic and decision-neutral:
+it never changes the snapshot, bias, confidence, consensus, alerts, monitoring, or citations.
 
 Specialist-panel rules: `jarvis_ext/specialists/` derives seven views from one saved
 `gold_snapshot` payload without fetching or re-deciding: `trend_momentum` (`trend`/`momentum`

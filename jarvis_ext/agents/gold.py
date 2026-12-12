@@ -39,8 +39,8 @@ _SYSTEM_PROMPT = (
     "Event risk, Data quality, What would change, Context only. Omit a section "
     "when the snapshot does not support it, but always include Bias and "
     "Confidence.\n"
-    "- No tables, code blocks, or markdown headings. Keep the response under "
-    "180 words.\n"
+    "- Return plain prose only. No JSON, tables, code blocks, or markdown "
+    "headings. Keep the response under 180 words.\n"
 )
 
 
@@ -58,6 +58,26 @@ def _decode(content: Any) -> dict[str, Any] | None:
     except (TypeError, ValueError):
         return None
     return payload if isinstance(payload, dict) else None
+
+
+def _is_invalid_explanation(content: str) -> bool:
+    stripped = content.strip()
+    if not stripped:
+        return False
+    lowered = stripped.lower()
+    if "<think" in lowered or "</think" in lowered:
+        return True
+    if "```" in stripped:
+        return True
+    if stripped.startswith(("{", "<gold_snapshot>", "<specialist_synthesis>")):
+        return True
+    if stripped.startswith("["):
+        try:
+            parsed = json.loads(stripped)
+        except (TypeError, ValueError):
+            return False
+        return isinstance(parsed, list)
+    return False
 
 
 @AgentRegistry.register("gold")
@@ -235,15 +255,23 @@ class GoldAgent(ToolUsingAgent):
 
         content = self._strip_think_tags(generated.get("content", "") or "")
         fallback = False
+        invalid_output = False
         if not content.strip():
             content = self._fallback(data)
             fallback = True
-        return self._final_result(
+        elif _is_invalid_explanation(content):
+            content = self._fallback(data)
+            fallback = True
+            invalid_output = True
+        final = self._final_result(
             content,
             result=result,
             data=data,
             fallback=fallback,
         )
+        if invalid_output:
+            final.metadata["invalid_output"] = True
+        return final
 
 
 __all__ = ["GoldAgent"]

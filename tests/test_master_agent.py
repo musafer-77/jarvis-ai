@@ -236,6 +236,30 @@ def test_master_agent_empty_model_output_uses_synthesis_fallback() -> None:
     assert result.metadata["fallback"] is True
 
 
+def test_master_agent_snapshot_json_uses_synthesis_fallback() -> None:
+    agent, _, _ = _agent(engine=_FakeEngine(json.dumps(_payload())))
+
+    result = agent.run("What is the bias?")
+
+    assert "Specialist synthesis: XAU/USD" in result.content
+    assert not result.content.lstrip().startswith("{")
+    assert result.metadata["fallback"] is True
+    assert result.metadata["invalid_output"] is True
+
+
+def test_master_agent_unclosed_think_uses_synthesis_fallback() -> None:
+    agent, _, _ = _agent(
+        engine=_FakeEngine("<think>hidden reasoning without a close tag")
+    )
+
+    result = agent.run("What is the bias?")
+
+    assert "<think" not in result.content
+    assert "Specialist synthesis: XAU/USD" in result.content
+    assert result.metadata["fallback"] is True
+    assert result.metadata["invalid_output"] is True
+
+
 def test_master_agent_invalid_payload_uses_generic_fallback() -> None:
     agent, _, _ = _agent(
         tool=_FakeGoldTool(_payload(bias="moon")),

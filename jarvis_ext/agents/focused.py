@@ -51,8 +51,8 @@ _PROMPT_TEMPLATE = (
     "Conflicts and uncertainties, What would change, Context only. Omit a "
     "section when the data does not support it, but always include Bias and "
     "Confidence.\n"
-    "- No tables, code blocks, or markdown headings. Keep the response under "
-    "160 words.\n"
+    "- Return plain prose only. No JSON, tables, code blocks, or markdown "
+    "headings. Keep the response under 160 words.\n"
 )
 
 

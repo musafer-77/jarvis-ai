@@ -195,6 +195,9 @@ def _run(args: argparse.Namespace) -> dict[str, object]:
                         "consensus": result.metadata.get("consensus"),
                         "fallback": bool(result.metadata.get("fallback")),
                         "error": bool(result.metadata.get("error")),
+                        "invalid_output": bool(
+                            result.metadata.get("invalid_output")
+                        ),
                         "citation_count": audit.citation_count,
                         "unknown_citations": list(audit.unknown),
                         "uncited_source_ids": list(audit.uncited),

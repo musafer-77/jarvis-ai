@@ -11,7 +11,7 @@ from openjarvis.core.types import Conversation, Message, Role, ToolResult
 from openjarvis.tools._stubs import BaseTool, ToolSpec
 
 from jarvis_ext import __main__ as cli
-from jarvis_ext.agents.gold import GoldAgent
+from jarvis_ext.agents.gold import GoldAgent, _is_invalid_explanation
 
 
 def _payload() -> dict[str, Any]:
@@ -217,6 +217,59 @@ def test_gold_agent_empty_model_output_uses_fallback() -> None:
     assert "Missing: US2Y" in result.content
     assert "Analysis only. No trade was executed." in result.content
     assert result.metadata["fallback"] is True
+
+
+def test_gold_agent_json_model_output_uses_fallback() -> None:
+    agent, _, _ = _agent(engine=_FakeEngine('{"bias": "wait"}'))
+
+    result = agent.run("What is the bias?")
+
+    assert "Bias: wait" in result.content
+    assert "Analysis only. No trade was executed." in result.content
+    assert result.metadata["fallback"] is True
+    assert result.metadata["invalid_output"] is True
+
+
+def test_gold_agent_fenced_json_output_uses_fallback() -> None:
+    agent, _, _ = _agent(
+        engine=_FakeEngine('```json\n{"bias": "wait"}\n```')
+    )
+
+    result = agent.run("What is the bias?")
+
+    assert "Bias: wait" in result.content
+    assert "```" not in result.content
+    assert result.metadata["fallback"] is True
+    assert result.metadata["invalid_output"] is True
+
+
+def test_gold_agent_unclosed_think_output_uses_fallback() -> None:
+    agent, _, _ = _agent(
+        engine=_FakeEngine("<think>hidden reasoning without a close tag")
+    )
+
+    result = agent.run("What is the bias?")
+
+    assert "<think" not in result.content
+    assert "Bias: wait" in result.content
+    assert result.metadata["fallback"] is True
+    assert result.metadata["invalid_output"] is True
+
+
+def test_explanation_validator_accepts_prose_format() -> None:
+    assert _is_invalid_explanation("Bias: WAIT\nConfidence: MEDIUM") is False
+    assert _is_invalid_explanation("[S1] Daily trend is sideways.") is False
+
+
+def test_explanation_validator_rejects_snapshot_shapes() -> None:
+    assert _is_invalid_explanation('{"gold_snapshot": {}}') is True
+    assert _is_invalid_explanation("<gold_snapshot>{}</gold_snapshot>") is True
+    assert _is_invalid_explanation('["bias", "wait"]') is True
+
+
+def test_explanation_validator_rejects_think_tags() -> None:
+    assert _is_invalid_explanation("<think>hidden") is True
+    assert _is_invalid_explanation("hidden</think") is True
 
 
 def test_gold_agent_model_failure_uses_fallback() -> None:
