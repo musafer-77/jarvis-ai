@@ -4,6 +4,13 @@ Append-only. Newest under "Unreleased".
 
 ## Unreleased
 
+### 2026-12-12 - Docs sync + freshness refresh
+- Recorded the explanation output guard commit (`71f0563`) across the living docs and removed stale uncommitted markers; committed as `b49fee4`.
+- Refreshed stored outcomes with `review outcomes --limit 500 --horizons 1,5,10,20 --save`: 344 rows across 86 snapshots (76 complete `+1d`, 10 pending; 4 complete `+5d`, 82 pending; all `+10d`/`+20d` pending; 0 unavailable).
+- Refreshed the CFTC COT cache with `jarvis cot --save`: 2026-12-08 report, lag 4 days, open interest 352,525, non-commercial net +160,260 (+45.46% OI), weekly net +9,022.
+- Regenerated the master explanation cache with `jarvis explain --save`: snapshot #86, `fresh=True`, `fallback=False`, 0 unknown citations.
+- Verified the read-only dashboard (`/healthz` ok; refreshed explanation, COT, and outcome panels) and stopped it. No code changes and no default model change.
+
 ### 2026-12-12 - Explanation output guard
 - Added `_is_invalid_explanation` in `jarvis_ext/agents/gold.py`: after think-tag stripping, reject leading JSON objects/arrays, fenced blocks, `<gold_snapshot>`/`<specialist_synthesis>` tags, and any residual `<think`/`</think` marker case-insensitively. Invalid output uses the existing deterministic fallback with `fallback=True` and `invalid_output=True`.
 - Hardened the Gold, Master, and focused-agent system prompts to require plain prose only, with no JSON, tables, code blocks, or markdown headings. `MasterAgent` and focused agents inherit the guard through `GoldAgent`.
