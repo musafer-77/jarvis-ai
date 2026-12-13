@@ -27,7 +27,7 @@ hardware/model loop → OpenJarvis config → data adapters → deterministic to
 | 12 | Alerting (Telegram, priorities, dedup, cooldowns, escalation, history) | **IN PROGRESS** (local JSONL log + optional Telegram, priority tiers/routing, per-tier cooldowns, persistent escalation, dedup/retry, adaptive session-aware scheduling; desktop delivery/history PLANNED) |
 | 13 | Dashboard (market, news, events, FedWatch, alerts, chat, health) | **IN PROGRESS** (read-only local dashboard with snapshots/outcomes/alerts/monitor/task health, interactive saved-close chart with SVG fallback, 12/24/48/all filter, specialist panel, cached master explanation, evidence/analog panels, and CFTC COT panel IMPLEMENTED; chat/actions/FedWatch/desktop alerts PLANNED) |
 | 14 | Companion mode (personality, tools, research, planning, memory) | PLANNED |
-| 15 | Memory & intelligence review (history, outcomes, pattern eval) | **IN PROGRESS** (local snapshot history + deterministic outcome review + calibration/pattern analytics; broader real-money calibration PLANNED) |
+| 15 | Memory & intelligence review (history, outcomes, pattern eval) | **IN PROGRESS** (local snapshot history + deterministic outcome review + calibration/pattern analytics + read-only decision diagnostics; broader real-money calibration and a dashboard diagnostics panel PLANNED) |
 | 16 | Advanced (voice, wake word, computer use, ICT/SMC, backtesting, replay) | PLANNED |
 
 ## Current execution queue
@@ -68,7 +68,8 @@ snapshot wiring, read-only `scripts/calibrate_ta.py` with saved daily/weekly/4H 
 test. Evidence found no supported directional threshold change; saved daily ADX p50 was 16.68 over 86 snapshots,
 saved history had 0 daily directional calls and 0 weekly vetoes. 497 tests pass.
 32. (Done) Freshness pass 2026-12-12: refreshed 344 outcome rows across 86 snapshots, COT to the 2026-12-08 report (lag 4d), and the master explanation cache to snapshot #86 (`fresh=True`, `fallback=False`); dashboard verified and stopped. No code changes.
-33. (Next) User decision on the next slice; candlesticks require a new OHLC source/cache and license review. Optional Bonsai re-test at recommended sampling or thinking mode.
+34. (Done) Read-only decision diagnostics (ADR-047): `review diagnostics` classifies saved snapshot blockers and decision-gate pass rates with no provider/fetch/save/write/decision change. Live 86-snapshot output: 57 technical-neutral, 19 macro-inverse-conflict, 8 event-blackout, 2 missing-macro; 0/86 technical-directional. 23 new tests, 520 total.
+35. (Next) Decide whether a read-only dashboard diagnostics panel is useful after reviewing the real output; keep it deferred otherwise. Candlesticks require a new OHLC source/cache and license review. Optional Bonsai re-test at recommended sampling or thinking mode.
 
 ## First milestone (v0) — why
 

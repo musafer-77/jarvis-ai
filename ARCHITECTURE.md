@@ -1,7 +1,8 @@
 # ARCHITECTURE — JARVIS AI
 
 > **Status legend:** `PLANNED` = designed, not built. `IMPLEMENTED` = built and verified.
-> As of the deeper-specialists slice, engine wiring, the price/macro/calendar/news/release adapters, the deterministic TA core, **Gold Snapshot v5**, **scheduled-event risk**, **news context**, **release-surprise context**, **observed post-release moves**, **local snapshot history**, **snapshot outcome review**, **deterministic outcome analytics (calibration + patterns)**, **scheduled monitor runs**, **local-first alerts with priority tiers and escalation**, **adaptive session-aware scheduling**, the **Gold specialist agent**, the **seven-view deterministic specialist panel with family-based consensus + master synthesis**, **deterministic phrase routing + focused specialist agents**, the **cached master explanation**, the **deterministic explanation output guard**, the **deterministic evidence manifest + citation audit**,
+> As of the deeper-specialists slice, engine wiring, the price/macro/calendar/news/release adapters, the deterministic TA core, **Gold Snapshot v5**, **scheduled-event risk**, **news context**, **release-surprise context**, **observed post-release moves**, **local snapshot history**, **snapshot outcome review**, **deterministic outcome analytics (calibration + patterns)**, **scheduled monitor runs**, **local-first alerts with priority tiers and escalation**, **adaptive session-aware scheduling**, the **Gold specialist agent**, the **seven-view deterministic specialist panel with family-based consensus + master synthesis**, **deterministic phrase routing + focused specialist agents**, the **cached master explanation**, the **deterministic explanation output
+guard**, the **read-only decision diagnostics**, the **deterministic evidence manifest + citation audit**,
 **historical +1d analog matching**, **official CFTC COT positioning context**, **hidden scheduled-task execution**,
 **daily outcome refresh**, and the **read-only local dashboard with an interactive saved-close chart, evidence-source
 panel, analog panel, and COT panel** are **IMPLEMENTED** (the
@@ -68,7 +69,8 @@ jarvis_ext/
   review/types.py        # OutcomeParameters/Report/Stats + analytics dataclasses + horizon parsing
   review/engine.py       # deterministic baseline/target measurement + summaries
   review/analytics.py    # Wilson calibration + context-pattern analytics (read-only)
-  review/format.py       # text/JSON outcome-review and analytics rendering
+  review/diagnostics.py  # read-only decision-block diagnostics + gate pass rates
+  review/format.py       # text/JSON outcome-review, analytics, and diagnostics rendering
   alerts/types.py        # Alert/AlertReport/DeliveryResult + severity/priority ranking
   alerts/policy.py       # priority mapping + fingerprint + per-tier cooldowns
   alerts/state.py        # SQLite delivery + condition state (schema v2) + retries
@@ -120,7 +122,7 @@ jarvis_ext/
   tools/news.py          # BaseTool -> ToolRegistry "news" (injected NewsProvider)
   tools/technical.py     # BaseTool -> ToolRegistry "technical_analysis" (injected PriceProvider)
   tools/gold_snapshot.py # BaseTool -> ToolRegistry "gold_snapshot" (fetch + build + JSON)
-  __main__.py            # doctor / price / macro / calendar / news / surprises / ta / snapshot / synthesize / explain / route / history / review outcomes / review analytics / monitor / dashboard / ask launcher (ask --agent gold|master|technical|usd_rates|events|risk|auto)
+  __main__.py            # doctor / price / macro / calendar / news / surprises / ta / snapshot / synthesize / explain / route / history / review outcomes / review analytics / review diagnostics / monitor / dashboard / ask launcher (ask --agent gold|master|technical|usd_rates|events|risk|auto)
 ```
 
 Planned:
@@ -245,6 +247,16 @@ rate as meaningful. Directional hit rate still counts only `buy_bias` and `sell_
 descriptive only and never feed bias, confidence, WAIT, alerts, monitoring, or model prompts. The
 daily review task now computes `+1d/+5d/+10d/+20d`; horizons remain bar counts.
 
+Decision diagnostics: `review diagnostics` reads saved `snapshot_history.sqlite3` records only (no
+provider, fetch, save, or write) and reports why each snapshot did not produce a directional call.
+`jarvis_ext/review/diagnostics.py` parses `payload_json`, classifies a primary blocker from the
+deterministic `decision_reason` plus persisted fields, counts biases/confidence/blockers, and reports
+pass rates for the decision gates in order: gold data usable, calendar available, no event blackout,
+required macro present, no macro inverse conflict, volatility/regime safe, technical direction
+confirmed, weekly not opposed, and directional call produced. Unknown reasons are grouped under
+`other` with a warning. The report is descriptive and historical; it never feeds bias, confidence,
+WAIT behavior, alerts, monitoring, prompts, or the decision rules. The dashboard panel is deferred.
+
 Scheduled-monitor rules: `monitor run` first evaluates a deterministic due gate, then builds one
 snapshot through the shared composition root, saves it to history, and compares it with the
 previous record. The gate uses a 15-minute Windows Task Scheduler heartbeat but normally skips the
@@ -358,7 +370,8 @@ report known/unknown citations. The outcomes panel shows confidence calibration 
 95% intervals and sample-adequacy badges. The HTML includes an interactive saved-close chart with a `?window=12|24|48|all` filter (default 24), window change, low/high, range, and latest close. `dashboard.js` draws the local canvas with wheel zoom, pointer/touch pan, hover crosshair/tooltip, keyboard pan/zoom/reset, zoom buttons, and double-click reset; the server-rendered SVG remains the accessible no-JS fallback, and auto-refresh pauses while the user interacts. The chart uses only saved closes, not OHLC. Tables are keyboard-focusable scroll regions with a sticky first column and a mobile scroll hint; the recent-snapshots table is capped at 12 rows while the chart can use the 60-record load. Task health comes from a hidden PowerShell `Get-ScheduledTaskInfo` probe with a 30s cache; launcher activity comes from `%LOCALAPPDATA%\JARVIS\scheduled-tasks.log`. Every snapshot/news/calendar/error string is HTML-escaped. Responses send CSP, `nosniff`, `X-Frame-Options: DENY`, and no-referrer headers. The dashboard has no fetch, alert, monitor, or trade actions, and no write endpoints.
 
 **PLANNED:** news verification/sentiment/investigation, release revisions and causal attribution,
-DXY/yield intraday reactions, FedWatch/geopolitics, validated per-asset TA calibration, remaining
+DXY/yield intraday reactions, FedWatch/geopolitics, validated per-asset TA calibration, a dashboard
+decision-diagnostics panel, remaining
 specialist agents (Forex/News/Econ/Fed/Global beyond the implemented seven-view panel,
 focused explainers, and deterministic routing), calendar-polled event refresh, desktop alert delivery, and dashboard
 chat/actions/candlesticks (requires a new OHLC source and cache). Gold Snapshot v5 uses daily decisions with weekly/4H context,
@@ -374,7 +387,7 @@ llama.cpp CUDA 12.4 build **b12900** at `C:\Users\rmjaw\tools\llama.cpp-cuda`, s
 
 ## 7. Interfaces (IMPLEMENTED v0 subset; remaining PLANNED)
 
-CLI (`python -m jarvis_ext doctor|price|macro|calendar|news|surprises|cot|ta|snapshot|synthesize|explain|route|history|review outcomes|review analytics|monitor|dashboard|ask`) + Python SDK implemented; `calendar` returns JSON events, `news` returns recent headlines, `surprises` returns release context, `cot` fetches/caches official CFTC gold positioning context, `snapshot` renders a text briefing by default and `--format json` for machine output, `surprises --with-reactions` adds observed 15-minute moves, `history` is offline, `review outcomes` measures saved snapshots (`--horizons`, `--save`, `--format`, `--json`), `review analytics` is offline/read-only calibration and pattern analysis over stored outcomes (`--horizons`, `--min-samples`, `--symbol`, `--format`, `--json`), `monitor run` applies the due gate and builds/saves/alerts once (`--check`, `--force`, `--ignore-budget`), `monitor status` reports schedule/session/due/credit state, alert conditions, and the configured priority routing, `dashboard` serves a read-only loopback UI/API from local state, `synthesize` renders/JSON-prints the deterministic specialist panel for the latest saved snapshot, `explain` asks the local model to explain that snapshot with citable
+CLI (`python -m jarvis_ext doctor|price|macro|calendar|news|surprises|cot|ta|snapshot|synthesize|explain|route|history|review outcomes|review analytics|review diagnostics|monitor|dashboard|ask`) + Python SDK implemented; `calendar` returns JSON events, `news` returns recent headlines, `surprises` returns release context, `cot` fetches/caches official CFTC gold positioning context, `snapshot` renders a text briefing by default and `--format json` for machine output, `surprises --with-reactions` adds observed 15-minute moves, `history` is offline, `review outcomes` measures saved snapshots (`--horizons`, `--save`, `--format`, `--json`), `review analytics` is offline/read-only calibration and pattern analysis over stored outcomes (`--horizons`, `--min-samples`, `--symbol`, `--format`, `--json`), `review diagnostics` is offline/read-only blocker and decision-gate analysis over saved snapshots (`--limit`, `--format`, `--json`), `monitor run` applies the due gate and builds/saves/alerts once (`--check`, `--force`, `--ignore-budget`), `monitor status` reports schedule/session/due/credit state, alert conditions, and the configured priority routing, `dashboard` serves a read-only loopback UI/API from local state, `synthesize` renders/JSON-prints the deterministic specialist panel for the latest saved snapshot, `explain` asks the local model to explain that snapshot with citable
 evidence and completed `+1d` analogs and optionally atomically caches the result for the dashboard (`--save`,
 `--question`, `--format`), `route` prints the deterministic agent route without a model call, `ask --agent gold` explains one deterministic Gold Snapshot, `ask --agent master` explains
 the snapshot plus its specialist synthesis, evidence sources, and analog context when supplied, `ask --agent technical|usd_rates|events|risk` explains only that agent's selected views, and `ask --agent auto` routes the query through the same deterministic router, while the

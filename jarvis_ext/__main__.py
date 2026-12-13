@@ -550,6 +550,38 @@ def _cmd_review_analytics(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_review_diagnostics(args: argparse.Namespace) -> int:
+    from jarvis_ext.history import (
+        HistoryError,
+        SnapshotStore,
+        default_history_path,
+    )
+    from jarvis_ext.review import (
+        diagnose_snapshots,
+        diagnostics_report_json,
+        render_diagnostics_report,
+    )
+
+    if getattr(args, "json", False):
+        args.format = "json"
+    try:
+        store = SnapshotStore(default_history_path())
+        records = store.list(limit=args.limit)
+    except (HistoryError, ValueError) as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
+    if not records:
+        print("No saved snapshots to diagnose.")
+        return 0
+    report = diagnose_snapshots(records)
+    if args.format == "json":
+        payload = diagnostics_report_json(report)
+        print(json.dumps(payload, ensure_ascii=True, indent=2, default=str))
+    else:
+        print(render_diagnostics_report(report))
+    return 0
+
+
 def _print_schedule(decision: object | None, *, checked: bool) -> None:
     if decision is None:
         print("monitor skipped: no schedule decision.", file=sys.stderr)
@@ -1209,6 +1241,21 @@ def main(argv: list[str] | None = None) -> int:
         help="Alias for --format json.",
     )
     review_analytics.set_defaults(func=_cmd_review_analytics)
+
+    review_diagnostics = review_sub.add_parser(
+        "diagnostics",
+        help="Explain why saved snapshots produced no directional call",
+    )
+    review_diagnostics.add_argument("--limit", type=int, default=500)
+    review_diagnostics.add_argument(
+        "--format", choices=["text", "json"], default="text"
+    )
+    review_diagnostics.add_argument(
+        "--json",
+        action="store_true",
+        help="Alias for --format json.",
+    )
+    review_diagnostics.set_defaults(func=_cmd_review_diagnostics)
 
     monitor = sub.add_parser(
         "monitor", help="Run scheduled Gold Snapshot monitoring and alerts"

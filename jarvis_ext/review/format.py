@@ -3,6 +3,12 @@
 from __future__ import annotations
 
 from jarvis_ext.history.types import SnapshotOutcome
+from jarvis_ext.review.diagnostics import (
+    BLOCK_LABELS,
+    GATE_LABELS,
+    DecisionDiagnostic,
+    DecisionDiagnosticsReport,
+)
 from jarvis_ext.review.engine import group_outcomes, summarize_outcomes
 from jarvis_ext.review.types import (
     OUTCOME_GROUP_FIELDS,
@@ -106,6 +112,67 @@ def render_analytics_report(report: OutcomeAnalyticsReport) -> str:
 
 def analytics_report_json(report: OutcomeAnalyticsReport) -> dict[str, object]:
     return report.to_dict()
+
+
+def render_diagnostics_report(report: DecisionDiagnosticsReport) -> str:
+    lines: list[str] = []
+    if not report.snapshots:
+        lines.append("No saved snapshots to diagnose.")
+    else:
+        lines.append(
+            f"Decision diagnostics: {len(report.snapshots)} snapshots"
+        )
+        lines.append(f"Biases: {_count_line(report.biases)}")
+        lines.append(f"Confidence: {_count_line(report.confidence)}")
+        lines.append("")
+        lines.append("Primary blockers:")
+        if report.blocks:
+            for block, count in report.blocks:
+                lines.append(
+                    f"  {BLOCK_LABELS.get(block, block)}: {count}"
+                )
+        else:
+            lines.append("  none")
+        lines.append("")
+        lines.append("Decision gates:")
+        for gate in report.gates:
+            lines.append(
+                f"  {GATE_LABELS.get(gate.gate, gate.gate)}: "
+                f"{gate.passed}/{gate.total} ({_ratio(gate.pass_rate)})"
+            )
+        lines.append("")
+        lines.append("Recent snapshots:")
+        for row in report.snapshots[:10]:
+            lines.append(f"  {_diagnostic_line(row)}")
+    if report.warnings:
+        lines.append("")
+        lines.append("Warnings:")
+        for warning in report.warnings:
+            lines.append(f"  - {warning}")
+    return "\n".join(lines)
+
+
+def diagnostics_report_json(
+    report: DecisionDiagnosticsReport,
+) -> dict[str, object]:
+    return report.to_dict()
+
+
+def _count_line(counts: tuple[tuple[str, int], ...]) -> str:
+    if not counts:
+        return "none"
+    return ", ".join(f"{key} {value}" for key, value in counts)
+
+
+def _diagnostic_line(row: DecisionDiagnostic) -> str:
+    block = BLOCK_LABELS.get(row.primary_block, row.primary_block)
+    line = (
+        f"#{row.snapshot_id} {row.generated_at} {row.bias}/"
+        f"{row.confidence} {block}"
+    )
+    if row.reason:
+        line += f" - {row.reason}"
+    return line
 
 
 def _band_line(band: CalibrationBand, min_samples: int) -> str:
@@ -222,7 +289,9 @@ def _return_pct(value: float | None) -> str:
 
 __all__ = [
     "analytics_report_json",
+    "diagnostics_report_json",
     "outcome_report_json",
     "render_analytics_report",
+    "render_diagnostics_report",
     "render_outcome_report",
 ]

@@ -340,3 +340,10 @@ changing directional thresholds: current ADX 25/20 and RSI 55/45 are near the ob
 was weak (ADX p50 16.68 over 86 snapshots), saved history had 0 daily directional calls so weekly veto impact was 0,
 and no outcome-validated alternative exists. No auto-tuning, new data source, model change, or trade execution was
 added. Per-asset/outcome-validated calibration remains deferred.
+
+## ADR-047 - Read-only decision diagnostics over saved snapshots
+- **Date:** 2026-12-13
+- **Status:** Accepted (implemented; 520 tests pass)
+- **Context:** The saved history contained 86 snapshots and zero directional calls, but the reason was spread across several deterministic gates and only visible by inspecting payloads or the calibration script. The next slice needed to explain the blocked decisions without weakening thresholds, adding data, or creating a second decision path.
+- **Decision:** Add `jarvis_ext/review/diagnostics.py` and `review diagnostics [--limit] [--format text|json] [--json]`. It reads saved `SnapshotHistoryRecord` rows only, parses `payload_json`, classifies each snapshots primary blocker from deterministic reason prefixes plus persisted payload fields, and reports bias/confidence counts, blocker counts, per-snapshot rows, and pass rates for the decision gates. Unknown reasons go to `other` with a warning instead of failing. The command never constructs a provider, fetches, saves, writes state, or changes `gold_snapshot_v5` thresholds; there is no `--save` flag. The dashboard panel is deferred until the real diagnostic output is reviewed.
+- **Consequences:** The current zero-signal state is auditable: 57 technical-neutral, 19 macro-inverse-conflict, 8 event-blackout, and 2 missing-macro blockers, with technical direction confirmed at 0/86. The diagnostics are descriptive and historical; they do not predict a future signal or authorize threshold changes. If decision reason text changes, unknown reasons remain visible as `other` rather than silently misclassified. No data source, dependency, model call, write path, or trade execution is added.

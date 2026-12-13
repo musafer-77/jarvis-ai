@@ -8,6 +8,13 @@ from jarvis_ext.review.analytics import (
     pattern_summary,
     wilson_interval,
 )
+from jarvis_ext.review.diagnostics import (
+    DecisionDiagnostic,
+    DecisionDiagnosticsReport,
+    GateStat,
+    classify_block,
+    diagnose_snapshots,
+)
 from jarvis_ext.review.engine import (
     OutcomeEngine,
     group_outcomes,
@@ -15,8 +22,10 @@ from jarvis_ext.review.engine import (
 )
 from jarvis_ext.review.format import (
     analytics_report_json,
+    diagnostics_report_json,
     outcome_report_json,
     render_analytics_report,
+    render_diagnostics_report,
     render_outcome_report,
 )
 from jarvis_ext.review.types import (
@@ -36,6 +45,9 @@ __all__ = [
     "CalibrationBand",
     "DEFAULT_HORIZONS",
     "DEFAULT_MIN_DIRECTIONAL_SAMPLES",
+    "DecisionDiagnostic",
+    "DecisionDiagnosticsReport",
+    "GateStat",
     "OutcomeAnalytics",
     "OutcomeAnalyticsReport",
     "OutcomeEngine",
@@ -45,12 +57,16 @@ __all__ = [
     "PatternRow",
     "analytics_report_json",
     "analyze_outcomes",
+    "classify_block",
     "confidence_calibration",
+    "diagnose_snapshots",
+    "diagnostics_report_json",
     "group_outcomes",
     "outcome_report_json",
     "parse_horizons",
     "pattern_summary",
     "render_analytics_report",
+    "render_diagnostics_report",
     "render_outcome_report",
     "summarize_outcomes",
     "wilson_interval",

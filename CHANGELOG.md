@@ -4,6 +4,12 @@ Append-only. Newest under "Unreleased".
 
 ## Unreleased
 
+### 2026-12-13 - Read-only decision diagnostics
+- Added `review diagnostics [--limit] [--format text|json] [--json]`, a read-only command that explains why saved snapshots produced `WAIT`/`NO CLEAR DIRECTION`. It reads history only, never constructs a provider, fetches, saves, or changes decisions.
+- Added deterministic blocker classification and decision-gate pass rates over saved payloads: data quality, calendar, blackout, required macro, macro inverse conflict, volatility/regime, technical direction, weekly opposition, and the final directional call.
+- Live history (86 snapshots) reports 57 technical-neutral, 19 macro-inverse-conflict, 8 event-blackout, and 2 missing-macro blockers; technical direction confirmed is 0/86, matching the saved evidence instead of forcing a signal.
+- Added 23 tests (read-only CLI, classifier categories, gates, malformed/unknown payloads, text/JSON renders); 520 tests pass; `scripts/check.ps1` is clean. ADR-047.
+
 ### 2026-12-13 - Interval TA code-review follow-up
 - Added saved daily `technical` indicator distributions to `scripts/calibrate_ta.py`, alongside the existing weekly/4H context distributions; the 86 saved snapshots show daily ADX p50 16.68 and RSI p50 52.06, evidence that the daily history is weak rather than a reason to lower thresholds.
 - `TechnicalAnalysisTool` now resolves `TAParameters` from the validated `series.interval` instead of the requested interval string, so profile selection cannot diverge from the analyzed series.
