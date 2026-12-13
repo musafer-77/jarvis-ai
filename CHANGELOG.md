@@ -4,6 +4,13 @@ Append-only. Newest under "Unreleased".
 
 ## Unreleased
 
+### 2026-12-12 - Interval TA profiles + calibration evidence
+- Added `jarvis_ext/ta/profiles.py` with `resolve_ta_parameters()` and explicit `1day`/`1week`/`4h` profiles. Daily behavior is unchanged; the 4H profile keeps the 20-bar weekend staleness; an explicit `TAParameters` override still wins.
+- Wired interval resolution into `TechnicalAnalysisTool` and `build_gold_snapshot`; default weekly/4H context analyses now resolve their own profiles instead of implicitly reusing daily parameters. `LIMITATIONS` records the result honestly.
+- Added read-only `scripts/calibrate_ta.py`: saved-snapshot indicator distributions, current alignment/veto counts, optional 250-bar fetched distributions, and ADX/RSI candidate sensitivity. It never applies a change, fetches only with `--fetch`, and writes no state.
+- Evidence found no supported directional threshold change: current ADX 25/20 and RSI 55/45 remain near the observed 250-bar centers, and saved history has 0 daily directional calls, so weekly veto impact was 0. Per-asset and outcome-validated calibration remain deferred.
+- Extended the 4H tool/snapshot tests and profile tests; `.\scripts\check.ps1` passes with 496 tests.
+
 ### 2026-12-12 - Docs sync + freshness refresh
 - Recorded the explanation output guard commit (`71f0563`) across the living docs and removed stale uncommitted markers; committed as `b49fee4`.
 - Refreshed stored outcomes with `review outcomes --limit 500 --horizons 1,5,10,20 --save`: 344 rows across 86 snapshots (76 complete `+1d`, 10 pending; 4 complete `+5d`, 82 pending; all `+10d`/`+20d` pending; 0 unavailable).

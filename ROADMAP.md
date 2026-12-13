@@ -62,8 +62,9 @@ hardware/model loop → OpenJarvis config → data adapters → deterministic to
 28. (Done) Deterministic query router + focused specialist agents (ADR-042): ordered phrase routing with word boundaries, cross-agent ambiguity fallback to master, `jarvis route`, `ask --agent auto`, and technical/USD-rates/events/risk agents over the seven-view synthesis; 472 tests pass.
 29. (Done) Optional model profiles + Bonsai bake-off (ADR-043/ADR-044): `JARVIS_CONFIG_PATH`, 32K Bonsai launcher, process-scoped CLI wrapper, and read-only benchmark harness. Bonsai passed hard factual gates at 32K but failed the technical quality gate; LFM3 remains the default. 481 tests pass.
 30. (Done) Explanation output guard (ADR-045): reject raw/fenced JSON, snapshot/synthesis echoes, and residual think markers after think-tag stripping; require plain prose; fall back deterministically with `invalid_output=True`; report the flag in the benchmark. Saved snapshots #80/#76 both fell back without think leakage; 489 tests pass; committed as `71f0563`.
-31. (Done) Freshness pass 2026-12-12: refreshed 344 outcome rows across 86 snapshots, COT to the 2026-12-08 report (lag 4d), and the master explanation cache to snapshot #86 (`fresh=True`, `fallback=False`); dashboard verified and stopped. No code changes.
-32. (Next) User decision on the next slice; candlesticks require a new OHLC source/cache and license review. Optional Bonsai re-test at recommended sampling or thinking mode.
+31. (Done) Interval TA profiles + calibration evidence (ADR-046): explicit `1day`/`1week`/`4h` resolver, daily behavior unchanged, 4H staleness fixed at 20 bars, tool/snapshot wiring, and read-only `scripts/calibrate_ta.py`. Evidence found no supported directional threshold change; saved history had 0 daily directional calls and 0 weekly vetoes. 496 tests pass.
+32. (Done) Freshness pass 2026-12-12: refreshed 344 outcome rows across 86 snapshots, COT to the 2026-12-08 report (lag 4d), and the master explanation cache to snapshot #86 (`fresh=True`, `fallback=False`); dashboard verified and stopped. No code changes.
+33. (Next) User decision on the next slice; candlesticks require a new OHLC source/cache and license review. Optional Bonsai re-test at recommended sampling or thinking mode.
 
 ## First milestone (v0) — why
 
@@ -78,7 +79,7 @@ Prove the three riskiest unknowns before scaling: (1) does LFM3 run acceptably o
 - biquote release coverage/field stability/uptime and third-party consensus caveat (no SLA).
 - Post-release moves depend on third-party 15-minute bars, can overlap other events, and are descriptive only; 500 bars cover roughly five days.
 - Outcome review treats daily provider rows as bars; the live source currently includes weekend rows, so `+1d`/`+5d` are not strict exchange-session days and hit rates need enough completed directional samples before they mean anything.
-- Per-timeframe TA calibration (Twelve Data 1week/4h 250-bar depth is verified).
+- Per-asset/outcome-validated TA calibration remains deferred; explicit interval profiles and read-only evidence are implemented, but the available 250-bar distributions do not validate threshold changes (Twelve Data 1week/4h 250-bar depth is verified).
 - Forex Factory excluded: terms prohibit copying/redistribution and it lacks actuals.
 - Adaptive event windows read the latest saved snapshot payload, so a newly announced event may not trigger hot cadence until the next run; a dedicated calendar poll is future work.
 - The daily credit budget uses an estimated 3-4 credits per snapshot; the cap is approximate.

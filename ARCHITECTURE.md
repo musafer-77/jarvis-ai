@@ -51,6 +51,7 @@ jarvis_ext/
   ta/types.py            # TAParameters + deterministic analysis result types
   ta/indicators.py       # pure SMA/EMA/RSI/ATR/ADX/Bollinger/swing/ROC functions
   ta/engine.py           # analyze(series) -> trend/momentum/volatility/structure/regime
+  ta/profiles.py         # explicit interval profiles + resolve_ta_parameters()
   snapshot/types.py      # Bias/Confidence/evidence/quality + news/surprise/reaction context
   snapshot/events.py     # deterministic scheduled-event risk
   snapshot/news.py       # deterministic relevance/category/ranking for headlines
@@ -160,9 +161,9 @@ Calendar scope: the Gold Snapshot evaluates **high-impact USD** events only; the
 
 **IMPLEMENTED (`jarvis_ext/ta/`, pure Python stdlib):** SMA/EMA, RSI, ATR, ADX/+DI/-DI, Bollinger Bands, ROC, swing highs/lows, support/resistance, market structure, trend/regime, breakout/breakdown, volatility percentile, momentum, basic anomalies (ATR expansion, abnormal candle, gap, sharp move), and data-quality flags (insufficient, stale, duplicates, large gaps). `analyze(series, params)` returns evidence, contradictions, and a regime; it never emits BUY/SELL. Configurable `TAParameters`; v0 thresholds are heuristics, not validated science. No LLM-invented numbers. Staleness is relative to `series.fetched_at`; duplicate timestamps collapse deterministically; percentile rank is midranked; a strong trend takes regime precedence over breakout/high-volatility labels. ROC and volume periods are configurable.
 
-The Gold Snapshot runs the same engine on weekly and 4H context series; weekly/4H are context only and do not replace the daily decision model.
+The Gold Snapshot runs the same engine on weekly and 4H context series through explicit interval profiles (`ta/profiles.py`); daily behavior remains the reference, and weekly/4H are context only and do not replace the daily decision model. The profiles currently keep the v0 directional thresholds; `scripts/calibrate_ta.py` is a read-only evidence report, not an auto-tuner.
 
-**PLANNED:** cross-market divergence, causal release-reaction analysis, advanced anomaly/correlation analysis, and validated per-asset/timeframe calibration.
+**PLANNED:** cross-market divergence, causal release-reaction analysis, advanced anomaly/correlation analysis, and validated per-asset calibration.
 
 ## 5. Pipeline (IMPLEMENTED v0 subset; remaining PLANNED)
 
@@ -356,7 +357,7 @@ report known/unknown citations. The outcomes panel shows confidence calibration 
 95% intervals and sample-adequacy badges. The HTML includes an interactive saved-close chart with a `?window=12|24|48|all` filter (default 24), window change, low/high, range, and latest close. `dashboard.js` draws the local canvas with wheel zoom, pointer/touch pan, hover crosshair/tooltip, keyboard pan/zoom/reset, zoom buttons, and double-click reset; the server-rendered SVG remains the accessible no-JS fallback, and auto-refresh pauses while the user interacts. The chart uses only saved closes, not OHLC. Tables are keyboard-focusable scroll regions with a sticky first column and a mobile scroll hint; the recent-snapshots table is capped at 12 rows while the chart can use the 60-record load. Task health comes from a hidden PowerShell `Get-ScheduledTaskInfo` probe with a 30s cache; launcher activity comes from `%LOCALAPPDATA%\JARVIS\scheduled-tasks.log`. Every snapshot/news/calendar/error string is HTML-escaped. Responses send CSP, `nosniff`, `X-Frame-Options: DENY`, and no-referrer headers. The dashboard has no fetch, alert, monitor, or trade actions, and no write endpoints.
 
 **PLANNED:** news verification/sentiment/investigation, release revisions and causal attribution,
-DXY/yield intraday reactions, FedWatch/geopolitics, per-timeframe TA calibration, remaining
+DXY/yield intraday reactions, FedWatch/geopolitics, validated per-asset TA calibration, remaining
 specialist agents (Forex/News/Econ/Fed/Global beyond the implemented seven-view panel,
 focused explainers, and deterministic routing), calendar-polled event refresh, desktop alert delivery, and dashboard
 chat/actions/candlesticks (requires a new OHLC source and cache). Gold Snapshot v5 uses daily decisions with weekly/4H context,

@@ -23,6 +23,7 @@ Granular, current work. Phase-level view in `TASKS.md`. Updated every feature.
 - [x] Added optional model profiles + Bonsai evaluation (ADR-043/ADR-044): `JARVIS_CONFIG_PATH` override, `config/jarvis.bonsai.toml`, 32K Bonsai launcher, process-scoped Bonsai CLI wrapper, and read-only `scripts/bench_explanations.py`; 481 tests pass. Bonsai matched bias/confidence and passed hard factual gates at 32K but was not promoted because its technical explanations were too thin.
 - [x] Added the explanation output guard (ADR-045): after think-tag stripping, reject leading JSON objects/arrays, fenced blocks, snapshot/synthesis tags, and residual think markers; use the deterministic fallback with `invalid_output=True`; require plain prose in Gold/Master/focused prompts; report the flag in `scripts/bench_explanations.py`. 489 tests pass; benchmark #80/#76 both fallback/invalid-output with no think leakage; committed as `71f0563`.
 - [x] Ran the 2026-12-12 freshness pass: `review outcomes --limit 500 --horizons 1,5,10,20 --save` stored 344 rows across 86 snapshots (76 complete `+1d`, 10 pending; 4 complete `+5d`, 82 pending; all `+10d`/`+20d` pending; 0 unavailable); `jarvis cot --save` stored the 2026-12-08 report (lag 4d, non-commercial net +160,260); `jarvis explain --save` regenerated snapshot #86 (`fresh=True`, `fallback=False`, 0 unknown citations); `/healthz` and the dashboard panels were verified, then the dashboard was stopped. No code changes.
+- [x] Added explicit interval TA profiles + calibration evidence (ADR-046): `jarvis_ext/ta/profiles.py` resolves `1day`/`1week`/`4h`, daily behavior is unchanged, 4H staleness stays 20 bars, explicit `TAParameters` wins, and `scripts/calibrate_ta.py` reports saved-snapshot and optional 250-bar distributions without writes or auto-tuning. Evidence found no supported directional threshold change; saved history had 0 daily directional calls and 0 weekly vetoes. 496 tests pass.
 - [ ] Optional follow-up: re-test Bonsai at its recommended sampling (`0.7/0.8/1.5`) or with thinking enabled, only if the technical-quality gap is worth another run.
 - [x] Optional follow-up: investigate LFM3 `master` raw-JSON outputs observed in 4/5 bake-off runs. Resolved by the explanation output guard (ADR-045), verified on saved snapshots #80/#76.
 - [ ] Candlesticks remain PLANNED only: require a new OHLC source/cache decision, validation, staleness handling, and license review. Do not start without approval.
@@ -80,7 +81,7 @@ Granular, current work. Phase-level view in `TASKS.md`. Updated every feature.
 
 ## Backlog (captured, not now)
 - [x] Outcome analytics: Wilson calibration + regime/bias context patterns, `review analytics` CLI, dashboard panels, and daily horizons 1,5,10,20 (ADR-033); additional symbols blocked by the gold-only snapshot pipeline
-- [ ] Per-asset/timeframe TA threshold calibration (weekly/4H currently reuse daily `TAParameters`)
+- [ ] Per-asset/outcome-validated TA calibration remains deferred; interval profiles and read-only calibration evidence are implemented (ADR-046)
 - [ ] News verification, sentiment, corroboration, and investigation
 - [ ] Release revisions and causal reaction attribution (actual-vs-forecast and observed moves are implemented)
 - [ ] Remaining specialist agents (Forex/USD/News/Econ/Fed/Risk/Regime/Global) + master synthesis

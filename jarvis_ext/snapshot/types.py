@@ -9,6 +9,7 @@ from typing import Literal
 from jarvis_ext.data.calendar import CalendarEvent
 from jarvis_ext.data.news import NewsItem
 from jarvis_ext.data.releases import ReleaseEvent
+from jarvis_ext.ta.profiles import FOUR_HOUR_STALE_AFTER_BARS
 from jarvis_ext.ta.types import DataQuality, TechnicalAnalysis
 
 Bias = Literal["buy_bias", "sell_bias", "wait", "no_clear_direction"]
@@ -42,7 +43,6 @@ NEWS_CATEGORIES: tuple[NewsCategory, ...] = (
 )
 WEEKLY_CONTEXT_INTERVAL = "1week"
 FOUR_HOUR_CONTEXT_INTERVAL = "4h"
-FOUR_HOUR_STALE_AFTER_BARS = 20.0
 REACTION_INTERVAL = "15min"
 REACTION_BAR_MINUTES = 15
 
@@ -60,8 +60,9 @@ DISCLAIMER = (
 
 LIMITATIONS: tuple[str, ...] = (
     "The decision timeframe is daily; weekly and 4H are context only.",
-    "Weekly and 4H use the same v0 TA thresholds as daily; per-timeframe "
-    "calibration is deferred.",
+    "Weekly and 4H use explicit interval TA profiles; directional thresholds "
+    "remain at the v0 values because calibration evidence did not support "
+    "changing them. Per-asset calibration is deferred.",
     "Economic-calendar risk is assessed only from scheduled third-party events; "
     "FedWatch and geopolitics are not assessed.",
     "News is headline context only; it is not sentiment-scored, verified, or "

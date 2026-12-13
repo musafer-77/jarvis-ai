@@ -26,7 +26,6 @@ from jarvis_ext.snapshot.surprises import build_surprise_context
 from jarvis_ext.snapshot.types import (
     BIAS_LABELS,
     FOUR_HOUR_CONTEXT_INTERVAL,
-    FOUR_HOUR_STALE_AFTER_BARS,
     LIMITATIONS,
     WEEKLY_CONTEXT_INTERVAL,
     Bias,
@@ -51,6 +50,10 @@ from jarvis_ext.snapshot.types import (
     TimeframeRole,
 )
 from jarvis_ext.ta import TAParameters, TAError, TechnicalAnalysis, analyze
+from jarvis_ext.ta.profiles import (
+    FOUR_HOUR_STALE_AFTER_BARS,
+    resolve_ta_parameters,
+)
 
 REQUIRED_MACRO: tuple[str, ...] = ("DXY", "US10Y")
 MACRO_KEYS: tuple[str, ...] = ("DXY", "US2Y", "US10Y")
@@ -126,10 +129,10 @@ def build_gold_snapshot(
     resolved_surprise_params = surprise_params or SurpriseParameters()
     resolved_reaction_params = reaction_params or ReactionParameters()
     reactions_requested = reaction_params is not None or intraday is not None
-    resolved_ta_params = ta_params or TAParameters()
     resolved_generated_at = generated_at or utc_now()
     try:
         series = validate_series(gold)
+        resolved_ta_params = ta_params or resolve_ta_parameters(series.interval)
         technical = analyze(series, resolved_ta_params)
     except (PriceError, TAError, ValueError) as exc:
         raise SnapshotError(str(exc)) from exc
@@ -185,14 +188,14 @@ def build_gold_snapshot(
         weekly,
         technical.symbol,
         technical_direction,
-        resolved_ta_params,
+        ta_params,
     )
     four_hour_context = _timeframe_context(
         "four_hour",
         four_hour,
         technical.symbol,
         technical_direction,
-        resolved_ta_params,
+        ta_params,
     )
     context_warnings = tuple(
         context.note
@@ -686,7 +689,7 @@ def _timeframe_context(
     series: PriceSeries | None,
     symbol: str,
     daily_direction: TechnicalDirection,
-    ta_params: TAParameters,
+    ta_params: TAParameters | None,
 ) -> TimeframeContext | None:
     if series is None:
         return None
@@ -706,9 +709,12 @@ def _timeframe_context(
                 f"{spec.label} context expected {spec.interval} bars but "
                 f"received {series.interval}.",
             )
-        analysis = analyze(
-            validate_series(series), _context_ta_params(role, ta_params)
+        params = (
+            _context_ta_params(role, ta_params)
+            if ta_params is not None
+            else resolve_ta_parameters(spec.interval)
         )
+        analysis = analyze(validate_series(series), params)
     except (PriceError, TAError, ValueError) as exc:
         return _unavailable_context(
             spec, None, f"{spec.label} context is unavailable: {exc}"

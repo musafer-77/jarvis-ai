@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 
 from jarvis_ext.data.price import PriceBar, PriceError, PriceSeries
@@ -71,6 +72,21 @@ def test_tool_returns_json_analysis() -> None:
     }
     assert result.metadata["provider"] == "fake"
     assert result.metadata["bar_count"] == 80
+
+
+def test_tool_uses_interval_profile() -> None:
+    series = replace(_series(), interval="4h")
+    tool = TechnicalAnalysisTool(provider=_FakeProvider(series))
+    result = tool.execute(
+        action="analyze",
+        symbol="GOLD",
+        interval="4h",
+        outputsize=80,
+    )
+
+    assert result.success is True
+    payload = json.loads(result.content)
+    assert payload["params"]["stale_after_bars"] == 20.0
 
 
 def test_tool_rejects_unknown_action() -> None:

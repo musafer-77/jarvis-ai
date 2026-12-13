@@ -3,6 +3,10 @@
 from __future__ import annotations
 
 from jarvis_ext.ta.engine import analyze
+from jarvis_ext.ta.profiles import (
+    FOUR_HOUR_STALE_AFTER_BARS,
+    resolve_ta_parameters,
+)
 from jarvis_ext.ta.types import (
     Anomaly,
     AnomalyKind,
@@ -25,6 +29,7 @@ __all__ = [
     "AnomalyKind",
     "BreakoutState",
     "DataQuality",
+    "FOUR_HOUR_STALE_AFTER_BARS",
     "IndicatorSet",
     "MomentumState",
     "Regime",
@@ -36,4 +41,5 @@ __all__ = [
     "TrendStrength",
     "VolatilityState",
     "analyze",
+    "resolve_ta_parameters",
 ]

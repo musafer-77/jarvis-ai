@@ -20,7 +20,12 @@ from jarvis_ext.data.price import (
     validate_outputsize,
     validate_series,
 )
-from jarvis_ext.ta import TAParameters, TAError, analyze
+from jarvis_ext.ta import (
+    TAParameters,
+    TAError,
+    analyze,
+    resolve_ta_parameters,
+)
 
 _TOOL_NAME = "technical_analysis"
 _ACTIONS = ("analyze",)
@@ -110,7 +115,8 @@ class TechnicalAnalysisTool(BaseTool):
                     symbol, interval=interval, outputsize=outputsize
                 )
             )
-            analysis = analyze(series, self._params)
+            ta_params = self._params or resolve_ta_parameters(interval)
+            analysis = analyze(series, ta_params)
             result = asdict(analysis)
             result["action"] = action
         except (TAError, PriceError, ValueError) as exc:
