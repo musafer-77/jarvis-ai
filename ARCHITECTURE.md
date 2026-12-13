@@ -253,8 +253,11 @@ provider, fetch, save, or write) and reports why each snapshot did not produce a
 deterministic `decision_reason` plus persisted fields, counts biases/confidence/blockers, and reports
 pass rates for the decision gates in order: gold data usable, calendar available, no event blackout,
 required macro present, no macro inverse conflict, volatility/regime safe, technical direction
-confirmed, weekly not opposed, and directional call produced. Unknown reasons are grouped under
-`other` with a warning. The report is descriptive and historical; it never feeds bias, confidence,
+confirmed, weekly not opposed, and directional call produced. Calendar availability falls back to
+the reason text when the field is absent; a macro- or weekly-blocked strong setup passes the
+technical-direction gate but still fails the directional-call gate. Unknown reasons are grouped
+under `other` with a warning, and empty history renders valid JSON. The report is descriptive and
+historical; it never feeds bias, confidence,
 WAIT behavior, alerts, monitoring, prompts, or the decision rules. The dashboard panel is deferred.
 
 Scheduled-monitor rules: `monitor run` first evaluates a deterministic due gate, then builds one

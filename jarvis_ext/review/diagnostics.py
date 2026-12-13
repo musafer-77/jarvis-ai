@@ -181,7 +181,9 @@ def classify_block(
         "Gold data is not usable"
     ):
         return "data_quality"
-    if event.get("available") is False:
+    if event.get("available") is False or reason.startswith(
+        "Economic calendar is unavailable"
+    ):
         return "calendar_unavailable"
     if event.get("blackout") is True or event_blackout:
         return "event_blackout"
@@ -263,7 +265,9 @@ def _gate_results(
 
     calendar_available = event.get("available")
     if not isinstance(calendar_available, bool):
-        calendar_available = True
+        calendar_available = not reason.startswith(
+            "Economic calendar is unavailable"
+        )
 
     blackout = event.get("blackout")
     if not isinstance(blackout, bool):
@@ -277,7 +281,14 @@ def _gate_results(
     )
 
     technical_directional = bias in DIRECTIONAL_BIASES or reason.startswith(
-        ("Strong bullish trend", "Strong bearish trend")
+        (
+            "Strong bullish trend",
+            "Strong bearish trend",
+            "DXY or US10Y contradicts",
+            "The bullish technical setup lacks",
+            "The bearish technical setup lacks",
+            "Weekly trend is strongly",
+        )
     )
     weekly_not_opposed = weekly.get("alignment") != "opposes"
 

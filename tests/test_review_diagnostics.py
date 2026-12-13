@@ -198,6 +198,36 @@ def test_classify_block_categories(
     )
 
 
+def test_classify_calendar_unavailable_from_reason_without_field() -> None:
+    payload = _payload()
+    payload.pop("event_risk")
+
+    assert (
+        classify_block(
+            payload,
+            bias="wait",
+            reason="Economic calendar is unavailable; directional bias is "
+            "disabled.",
+        )
+        == "calendar_unavailable"
+    )
+
+
+def test_technical_gate_passes_for_macro_blocked_strong_setup() -> None:
+    record = _record(
+        _payload(
+            reason="DXY or US10Y contradicts the bullish technical setup.",
+            weekly_alignment="confirms",
+        )
+    )
+
+    report = diagnose_snapshots([record])
+    gates = {gate.gate: gate for gate in report.gates}
+
+    assert gates["technical_directional"].passed == 1
+    assert gates["directional_call"].passed == 0
+
+
 def test_diagnose_snapshots_counts_blocks_and_gates() -> None:
     records = [
         _record(
@@ -422,4 +452,20 @@ def test_review_diagnostics_cli_reports_no_snapshots(
 
     assert cli._cmd_review_diagnostics(args) == 0
     assert "No saved snapshots to diagnose." in capsys.readouterr().out
+    assert not path.exists()
+
+
+def test_review_diagnostics_cli_empty_json(
+    monkeypatch, tmp_path, capsys
+) -> None:
+    path = tmp_path / "history.sqlite3"
+    monkeypatch.setattr(
+        "jarvis_ext.history.default_history_path", lambda: path
+    )
+    args = SimpleNamespace(json=True, format="text", limit=100)
+
+    assert cli._cmd_review_diagnostics(args) == 0
+    payload = json.loads(capsys.readouterr().out)
+    assert payload["snapshots"] == []
+    assert payload["gates"][0]["pass_rate"] is None
     assert not path.exists()

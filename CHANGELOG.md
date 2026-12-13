@@ -9,6 +9,7 @@ Append-only. Newest under "Unreleased".
 - Added deterministic blocker classification and decision-gate pass rates over saved payloads: data quality, calendar, blackout, required macro, macro inverse conflict, volatility/regime, technical direction, weekly opposition, and the final directional call.
 - Live history (86 snapshots) reports 57 technical-neutral, 19 macro-inverse-conflict, 8 event-blackout, and 2 missing-macro blockers; technical direction confirmed is 0/86, matching the saved evidence instead of forcing a signal.
 - Added 23 tests (read-only CLI, classifier categories, gates, malformed/unknown payloads, text/JSON renders); 520 tests pass; `scripts/check.ps1` is clean. ADR-047.
+- Code-review follow-up: added a calendar-unavailable reason fallback, made the technical-direction gate pass for macro/weekly-blocked strong setups without counting them as directional calls, returned valid JSON for empty history, and added 3 tests; 523 tests pass.
 
 ### 2026-12-13 - Interval TA code-review follow-up
 - Added saved daily `technical` indicator distributions to `scripts/calibrate_ta.py`, alongside the existing weekly/4H context distributions; the 86 saved snapshots show daily ADX p50 16.68 and RSI p50 52.06, evidence that the daily history is weak rather than a reason to lower thresholds.

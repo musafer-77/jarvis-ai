@@ -570,9 +570,6 @@ def _cmd_review_diagnostics(args: argparse.Namespace) -> int:
     except (HistoryError, ValueError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 1
-    if not records:
-        print("No saved snapshots to diagnose.")
-        return 0
     report = diagnose_snapshots(records)
     if args.format == "json":
         payload = diagnostics_report_json(report)
