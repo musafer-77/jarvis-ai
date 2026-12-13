@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import html
 import json
+from collections import Counter
 from datetime import datetime, timezone
 from typing import Any
 
@@ -12,6 +13,13 @@ from jarvis_ext.cot.types import CotContext
 from jarvis_ext.evidence.types import EvidenceManifest
 from jarvis_ext.explanations.types import ExplanationRecord
 from jarvis_ext.history.types import SnapshotHistoryRecord, SnapshotOutcome
+from jarvis_ext.review.diagnostics import (
+    BLOCK_LABELS,
+    GATE_LABELS,
+    DecisionDiagnostic,
+    DecisionDiagnosticsReport,
+    GateStat,
+)
 from jarvis_ext.review.types import OutcomeAnalytics, OutcomeStats
 from jarvis_ext.specialists.types import (
     CONSENSUS_LABELS,
@@ -68,6 +76,7 @@ _PRIORITY_CLASSES = {
     "info": "muted",
 }
 _HISTORY_TABLE_LIMIT = 12
+_DIAGNOSTIC_ROW_LIMIT = 8
 _PRICE_WINDOWS = ((12, "12"), (24, "24"), (48, "48"), (0, "All"))
 _DEFAULT_PRICE_WINDOW = 24
 
@@ -171,6 +180,11 @@ def render_dashboard(
         '<div class="columns">'
         + _history_panel(data)
         + _outcomes_panel(data)
+        + "</div>"
+    )
+    parts.append(
+        '<div class="columns columns-wide">'
+        + _diagnostics_panel(data.diagnostics)
         + "</div>"
     )
     parts.append(
@@ -1178,6 +1192,149 @@ def _ci_text(low: float | None, high: float | None) -> str:
     if low is None or high is None:
         return "n/a"
     return f"{low * 100.0:.1f}%-{high * 100.0:.1f}%"
+
+
+def _diagnostics_panel(report: DecisionDiagnosticsReport | None) -> str:
+    subtitle = (
+        "Read-only blocker analysis over saved snapshots; not a decision input."
+    )
+    if report is None or not report.snapshots:
+        return _panel(
+            "Decision diagnostics",
+            '<p class="empty">No saved snapshots to diagnose.</p>',
+            subtitle,
+        )
+    summary = (
+        '<div class="metric-row">'
+        f"<div><span>Snapshots</span><strong>{len(report.snapshots)}</strong></div>"
+        f"<div><span>Biases</span><strong>{_e(_diagnostic_counts(report.biases, _BIAS_LABELS))}</strong></div>"
+        f"<div><span>Confidence</span><strong>{_e(_diagnostic_counts(report.confidence))}</strong></div>"
+        f"<div><span>Warnings</span><strong>{len(report.warnings)}</strong></div>"
+        "</div>"
+    )
+    blockers = (
+        '<h3 class="subhead">Primary blockers</h3>'
+        '<ul class="watch-list">'
+        + "".join(
+            f"<li>{_e(BLOCK_LABELS.get(block, block))}: {count}</li>"
+            for block, count in report.blocks
+        )
+        + "</ul>"
+    )
+    body = (
+        summary
+        + blockers
+        + '<h3 class="subhead">Blockers by bias</h3>'
+        + _diagnostic_bias_table(report.snapshots)
+        + '<h3 class="subhead">Decision gates</h3>'
+        + _diagnostic_gate_table(report.gates)
+        + '<h3 class="subhead">Recent diagnostics</h3>'
+        + _diagnostic_recent_table(report.snapshots[:_DIAGNOSTIC_ROW_LIMIT])
+    )
+    if report.warnings:
+        body += (
+            '<h3 class="subhead">Warnings</h3>'
+            '<ul class="warning-list">'
+            + "".join(f"<li>{_e(item)}</li>" for item in report.warnings)
+            + "</ul>"
+        )
+    return _panel("Decision diagnostics", body, subtitle)
+
+
+def _diagnostic_counts(
+    counts: tuple[tuple[str, int], ...],
+    labels: dict[str, str] | None = None,
+) -> str:
+    if not counts:
+        return "none"
+    return ", ".join(
+        f"{labels.get(key, key) if labels else key} {value}"
+        for key, value in counts
+    )
+
+
+def _diagnostic_bias_table(
+    rows: tuple[DecisionDiagnostic, ...],
+) -> str:
+    grouped: dict[str, Counter[str]] = {}
+    for row in rows:
+        grouped.setdefault(row.bias, Counter())[row.primary_block] += 1
+    order = list(_BIAS_LABELS)
+    order.extend(key for key in grouped if key not in _BIAS_LABELS)
+    table_rows = ""
+    for bias in order:
+        if bias not in grouped:
+            continue
+        blocks = grouped[bias]
+        total = sum(blocks.values())
+        table_rows += (
+            '<tr><td><span class="badge '
+            + _BIAS_CLASSES.get(bias, "neutral")
+            + '">'
+            + _e(_BIAS_LABELS.get(bias, bias))
+            + '</span></td><td class="num">'
+            + _e(str(total))
+            + '</td><td class="wrap">'
+            + _e(_diagnostic_counts(tuple(blocks.most_common()), BLOCK_LABELS))
+            + "</td></tr>"
+        )
+    return _table(
+        '<table class="data-table"><thead><tr>'
+        "<th>Bias</th><th>Snapshots</th><th>Primary blockers</th>"
+        f"</tr></thead><tbody>{table_rows}</tbody></table>",
+        "Blockers by bias",
+    )
+
+
+def _diagnostic_gate_table(gates: tuple[GateStat, ...]) -> str:
+    rows = "".join(
+        "<tr><td>"
+        + _e(GATE_LABELS.get(gate.gate, gate.gate))
+        + '</td><td class="num">'
+        + _e(str(gate.passed))
+        + '</td><td class="num">'
+        + _e(str(gate.total))
+        + '</td><td class="num">'
+        + _e(_rate(gate.pass_rate))
+        + "</td></tr>"
+        for gate in gates
+    )
+    return _table(
+        '<table class="data-table"><thead><tr>'
+        "<th>Gate</th><th>Passed</th><th>Total</th><th>Pass rate</th>"
+        f"</tr></thead><tbody>{rows}</tbody></table>",
+        "Decision gates",
+    )
+
+
+def _diagnostic_recent_table(
+    rows: tuple[DecisionDiagnostic, ...],
+) -> str:
+    table_rows = "".join(
+        "<tr><td>#"
+        + _e(str(row.snapshot_id if row.snapshot_id is not None else "-"))
+        + "</td><td>"
+        + _e(_fmt_time(row.generated_at))
+        + '</td><td><span class="badge '
+        + _BIAS_CLASSES.get(row.bias, "neutral")
+        + '">'
+        + _e(_BIAS_LABELS.get(row.bias, row.bias))
+        + "</span></td><td>"
+        + _e(row.confidence)
+        + "</td><td>"
+        + _e(BLOCK_LABELS.get(row.primary_block, row.primary_block))
+        + '</td><td class="wrap">'
+        + _e(row.reason)
+        + "</td></tr>"
+        for row in rows
+    )
+    return _table(
+        '<table class="data-table"><thead><tr>'
+        "<th>Snap</th><th>Time</th><th>Bias</th><th>Conf.</th>"
+        "<th>Primary blocker</th><th>Reason</th>"
+        f"</tr></thead><tbody>{table_rows}</tbody></table>",
+        "Recent diagnostics",
+    )
 
 
 def _alerts_panel(data: DashboardData) -> str:

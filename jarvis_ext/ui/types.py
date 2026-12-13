@@ -18,6 +18,7 @@ from jarvis_ext.history.types import (
 from jarvis_ext.monitor.config import MonitorConfig
 from jarvis_ext.monitor.schedule import ScheduleDecision
 from jarvis_ext.monitor.state import MonitorState
+from jarvis_ext.review.diagnostics import DecisionDiagnosticsReport
 from jarvis_ext.review.types import OutcomeAnalytics, OutcomeStats
 from jarvis_ext.specialists.types import MasterSynthesis
 
@@ -111,6 +112,7 @@ class DashboardData:
     monitor_state: MonitorState
     decision: ScheduleDecision
     outcome_analytics: tuple[OutcomeAnalytics, ...] = ()
+    diagnostics: DecisionDiagnosticsReport | None = None
     synthesis: MasterSynthesis | None = None
     evidence_manifest: EvidenceManifest | None = None
     analog_report: AnalogReport | None = None
@@ -152,6 +154,11 @@ class DashboardData:
                     item.to_dict() for item in self.outcome_analytics
                 ],
             },
+            "diagnostics": (
+                self.diagnostics.to_dict()
+                if self.diagnostics is not None
+                else None
+            ),
             "synthesis": (
                 self.synthesis.to_dict() if self.synthesis is not None else None
             ),

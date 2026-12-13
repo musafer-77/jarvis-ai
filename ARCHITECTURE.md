@@ -2,7 +2,7 @@
 
 > **Status legend:** `PLANNED` = designed, not built. `IMPLEMENTED` = built and verified.
 > As of the deeper-specialists slice, engine wiring, the price/macro/calendar/news/release adapters, the deterministic TA core, **Gold Snapshot v5**, **scheduled-event risk**, **news context**, **release-surprise context**, **observed post-release moves**, **local snapshot history**, **snapshot outcome review**, **deterministic outcome analytics (calibration + patterns)**, **scheduled monitor runs**, **local-first alerts with priority tiers and escalation**, **adaptive session-aware scheduling**, the **Gold specialist agent**, the **seven-view deterministic specialist panel with family-based consensus + master synthesis**, **deterministic phrase routing + focused specialist agents**, the **cached master explanation**, the **deterministic explanation output
-guard**, the **read-only decision diagnostics**, the **deterministic evidence manifest + citation audit**,
+guard**, the **read-only decision diagnostics and dashboard panel**, the **deterministic evidence manifest + citation audit**,
 **historical +1d analog matching**, **official CFTC COT positioning context**, **hidden scheduled-task execution**,
 **daily outcome refresh**, and the **read-only local dashboard with an interactive saved-close chart, evidence-source
 panel, analog panel, and COT panel** are **IMPLEMENTED** (the
@@ -258,7 +258,12 @@ the reason text when the field is absent; a macro- or weekly-blocked strong setu
 technical-direction gate but still fails the directional-call gate. Unknown reasons are grouped
 under `other` with a warning, and empty history renders valid JSON. The report is descriptive and
 historical; it never feeds bias, confidence,
-WAIT behavior, alerts, monitoring, prompts, or the decision rules. The dashboard panel is deferred.
+WAIT behavior, alerts, monitoring, prompts, or the decision rules. The dashboard renders a
+read-only diagnostics panel from the same engine; it loads up to 500 saved snapshots for
+diagnostics while the other panels keep their 60-record window. The panel shows counts, primary
+blockers, blockers grouped by bias, ordered gate pass rates, recent rows, and warnings. Per-bias
+grouping is presentation-only from `report.snapshots`; the report API is unchanged, and all reason
+and warning text is escaped.
 
 Scheduled-monitor rules: `monitor run` first evaluates a deterministic due gate, then builds one
 snapshot through the shared composition root, saves it to history, and compares it with the
@@ -361,20 +366,21 @@ never changes the deterministic snapshot, bias, confidence, consensus, alerts, o
 
 **CFTC COT positioning context (IMPLEMENTED):** `jarvis_ext/data/cot.py` fetches the official, keyless CFTC Legacy Futures Only dataset (`6dca-aqww`) for gold contract `088691`. `jarvis cot [--weeks N] [--save] [--cache-only] [--format text|json]` computes latest non-commercial/commercial/non-reportable net positions, open interest, weekly changes, long/short ratio, and report lag deterministically. `jarvis_ext/cot/` validates the context and atomically caches it at `<OpenJarvis data dir>/cot_context.json` (`JARVIS_COT_CACHE_PATH` override; repo-local paths rejected). The dashboard reads only the cache; it never fetches CFTC data. COT is weekly, as of Tuesday, released Friday, and explicitly context-only: it does not enter `gold_snapshot`, alerts, monitoring, prompts, bias, or confidence.
 
-**Dashboard (IMPLEMENTED):** `jarvis_ext/ui/` is a read-only local dashboard on the standard-library `ThreadingHTTPServer`, not FastAPI. `jarvis dashboard` binds IPv4 loopback only and serves server-rendered HTML at `/`, JSON at `/api/dashboard.json`, static CSS/JS files, and `/healthz`. `load_dashboard()` reads up to 60 recent snapshots and changes, the latest payload, stored outcome stats plus calibration/pattern
-analytics, the latest evidence manifest, the completed `+1d` analog report, alert conditions, monitor state/decision,
-Windows task health, and launcher activity. It computes the deterministic specialist synthesis from the latest saved
+**Dashboard (IMPLEMENTED):** `jarvis_ext/ui/` is a read-only local dashboard on the standard-library `ThreadingHTTPServer`, not FastAPI. `jarvis dashboard` binds IPv4 loopback only and serves server-rendered HTML at `/`, JSON at `/api/dashboard.json`, static CSS/JS files, and `/healthz`. `load_dashboard()` reads up to 60 recent snapshots and changes for the existing panels (and up to 500 for diagnostics),
+the latest payload, stored outcome stats plus calibration/pattern analytics, the latest evidence manifest, the completed
+`+1d` analog report, alert conditions, monitor state/decision, Windows task health, and launcher activity. It computes the deterministic specialist synthesis from the latest saved
 payload and reads the cached master explanation; freshness is exact `payload_sha256` equality, stale caches are
 labeled with their source snapshot, missing caches show the manual command, and cached model text is escaped. An
 Evidence sources panel shows the citable `[S#]` sources (cached sources when available), a Historical analogs panel
 shows sample size, hit rate, returns, warnings, and the matched outcomes, and a CFTC positioning panel reads the local
 COT cache with report lag, open interest, net positions, weekly changes, and the recent weekly series. Citation badges
 report known/unknown citations. The outcomes panel shows confidence calibration and context-pattern tables with Wilson
-95% intervals and sample-adequacy badges. The HTML includes an interactive saved-close chart with a `?window=12|24|48|all` filter (default 24), window change, low/high, range, and latest close. `dashboard.js` draws the local canvas with wheel zoom, pointer/touch pan, hover crosshair/tooltip, keyboard pan/zoom/reset, zoom buttons, and double-click reset; the server-rendered SVG remains the accessible no-JS fallback, and auto-refresh pauses while the user interacts. The chart uses only saved closes, not OHLC. Tables are keyboard-focusable scroll regions with a sticky first column and a mobile scroll hint; the recent-snapshots table is capped at 12 rows while the chart can use the 60-record load. Task health comes from a hidden PowerShell `Get-ScheduledTaskInfo` probe with a 30s cache; launcher activity comes from `%LOCALAPPDATA%\JARVIS\scheduled-tasks.log`. Every snapshot/news/calendar/error string is HTML-escaped. Responses send CSP, `nosniff`, `X-Frame-Options: DENY`, and no-referrer headers. The dashboard has no fetch, alert, monitor, or trade actions, and no write endpoints.
+95% intervals and sample-adequacy badges. A read-only decision-diagnostics panel shows snapshot/bias/confidence counts,
+primary blockers, blockers grouped by bias, ordered gate pass rates, recent diagnostic rows, and warnings; reason and
+warning text is escaped and empty/malformed/unknown payloads degrade safely. The HTML includes an interactive saved-close chart with a `?window=12|24|48|all` filter (default 24), window change, low/high, range, and latest close. `dashboard.js` draws the local canvas with wheel zoom, pointer/touch pan, hover crosshair/tooltip, keyboard pan/zoom/reset, zoom buttons, and double-click reset; the server-rendered SVG remains the accessible no-JS fallback, and auto-refresh pauses while the user interacts. The chart uses only saved closes, not OHLC. Tables are keyboard-focusable scroll regions with a sticky first column and a mobile scroll hint; the recent-snapshots table is capped at 12 rows while the chart can use the 60-record load. Task health comes from a hidden PowerShell `Get-ScheduledTaskInfo` probe with a 30s cache; launcher activity comes from `%LOCALAPPDATA%\JARVIS\scheduled-tasks.log`. Every snapshot/news/calendar/error string is HTML-escaped. Responses send CSP, `nosniff`, `X-Frame-Options: DENY`, and no-referrer headers. The dashboard has no fetch, alert, monitor, or trade actions, and no write endpoints.
 
 **PLANNED:** news verification/sentiment/investigation, release revisions and causal attribution,
-DXY/yield intraday reactions, FedWatch/geopolitics, validated per-asset TA calibration, a dashboard
-decision-diagnostics panel, remaining
+DXY/yield intraday reactions, FedWatch/geopolitics, validated per-asset TA calibration, remaining
 specialist agents (Forex/News/Econ/Fed/Global beyond the implemented seven-view panel,
 focused explainers, and deterministic routing), calendar-polled event refresh, desktop alert delivery, and dashboard
 chat/actions/candlesticks (requires a new OHLC source and cache). Gold Snapshot v5 uses daily decisions with weekly/4H context,

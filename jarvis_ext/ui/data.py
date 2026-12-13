@@ -41,6 +41,10 @@ from jarvis_ext.monitor import (
     load_monitor_config,
 )
 from jarvis_ext.review.analytics import analyze_outcomes
+from jarvis_ext.review.diagnostics import (
+    DecisionDiagnosticsReport,
+    diagnose_snapshots,
+)
 from jarvis_ext.review.engine import summarize_outcomes
 from jarvis_ext.review.types import OutcomeAnalytics
 from jarvis_ext.specialists import SynthesisError, analyze_snapshot
@@ -61,6 +65,7 @@ from jarvis_ext.ui.types import (
 ROOT = Path(__file__).resolve().parents[2]
 CONFIG_PATH = ROOT / "config" / "jarvis.toml"
 RECORD_LIMIT = 60
+DIAGNOSTIC_LIMIT = 500
 OUTCOME_LIMIT = 1_000
 RECENT_CONDITION_LIMIT = 8
 RECENT_TASK_LIMIT = 8
@@ -94,11 +99,15 @@ def load_dashboard(
 
     history = history_store or _build_history_store(warnings)
     records = ()
+    diagnostic_records = ()
+    diagnostics: DecisionDiagnosticsReport | None = None
     history_count = 0
     if history is not None:
         try:
-            records = history.list(limit=RECORD_LIMIT)
+            diagnostic_records = history.list(limit=DIAGNOSTIC_LIMIT)
+            records = diagnostic_records[:RECORD_LIMIT]
             history_count = history.count()
+            diagnostics = diagnose_snapshots(diagnostic_records)
         except (HistoryError, ValueError) as exc:
             warnings.append(f"Snapshot history is unavailable: {exc}")
 
@@ -191,6 +200,7 @@ def load_dashboard(
         outcomes=outcomes,
         outcome_summary=outcome_summary,
         outcome_analytics=outcome_analytics,
+        diagnostics=diagnostics,
         synthesis=synthesis,
         evidence_manifest=evidence_manifest,
         analog_report=analog_report,

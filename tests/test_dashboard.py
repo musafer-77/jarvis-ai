@@ -180,6 +180,42 @@ def _dashboard(tmp_path: Path):
     )
 
 
+def _dashboard_from_history(
+    tmp_path: Path,
+    history: SnapshotStore,
+):
+    alert_store = AlertStateStore(tmp_path / "diagnostic-alerts.sqlite3")
+    monitor = MonitorStateStore(tmp_path / "diagnostic-monitor.sqlite3")
+    monitor.record_success(NOW, "interval", 4)
+    return load_dashboard(
+        config_path=CONFIG_PATH,
+        history_store=history,
+        alert_store=alert_store,
+        monitor_state_store=monitor,
+        now=lambda: NOW,
+        task_loader=lambda: (),
+        activity_loader=lambda: (),
+        explanation_loader=lambda: None,
+        cot_loader=lambda: None,
+    )
+
+
+def _diagnostic_dashboard(
+    tmp_path: Path,
+    payloads: list[dict[str, object]],
+):
+    history = SnapshotStore(tmp_path / "diagnostic-history.sqlite3")
+    for index, payload in enumerate(payloads, start=1):
+        history.save(
+            _record(
+                generated_at=f"2026-12-09T07:{index:02d}:00+00:00",
+                payload_sha256=f"{index:064d}",
+                payload=payload,
+            )
+        )
+    return _dashboard_from_history(tmp_path, history)
+
+
 def _outcome(
     *,
     snapshot_id: int,
@@ -372,6 +408,112 @@ def test_dashboard_renders_outcome_analytics(tmp_path: Path) -> None:
     analytics = data.to_dict()["outcomes"]["analytics"]
     assert analytics[0]["horizon_days"] == 1
     assert analytics[0]["calibration"][0]["confidence"] == "high"
+
+
+def test_dashboard_exposes_and_renders_decision_diagnostics(
+    tmp_path: Path,
+) -> None:
+    data = _diagnostic_dashboard(
+        tmp_path,
+        [
+            _payload(
+                bias="no_clear_direction",
+                confidence="low",
+                decision_reason="Technical evidence is weak or neutral; no "
+                "directional setup is confirmed.",
+            ),
+            _payload(
+                bias="buy_bias",
+                confidence="high",
+                decision_reason="Strong bullish trend with 2 independent "
+                "technical confirmations.",
+            ),
+        ],
+    )
+
+    assert data.diagnostics is not None
+    payload = data.to_dict()["diagnostics"]
+    assert payload["blocks"] == {
+        "directional": 1,
+        "technical_neutral": 1,
+    }
+    assert payload["biases"] == {
+        "buy_bias": 1,
+        "no_clear_direction": 1,
+    }
+    assert payload["gates"][6]["gate"] == "technical_directional"
+    assert payload["gates"][6]["passed"] == 1
+    assert payload["gates"][8]["passed"] == 1
+
+    text = render_dashboard(data)
+    assert "Decision diagnostics" in text
+    assert "Read-only blocker analysis over saved snapshots" in text
+    assert "Primary blockers" in text
+    assert "technical neutral: 1" in text
+    assert "Blockers by bias" in text
+    assert "NO CLEAR DIRECTION" in text
+    assert "Technical direction confirmed" in text
+    assert "50.0%" in text
+
+
+def test_dashboard_handles_empty_decision_diagnostics(tmp_path: Path) -> None:
+    data = _diagnostic_dashboard(tmp_path, [])
+
+    assert data.diagnostics is not None
+    assert data.diagnostics.snapshots == ()
+    assert data.to_dict()["diagnostics"]["snapshots"] == []
+    text = render_dashboard(data)
+    assert "Decision diagnostics" in text
+    assert "No saved snapshots to diagnose." in text
+
+
+def test_dashboard_handles_malformed_and_unknown_diagnostics(
+    tmp_path: Path,
+) -> None:
+    history = SnapshotStore(tmp_path / "diagnostic-history.sqlite3")
+    history.save(
+        _record(
+            generated_at="2026-12-09T07:01:00+00:00",
+            payload_sha256="a" * 64,
+            payload_json="not-json",
+        )
+    )
+    history.save(
+        _record(
+            generated_at="2026-12-09T07:02:00+00:00",
+            payload_sha256="b" * 64,
+            payload=_payload(
+                bias="wait",
+                decision_reason="A brand new decision reason.",
+            ),
+        )
+    )
+    data = _dashboard_from_history(tmp_path, history)
+
+    assert data.diagnostics is not None
+    assert len(data.diagnostics.warnings) == 2
+    assert data.diagnostics.unknown_reasons == (
+        "A brand new decision reason.",
+    )
+    text = render_dashboard(data)
+    assert "could not be parsed" in text
+    assert "Unrecognized decision reasons" in text
+
+
+def test_dashboard_escapes_diagnostic_reason(tmp_path: Path) -> None:
+    data = _diagnostic_dashboard(
+        tmp_path,
+        [
+            _payload(
+                bias="wait",
+                decision_reason="A brand new <script>alert(1)</script> reason.",
+            )
+        ],
+    )
+
+    text = render_dashboard(data)
+    assert "&lt;script&gt;alert(1)&lt;/script&gt;" in text
+    assert "<script>alert(1)</script>" not in text
 
 
 def test_dashboard_exposes_evidence_and_historical_analogs(
