@@ -326,7 +326,17 @@ Format: ID · date · status · context · decision · consequences.
 
 ## ADR-046 - Resolve explicit interval TA profiles; do not force unvalidated threshold changes
 - **Date:** 2026-12-12
-- **Status:** Accepted (implemented; 496 tests pass)
+- **Status:** Accepted (implemented; 497 tests pass)
 - **Context:** `TAParameters` is a single daily-oriented object. `TechnicalAnalysisTool` used it for every interval, and `build_gold_snapshot` only overrode 4H staleness. Weekly and 4H therefore inherited daily directional thresholds implicitly. The open task called for per-timeframe calibration, but the project has no outcome-validated basis for arbitrary threshold tuning.
-- **Decision:** Add `jarvis_ext/ta/profiles.py` with explicit `1day`, `1week`, and `4h` profiles behind `resolve_ta_parameters(interval, base=None)`. Daily remains the reference profile; weekly keeps the v0 directional thresholds; 4H keeps the v0 thresholds plus the existing 20-bar weekend staleness. An explicit `TAParameters` override remains authoritative and is never replaced by a profile. Unprofiled intervals fall back to the daily profile. `TechnicalAnalysisTool` and the snapshot context path resolve by interval; `analyze()` remains pure.
-- **Consequences:** Per-timeframe behavior is explicit and testable, and 4H staleness has one source of truth. A read-only `scripts/calibrate_ta.py` reports saved-snapshot distributions, current alignments/vetoes, optional 250-bar distributions, and ADX/RSI candidate sensitivity. Its evidence did not support changing directional thresholds: current ADX 25/20 and RSI 55/45 are near the observed centers, saved history had 0 daily directional calls so weekly veto impact was 0, and no outcome-validated alternative exists. No auto-tuning, new data source, model change, or trade execution was added. Per-asset/outcome-validated calibration remains deferred.
+- **Decision:** Add `jarvis_ext/ta/profiles.py` with explicit `1day`, `1week`, and `4h` profiles behind `resolve_ta_parameters(interval, base=None)`. Daily remains the reference profile; weekly keeps the v0 directional thresholds; 4H keeps the v0 thresholds plus the existing 20-bar weekend staleness. An explicit
+`TAParameters` override remains authoritative for profile selection and is never replaced by a profile. The snapshot's
+4H context still applies its operational 20-bar staleness override to that explicit object, as before. Unprofiled
+intervals fall back to the daily profile. `TechnicalAnalysisTool` resolves from the validated series interval, and the
+snapshot context path resolves per interval; `analyze()` remains pure.
+- **Consequences:** Per-timeframe behavior is explicit and testable, and 4H staleness has one
+source of truth. A read-only `scripts/calibrate_ta.py` reports saved daily/weekly/4H distributions, current
+alignments/vetoes, optional 250-bar distributions, and ADX/RSI candidate sensitivity. Its evidence did not support
+changing directional thresholds: current ADX 25/20 and RSI 55/45 are near the observed centers, saved daily history
+was weak (ADX p50 16.68 over 86 snapshots), saved history had 0 daily directional calls so weekly veto impact was 0,
+and no outcome-validated alternative exists. No auto-tuning, new data source, model change, or trade execution was
+added. Per-asset/outcome-validated calibration remains deferred.

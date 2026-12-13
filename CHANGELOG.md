@@ -4,6 +4,13 @@ Append-only. Newest under "Unreleased".
 
 ## Unreleased
 
+### 2026-12-13 - Interval TA code-review follow-up
+- Added saved daily `technical` indicator distributions to `scripts/calibrate_ta.py`, alongside the existing weekly/4H context distributions; the 86 saved snapshots show daily ADX p50 16.68 and RSI p50 52.06, evidence that the daily history is weak rather than a reason to lower thresholds.
+- `TechnicalAnalysisTool` now resolves `TAParameters` from the validated `series.interval` instead of the requested interval string, so profile selection cannot diverge from the analyzed series.
+- Removed the redundant `_WEEKLY` copy in `jarvis_ext/ta/profiles.py`, removed a defensive type check that contradicted the declared `str` interface, and added a shared numeric filter plus `PriceSeries` typing in the calibration script.
+- Added `test_contexts_without_explicit_params_use_interval_profiles` to cover the default weekly/4H snapshot path; documented that the 4H context keeps its operational 20-bar staleness override even with an explicit `TAParameters`.
+- `.\scripts\check.ps1` passes with 497 tests; `ruff` and `compileall` clean. The feature commit is `cca3f0b`; this follow-up is in the docs sync.
+
 ### 2026-12-12 - Interval TA profiles + calibration evidence
 - Added `jarvis_ext/ta/profiles.py` with `resolve_ta_parameters()` and explicit `1day`/`1week`/`4h` profiles. Daily behavior is unchanged; the 4H profile keeps the 20-bar weekend staleness; an explicit `TAParameters` override still wins.
 - Wired interval resolution into `TechnicalAnalysisTool` and `build_gold_snapshot`; default weekly/4H context analyses now resolve their own profiles instead of implicitly reusing daily parameters. `LIMITATIONS` records the result honestly.

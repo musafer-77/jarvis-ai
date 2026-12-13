@@ -115,7 +115,7 @@ class TechnicalAnalysisTool(BaseTool):
                     symbol, interval=interval, outputsize=outputsize
                 )
             )
-            ta_params = self._params or resolve_ta_parameters(interval)
+            ta_params = self._params or resolve_ta_parameters(series.interval)
             analysis = analyze(series, ta_params)
             result = asdict(analysis)
             result["action"] = action

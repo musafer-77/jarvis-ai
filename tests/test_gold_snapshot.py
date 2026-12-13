@@ -221,6 +221,23 @@ def test_incomplete_weekly_does_not_veto_bias() -> None:
     assert snapshot.confidence == "medium"
 
 
+def test_contexts_without_explicit_params_use_interval_profiles() -> None:
+    snapshot = _build(
+        _series(BULL_CLOSES),
+        _macro(dxy_change=-0.5, yield_change=-0.05, two_year_change=-0.03),
+        weekly=_series(BULL_CLOSES, interval="1week"),
+        four_hour=_series(BEAR_CLOSES, interval="4h"),
+        generated_at="2026-12-03T00:00:00+00:00",
+    )
+
+    assert snapshot.weekly_context is not None
+    assert snapshot.weekly_context.analysis is not None
+    assert snapshot.weekly_context.analysis.params == TAParameters()
+    assert snapshot.four_hour_context is not None
+    assert snapshot.four_hour_context.analysis is not None
+    assert snapshot.four_hour_context.analysis.params.stale_after_bars == 20.0
+
+
 def test_four_hour_conflict_is_context_only() -> None:
     snapshot = _build(
         _series(BULL_CLOSES),

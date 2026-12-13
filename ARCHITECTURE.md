@@ -161,7 +161,8 @@ Calendar scope: the Gold Snapshot evaluates **high-impact USD** events only; the
 
 **IMPLEMENTED (`jarvis_ext/ta/`, pure Python stdlib):** SMA/EMA, RSI, ATR, ADX/+DI/-DI, Bollinger Bands, ROC, swing highs/lows, support/resistance, market structure, trend/regime, breakout/breakdown, volatility percentile, momentum, basic anomalies (ATR expansion, abnormal candle, gap, sharp move), and data-quality flags (insufficient, stale, duplicates, large gaps). `analyze(series, params)` returns evidence, contradictions, and a regime; it never emits BUY/SELL. Configurable `TAParameters`; v0 thresholds are heuristics, not validated science. No LLM-invented numbers. Staleness is relative to `series.fetched_at`; duplicate timestamps collapse deterministically; percentile rank is midranked; a strong trend takes regime precedence over breakout/high-volatility labels. ROC and volume periods are configurable.
 
-The Gold Snapshot runs the same engine on weekly and 4H context series through explicit interval profiles (`ta/profiles.py`); daily behavior remains the reference, and weekly/4H are context only and do not replace the daily decision model. The profiles currently keep the v0 directional thresholds; `scripts/calibrate_ta.py` is a read-only evidence report, not an auto-tuner.
+The Gold Snapshot runs the same engine on weekly and 4H context series through explicit interval profiles (`ta/profiles.py`); daily behavior remains the reference, and weekly/4H are context only and do not replace the daily decision model. The profiles currently keep the v0 directional thresholds; `scripts/calibrate_ta.py` is a
+read-only evidence report over saved daily/weekly/4H distributions and optional fetched bars, not an auto-tuner.
 
 **PLANNED:** cross-market divergence, causal release-reaction analysis, advanced anomaly/correlation analysis, and validated per-asset calibration.
 

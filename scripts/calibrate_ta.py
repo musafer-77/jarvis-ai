@@ -8,7 +8,7 @@ from collections import Counter
 from typing import Any, Sequence
 
 from jarvis_ext.data import get_price_provider
-from jarvis_ext.data.price import PriceError, validate_series
+from jarvis_ext.data.price import PriceError, PriceSeries, validate_series
 from jarvis_ext.history import HistoryError, SnapshotStore, default_history_path
 from jarvis_ext.ta import analyze
 from jarvis_ext.ta.indicators import atr, directional_movement, rsi
@@ -19,6 +19,7 @@ _INTERVALS = ("1day", "1week", "4h")
 _ADX_CANDIDATES = ((20.0, 15.0), (25.0, 20.0), (30.0, 25.0))
 _RSI_CANDIDATES = ((51.0, 49.0), (55.0, 45.0), (60.0, 40.0))
 _CONTEXT_KEYS = {"1week": "weekly_context", "4h": "four_hour_context"}
+_SAVED_INDICATOR_KEYS = {"1day": "technical", **_CONTEXT_KEYS}
 
 
 def _quantile(values: Sequence[float], fraction: float) -> float | None:
@@ -32,8 +33,12 @@ def _quantile(values: Sequence[float], fraction: float) -> float | None:
     return ordered[lower] * (1.0 - weight) + ordered[upper] * weight
 
 
+def _numeric(values: Sequence[float | None]) -> list[float]:
+    return [value for value in values if isinstance(value, (int, float))]
+
+
 def _summary(values: Sequence[float | None]) -> dict[str, Any]:
-    clean = [value for value in values if isinstance(value, (int, float))]
+    clean = _numeric(values)
     return {
         "n": len(clean),
         "min": min(clean) if clean else None,
@@ -81,7 +86,7 @@ def _classify_adx(
     trend: float,
     weak: float,
 ) -> dict[str, Any]:
-    clean = [value for value in values if isinstance(value, (int, float))]
+    clean = _numeric(values)
     strong = sum(1 for value in clean if value >= trend)
     weak_count = sum(1 for value in clean if weak <= value < trend)
     return {
@@ -101,7 +106,7 @@ def _classify_rsi(
     bull: float,
     bear: float,
 ) -> dict[str, Any]:
-    clean = [value for value in values if isinstance(value, (int, float))]
+    clean = _numeric(values)
     bullish = sum(1 for value in clean if value > bull)
     bearish = sum(1 for value in clean if value < bear)
     return {
@@ -113,6 +118,19 @@ def _classify_rsi(
         "neutral": len(clean) - bullish - bearish,
         "bullish_pct": 100.0 * bullish / len(clean) if clean else None,
     }
+
+
+def _append_indicators(
+    target: dict[str, list[float | None]],
+    analysis: dict[str, Any],
+) -> None:
+    values = analysis.get("indicators")
+    if not isinstance(values, dict):
+        return
+    for name in target:
+        value = values.get(name)
+        if isinstance(value, (int, float)):
+            target[name].append(value)
 
 
 def _saved_snapshot_report(limit: int) -> dict[str, Any]:
@@ -136,11 +154,14 @@ def _saved_snapshot_report(limit: int) -> dict[str, Any]:
     }
     indicators: dict[str, dict[str, list[float | None]]] = {
         interval: {"adx": [], "rsi": [], "atr_pct": []}
-        for interval in _CONTEXT_KEYS
+        for interval in _SAVED_INDICATOR_KEYS
     }
     for record in records:
         payload = json.loads(record.payload_json)
         biases[str(payload.get("bias"))] += 1
+        technical = payload.get("technical")
+        if isinstance(technical, dict):
+            _append_indicators(indicators["1day"], technical)
         for interval, key in _CONTEXT_KEYS.items():
             context = payload.get(key)
             if not isinstance(context, dict) or not context.get("available"):
@@ -150,13 +171,7 @@ def _saved_snapshot_report(limit: int) -> dict[str, Any]:
             if not isinstance(analysis, dict):
                 continue
             trend_strength[interval][str(analysis.get("trend_strength"))] += 1
-            values = analysis.get("indicators")
-            if not isinstance(values, dict):
-                continue
-            for name in indicators[interval]:
-                value = values.get(name)
-                if isinstance(value, (int, float)):
-                    indicators[interval][name].append(value)
+            _append_indicators(indicators[interval], analysis)
     directional = biases["buy_bias"] + biases["sell_bias"]
     weekly_opposes = alignments["1week"]["opposes"]
     return {
@@ -181,7 +196,7 @@ def _saved_snapshot_report(limit: int) -> dict[str, Any]:
     }
 
 
-def _series_indicators(series: Any, params: TAParameters) -> dict[str, Any]:
+def _series_indicators(series: PriceSeries, params: TAParameters) -> dict[str, Any]:
     bars = sorted(series.bars, key=lambda bar: bar.datetime)
     closes = [bar.close for bar in bars]
     highs = [bar.high for bar in bars]
@@ -267,6 +282,8 @@ def _render_text(report: dict[str, Any]) -> str:
     saved = report["saved_snapshots"]
     if not saved.get("available"):
         lines.append(f"Saved snapshots: unavailable ({saved.get('error')})")
+    elif saved["count"] == 0:
+        lines.append("Saved snapshots: 0")
     else:
         lines.append(
             f"Saved snapshots: {saved['count']} "
@@ -274,6 +291,18 @@ def _render_text(report: dict[str, Any]) -> str:
             f"weekly vetoes {saved['weekly_vetoes_observed']})"
         )
         lines.append(f"  biases: {saved['biases']}")
+        daily = saved["distributions"]["1day"]
+        lines.append(
+            f"  1day adx n={daily['adx']['n']} "
+            f"p25={_round(daily['adx']['p25'])} "
+            f"p50={_round(daily['adx']['p50'])} "
+            f"p75={_round(daily['adx']['p75'])}"
+        )
+        lines.append(
+            f"  1day rsi p10={_round(daily['rsi']['p10'])} "
+            f"p50={_round(daily['rsi']['p50'])} "
+            f"p90={_round(daily['rsi']['p90'])}"
+        )
         for interval in _CONTEXT_KEYS:
             distributions = saved["distributions"][interval]
             lines.append(
