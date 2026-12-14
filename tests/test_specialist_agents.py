@@ -194,7 +194,7 @@ def test_focused_agent_repairs_missing_citations() -> None:
     assert result.content == "Focused answer [S1] [S2]."
     assert result.metadata["citation_repair_attempted"] is True
     assert result.metadata["citation_repair_succeeded"] is True
-    assert result.metadata["citation_compliance"] == "ok"
+    assert result.metadata["citation_compliance"] == "repaired"
 
 
 @pytest.mark.parametrize("agent_cls, agent_id, view_names", _AGENTS)

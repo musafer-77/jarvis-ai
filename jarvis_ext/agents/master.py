@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import json
-from typing import Any
+from typing import Any, Literal
 
 from openjarvis.agents._stubs import AgentContext, AgentResult
 from openjarvis.core.registry import AgentRegistry
@@ -12,6 +12,7 @@ from openjarvis.core.types import Message, Role, ToolResult
 from jarvis_ext.agents.gold import GoldAgent, _decode
 from jarvis_ext.analogs import AnalogReport
 from jarvis_ext.evidence import (
+    CitationAudit,
     audit_citations,
     build_evidence_manifest,
 )
@@ -23,6 +24,13 @@ from jarvis_ext.specialists import (
 )
 
 _TEMPERATURE = 0.2
+CitationCompliance = Literal["ok", "repaired", "failed", "not_applicable"]
+
+CITATION_MINIMUM_RULE = (
+    "- When one source is listed, cite at least one distinct source id. "
+    "When two or more sources are listed, cite at least two distinct source "
+    "ids. A separate source list does not satisfy this requirement.\n"
+)
 
 _SYSTEM_PROMPT = (
     "You are JARVIS's Master Synthesis specialist. You explain the "
@@ -35,10 +43,8 @@ _SYSTEM_PROMPT = (
     "- <evidence_sources> lists citable sources as S1, S2, and so on. Cite "
     "the source id in square brackets, like [S1], after factual claims. Use "
     "only ids that appear there; never invent a source or citation.\n"
-    "- When at least two sources are listed, cite at least two distinct "
-    "source ids in the answer. A separate source list does not satisfy this "
-    "requirement.\n"
-    "- <historical_analogs> is descriptive context from completed +1d "
+    + CITATION_MINIMUM_RULE
+    + "- <historical_analogs> is descriptive context from completed +1d "
     "outcomes. It is not a forecast, not a vote, and never changes the bias. "
     "State its sample size and whether the sample is sufficient.\n"
     "- Preserve the snapshot's bias and confidence exactly. WAIT and NO CLEAR "
@@ -63,6 +69,27 @@ _SYSTEM_PROMPT = (
     "- Return plain prose only. No JSON, tables, code blocks, or markdown "
     "headings. Keep the response under 200 words.\n"
 )
+
+
+def _known_citation_count(audit: CitationAudit) -> int:
+    return len(audit.cited) - len(audit.unknown)
+
+
+def _repair_is_better(
+    original: CitationAudit,
+    repaired: CitationAudit,
+) -> bool:
+    if repaired.unknown:
+        return False
+    original_known = _known_citation_count(original)
+    repaired_known = _known_citation_count(repaired)
+    if repaired_known > original_known:
+        return True
+    return (
+        bool(original.unknown)
+        and repaired_known > 0
+        and repaired_known >= original_known
+    )
 
 
 @AgentRegistry.register("master")
@@ -223,7 +250,7 @@ class MasterAgent(GoldAgent):
             return content, fallback, invalid_output, metadata
 
         audit = audit_citations(content, manifest)
-        if len(audit.cited) >= target and not audit.unknown:
+        if _known_citation_count(audit) >= target and not audit.unknown:
             metadata["citation_compliance"] = "ok"
             return content, fallback, invalid_output, metadata
 
@@ -241,18 +268,9 @@ class MasterAgent(GoldAgent):
         )
         if error is None and not repaired_fallback and not repaired_invalid:
             repaired_audit = audit_citations(repaired, manifest)
-            improved = len(repaired_audit.cited) > len(audit.cited) or (
-                bool(audit.unknown)
-                and bool(repaired_audit.cited)
-                and len(repaired_audit.cited) >= len(audit.cited)
-            )
-            if not repaired_audit.unknown and improved:
+            if _repair_is_better(audit, repaired_audit):
                 metadata["citation_repair_succeeded"] = True
-                metadata["citation_compliance"] = (
-                    "ok"
-                    if len(repaired_audit.cited) >= target
-                    else "failed"
-                )
+                metadata["citation_compliance"] = "repaired"
                 return repaired, False, False, metadata
 
         metadata["citation_compliance"] = "failed"

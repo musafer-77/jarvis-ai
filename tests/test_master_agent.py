@@ -389,7 +389,7 @@ def test_master_agent_repairs_missing_citations_once() -> None:
     assert result.metadata["citation_target"] == 2
     assert result.metadata["citation_repair_attempted"] is True
     assert result.metadata["citation_repair_succeeded"] is True
-    assert result.metadata["citation_compliance"] == "ok"
+    assert result.metadata["citation_compliance"] == "repaired"
     assert result.metadata["citation_audit"]["cited"] == ("S1", "S2")
     assert result.metadata["bias"] == "buy_bias"
     assert result.metadata["confidence"] == "medium"
@@ -445,8 +445,77 @@ def test_master_agent_repair_can_remove_unknown_citations() -> None:
 
     assert result.content == "Bias: BUY BIAS [S1]\nConfidence: MEDIUM [S2]"
     assert result.metadata["citation_repair_succeeded"] is True
-    assert result.metadata["citation_compliance"] == "ok"
+    assert result.metadata["citation_compliance"] == "repaired"
     assert result.metadata["citation_audit"]["unknown"] == ()
+
+
+def test_master_agent_repair_can_remove_mixed_unknown_citations() -> None:
+    engine = _FakeEngine(
+        [
+            "Bias: BUY BIAS [S1] [S2] [S99]\nConfidence: MEDIUM",
+            "Bias: BUY BIAS [S1]\nConfidence: MEDIUM [S2]",
+        ]
+    )
+    agent = MasterAgent(engine, "fake", tools=[])
+
+    result = agent.explain_payload(_payload())
+
+    assert result.content == "Bias: BUY BIAS [S1]\nConfidence: MEDIUM [S2]"
+    assert result.metadata["citation_repair_succeeded"] is True
+    assert result.metadata["citation_compliance"] == "repaired"
+    assert result.metadata["citation_audit"]["unknown"] == ()
+
+
+def test_master_agent_keeps_original_when_repair_is_empty() -> None:
+    engine = _FakeEngine(
+        [
+            "Bias: BUY BIAS\nConfidence: MEDIUM",
+            "",
+        ]
+    )
+    agent = MasterAgent(engine, "fake", tools=[])
+
+    result = agent.explain_payload(_payload())
+
+    assert result.content == "Bias: BUY BIAS\nConfidence: MEDIUM"
+    assert result.metadata["citation_repair_attempted"] is True
+    assert result.metadata["citation_repair_succeeded"] is False
+    assert result.metadata["citation_compliance"] == "failed"
+    assert result.metadata["fallback"] is False
+
+
+def test_master_agent_does_not_repair_invalid_initial_output() -> None:
+    engine = _FakeEngine('{"bias": "buy_bias"}')
+    agent = MasterAgent(engine, "fake", tools=[])
+
+    result = agent.explain_payload(_payload())
+
+    assert len(engine.calls) == 1
+    assert result.metadata["invalid_output"] is True
+    assert result.metadata["citation_repair_attempted"] is False
+    assert result.metadata["citation_compliance"] == "not_applicable"
+
+
+def test_master_agent_one_source_target_is_one() -> None:
+    payload = _payload(
+        evidence=[{"factor": "trend", "stance": "bullish", "detail": "Uptrend."}],
+        technical={},
+        event_risk={},
+        news_context={},
+        surprise_context={},
+        quality={},
+        weekly_context={},
+        four_hour_context={},
+    )
+    engine = _FakeEngine("Bias: BUY BIAS [S1]\nConfidence: MEDIUM")
+    agent = MasterAgent(engine, "fake", tools=[])
+
+    result = agent.explain_payload(payload)
+
+    assert len(engine.calls) == 1
+    assert result.metadata["citation_target"] == 1
+    assert result.metadata["citation_repair_attempted"] is False
+    assert result.metadata["citation_compliance"] == "ok"
 
 
 def test_master_agent_skips_repair_when_citations_meet_target() -> None:
