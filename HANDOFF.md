@@ -5,8 +5,8 @@ Kept in repo root. Updated every session/feature. (The `handoff` skill's temp co
 ---
 
 ## Start here (new session)
-- **No active coding slice.** The last completed code feature is monitor health/staleness alerting (ADR-049); it is implemented and verified. Open-market stale snapshots (6h) and three consecutive fetch errors now produce operational alerts, with one recovery notice per breach; `monitor status` and the dashboard expose the same health state read-only.
-- Recent commits: monitor health alerting (this slice), `d0c2c9f` freshness docs, `a7ae0b4` docs pickup notes, `a7f1526` diagnostics-review docs, `5ec98bf` review fixes, `914c533` dashboard diagnostics. Check `git log --oneline -5` and `git status --short` before acting.
+- **No active coding slice.** The last completed code feature is monitor health/staleness alerting (ADR-049); it is implemented and verified as `d518591`, with review hardening in `5cde94f`. Open-market stale snapshots (6h) and three consecutive fetch errors now produce operational alerts, with one recovery notice per breach; `monitor status` and the dashboard expose the same health state read-only.
+- Recent commits: `5cde94f` health review hardening, `d518591` monitor health alerting, `d0c2c9f` freshness docs, `a7ae0b4` docs pickup notes, `a7f1526` diagnostics-review docs, `5ec98bf` review fixes, `914c533` dashboard diagnostics. Check `git log --oneline -5` and `git status --short` before acting.
 - Current suite: `546 passed`; run `.\scripts\check.ps1` before changing code.
 - Read in this order: `AGENTS.md` rules -> `PROGRESS.md` pickup block -> this file's "Current state" -> `TODO.md` "Now".
 - Do not start a new slice without user confirmation. Open candidates are listed under "Next action"; candlesticks still require a new OHLC source/cache and license review. The latest explanation cited no `[S#]` sources (0 unknown, 17 uncited), which is a follow-up candidate, not a blocking failure.
