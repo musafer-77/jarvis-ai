@@ -103,7 +103,7 @@ Format: ID · date · status · context · decision · consequences.
 - **Decision:** Define a `PriceProvider` protocol and `PriceQuote`/`PriceBar`/`PriceSeries` types; implement `TwelveDataProvider`; expose `market_price` as a `BaseTool` that depends on the protocol, not the vendor. `get_price_provider()` is the composition root; the tool accepts an injected provider.
 - **Consequences:** Adapter is testable with `httpx.MockTransport` and fake providers; future providers plug in without changing the tool. The tool reports the active provider's `source` and free-plan limits.
 
-## ADR-015 � Keyless Yahoo chart feed for DXY and yields
+## ADR-015 - Keyless Yahoo chart feed for DXY and yields
 - **Date:** 2026-12-02
 - **Status:** Accepted (verified live)
 - **Context:** Phase 1 needs DXY and US Treasury yields. FRED's public CSV endpoint timed out from this network; `yfinance` would add a heavy pandas/numpy dependency. Yahoo's chart endpoint exposes `DX-Y.NYB`, `^TNX`, `^TYX`, `^FVX` and `^IRX` without a key.
