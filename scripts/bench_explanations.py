@@ -199,6 +199,18 @@ def _run(args: argparse.Namespace) -> dict[str, object]:
                             result.metadata.get("invalid_output")
                         ),
                         "citation_count": audit.citation_count,
+                        "citation_target": result.metadata.get(
+                            "citation_target"
+                        ),
+                        "citation_repair_attempted": bool(
+                            result.metadata.get("citation_repair_attempted")
+                        ),
+                        "citation_repair_succeeded": bool(
+                            result.metadata.get("citation_repair_succeeded")
+                        ),
+                        "citation_compliance": result.metadata.get(
+                            "citation_compliance"
+                        ),
                         "unknown_citations": list(audit.unknown),
                         "uncited_source_ids": list(audit.uncited),
                         "numbers_not_in_context": _numeric_audit(

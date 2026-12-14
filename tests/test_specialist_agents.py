@@ -104,13 +104,19 @@ class _FakeEngine:
     is_cloud = False
     _publishes_events = True
 
-    def __init__(self, content: str = "Focused answer.") -> None:
-        self._content = content
+    def __init__(
+        self,
+        content: str | list[str] = "Focused answer [S1] [S2].",
+    ) -> None:
+        self._contents = list(content) if isinstance(content, list) else [content]
         self.calls: list[dict[str, Any]] = []
 
     def generate(self, messages: Any, **kwargs: Any) -> dict[str, Any]:
         self.calls.append({"messages": list(messages), **kwargs})
-        return {"content": self._content, "usage": {}}
+        content = (
+            self._contents.pop(0) if len(self._contents) > 1 else self._contents[0]
+        )
+        return {"content": content, "usage": {}}
 
 
 _AGENTS = [
@@ -160,6 +166,7 @@ def test_focused_agent_injects_only_its_views(
     assert len(engine.calls) == 1
     system = engine.calls[0]["messages"][0].text
     assert "FOCUS:" in system
+    assert "cite at least two distinct" in system.lower()
     assert all(name in system for name in view_names)
     assert "<specialist_synthesis>" in engine.calls[0]["messages"][-1].text
     synthesis = _synthesis_block(engine.calls[0]["messages"][-1].text)
@@ -169,7 +176,25 @@ def test_focused_agent_injects_only_its_views(
         assert all(item.split(":", 1)[0] in titles for item in synthesis[key])
     assert result.metadata["agent"] == agent_id
     assert result.metadata["consensus"] == "aligned"
-    assert result.content == "Focused answer."
+    assert result.content == "Focused answer [S1] [S2]."
+
+
+def test_focused_agent_repairs_missing_citations() -> None:
+    engine = _FakeEngine(
+        [
+            "Focused answer without citations.",
+            "Focused answer [S1] [S2].",
+        ]
+    )
+    agent = TechnicalAgent(engine, "fake", tools=[_FakeGoldTool()])
+
+    result = agent.run("What matters here?")
+
+    assert len(engine.calls) == 2
+    assert result.content == "Focused answer [S1] [S2]."
+    assert result.metadata["citation_repair_attempted"] is True
+    assert result.metadata["citation_repair_succeeded"] is True
+    assert result.metadata["citation_compliance"] == "ok"
 
 
 @pytest.mark.parametrize("agent_cls, agent_id, view_names", _AGENTS)

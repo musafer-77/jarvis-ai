@@ -116,11 +116,11 @@ class _FakeEngine:
 
     def __init__(
         self,
-        content: str = "Bias: BUY BIAS\nConfidence: MEDIUM",
+        content: str | list[str] = "Bias: BUY BIAS [S1]\nConfidence: MEDIUM [S2]",
         *,
         error: Exception | None = None,
     ) -> None:
-        self._content = content
+        self._contents = list(content) if isinstance(content, list) else [content]
         self._error = error
         self.calls: list[dict[str, Any]] = []
 
@@ -128,7 +128,10 @@ class _FakeEngine:
         self.calls.append({"messages": list(messages), **kwargs})
         if self._error is not None:
             raise self._error
-        return {"content": self._content, "usage": {}}
+        content = (
+            self._contents.pop(0) if len(self._contents) > 1 else self._contents[0]
+        )
+        return {"content": content, "usage": {}}
 
 
 def _agent(
@@ -167,6 +170,7 @@ def test_master_agent_prefetches_once_and_injects_synthesis() -> None:
     assert "Master Synthesis" in messages[0].text
     assert "do not make, change, or override" in messages[0].text
     assert "not a vote" in messages[0].text
+    assert "cite at least two distinct" in messages[0].text.lower()
     assert "<gold_snapshot>" in messages[-1].text
     assert "<specialist_synthesis>" in messages[-1].text
     assert "<evidence_sources>" in messages[-1].text
@@ -174,7 +178,7 @@ def test_master_agent_prefetches_once_and_injects_synthesis() -> None:
     assert "<historical_analogs>\nunavailable" in messages[-1].text
     assert '"consensus":"aligned"' in messages[-1].text
     assert "What does the panel say?" in messages[-1].text
-    assert result.content == "Bias: BUY BIAS\nConfidence: MEDIUM"
+    assert result.content == "Bias: BUY BIAS [S1]\nConfidence: MEDIUM [S2]"
     assert result.metadata["agent"] == "master"
     assert result.metadata["tool"] == "gold_snapshot"
     assert result.metadata["bias"] == "buy_bias"
@@ -301,7 +305,7 @@ def test_master_agent_tool_failure_skips_model() -> None:
 
 
 def test_master_agent_explains_supplied_payload_without_tools() -> None:
-    engine = _FakeEngine("Bias: BUY BIAS\nConsensus: aligned")
+    engine = _FakeEngine("Bias: BUY BIAS [S1]\nConsensus: aligned [S2]")
     agent = MasterAgent(engine, "fake", tools=[])
 
     result = agent.explain_payload(_payload(), "Explain saved snapshot 7.")
@@ -311,7 +315,7 @@ def test_master_agent_explains_supplied_payload_without_tools() -> None:
     assert "<specialist_synthesis>" in messages[-1].text
     assert '"consensus":"aligned"' in messages[-1].text
     assert "Explain saved snapshot 7." in messages[-1].text
-    assert result.content == "Bias: BUY BIAS\nConsensus: aligned"
+    assert result.content == "Bias: BUY BIAS [S1]\nConsensus: aligned [S2]"
     assert result.metadata["tool"] is None
     assert result.metadata["source"] == "saved_snapshot"
     assert result.metadata["bias"] == "buy_bias"
@@ -365,6 +369,118 @@ def test_master_agent_explain_payload_injects_historical_analogs() -> None:
     assert result.metadata["analogs"]["sufficient"] is False
     assert result.metadata["citation_audit"]["ok"] is True
     assert result.metadata["citation_audit"]["cited"] == ("S1", "S2")
+
+
+def test_master_agent_repairs_missing_citations_once() -> None:
+    engine = _FakeEngine(
+        [
+            "Bias: BUY BIAS\nConfidence: MEDIUM",
+            "Bias: BUY BIAS [S1]\nConfidence: MEDIUM [S2]",
+        ]
+    )
+    agent = MasterAgent(engine, "fake", tools=[])
+
+    result = agent.explain_payload(_payload())
+
+    assert len(engine.calls) == 2
+    assert engine.calls[1]["messages"][-2].role == Role.ASSISTANT
+    assert "did not cite enough valid evidence sources" in engine.calls[1]["messages"][-1].text
+    assert result.content == "Bias: BUY BIAS [S1]\nConfidence: MEDIUM [S2]"
+    assert result.metadata["citation_target"] == 2
+    assert result.metadata["citation_repair_attempted"] is True
+    assert result.metadata["citation_repair_succeeded"] is True
+    assert result.metadata["citation_compliance"] == "ok"
+    assert result.metadata["citation_audit"]["cited"] == ("S1", "S2")
+    assert result.metadata["bias"] == "buy_bias"
+    assert result.metadata["confidence"] == "medium"
+
+
+def test_master_agent_keeps_original_when_repair_is_invalid() -> None:
+    engine = _FakeEngine(
+        [
+            "Bias: BUY BIAS\nConfidence: MEDIUM",
+            '{"bias": "buy_bias"}',
+        ]
+    )
+    agent = MasterAgent(engine, "fake", tools=[])
+
+    result = agent.explain_payload(_payload())
+
+    assert len(engine.calls) == 2
+    assert result.content == "Bias: BUY BIAS\nConfidence: MEDIUM"
+    assert result.metadata["citation_repair_attempted"] is True
+    assert result.metadata["citation_repair_succeeded"] is False
+    assert result.metadata["citation_compliance"] == "failed"
+    assert result.metadata["fallback"] is False
+    assert result.metadata["citation_audit"]["citation_count"] == 0
+
+
+def test_master_agent_keeps_original_when_repair_cites_unknown_source() -> None:
+    engine = _FakeEngine(
+        [
+            "Bias: BUY BIAS\nConfidence: MEDIUM",
+            "Bias: BUY BIAS [S99]\nConfidence: MEDIUM [S1]",
+        ]
+    )
+    agent = MasterAgent(engine, "fake", tools=[])
+
+    result = agent.explain_payload(_payload())
+
+    assert result.content == "Bias: BUY BIAS\nConfidence: MEDIUM"
+    assert result.metadata["citation_repair_succeeded"] is False
+    assert result.metadata["citation_compliance"] == "failed"
+    assert result.metadata["citation_audit"]["unknown"] == ()
+
+
+def test_master_agent_repair_can_remove_unknown_citations() -> None:
+    engine = _FakeEngine(
+        [
+            "Bias: BUY BIAS [S99]\nConfidence: MEDIUM",
+            "Bias: BUY BIAS [S1]\nConfidence: MEDIUM [S2]",
+        ]
+    )
+    agent = MasterAgent(engine, "fake", tools=[])
+
+    result = agent.explain_payload(_payload())
+
+    assert result.content == "Bias: BUY BIAS [S1]\nConfidence: MEDIUM [S2]"
+    assert result.metadata["citation_repair_succeeded"] is True
+    assert result.metadata["citation_compliance"] == "ok"
+    assert result.metadata["citation_audit"]["unknown"] == ()
+
+
+def test_master_agent_skips_repair_when_citations_meet_target() -> None:
+    engine = _FakeEngine("Bias: BUY BIAS [S1]\nConfidence: MEDIUM [S2]")
+    agent = MasterAgent(engine, "fake", tools=[])
+
+    result = agent.explain_payload(_payload())
+
+    assert len(engine.calls) == 1
+    assert result.metadata["citation_target"] == 2
+    assert result.metadata["citation_repair_attempted"] is False
+    assert result.metadata["citation_compliance"] == "ok"
+
+
+def test_master_agent_no_sources_marks_citations_not_applicable() -> None:
+    payload = _payload(
+        evidence=[],
+        technical={},
+        event_risk={},
+        news_context={},
+        surprise_context={},
+        quality={},
+        weekly_context={},
+        four_hour_context={},
+    )
+    engine = _FakeEngine("Bias: BUY BIAS\nConfidence: MEDIUM")
+    agent = MasterAgent(engine, "fake", tools=[])
+
+    result = agent.explain_payload(payload)
+
+    assert len(engine.calls) == 1
+    assert result.metadata["citation_target"] == 0
+    assert result.metadata["citation_repair_attempted"] is False
+    assert result.metadata["citation_compliance"] == "not_applicable"
 
 
 def test_master_agent_explain_payload_falls_back_when_model_fails() -> None:
@@ -668,6 +784,39 @@ def test_cli_explain_json_reports_cache_state(
     assert data["saved_path"] is None
     assert data["analogs"]["sample_size"] == 0
     assert data["sources"]
+
+
+def test_cli_explain_json_reports_citation_repair(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    tmp_path: Path,
+) -> None:
+    monkeypatch.setenv(
+        "JARVIS_MASTER_EXPLANATION_PATH",
+        str(tmp_path / "master_explanation.json"),
+    )
+    _install_explain_fakes(
+        monkeypatch,
+        metadata={
+            "bias": "buy_bias",
+            "confidence": "medium",
+            "consensus": "aligned",
+            "fallback": False,
+            "error": False,
+            "citation_target": 2,
+            "citation_repair_attempted": True,
+            "citation_repair_succeeded": True,
+            "citation_compliance": "ok",
+        },
+    )
+
+    assert cli._cmd_explain(_explain_args(format="json")) == 0
+
+    data = json.loads(capsys.readouterr().out)
+    assert data["citation_target"] == 2
+    assert data["citation_repair_attempted"] is True
+    assert data["citation_repair_succeeded"] is True
+    assert data["citation_compliance"] == "ok"
 
 
 def test_cli_explain_without_saved_snapshot_fails(

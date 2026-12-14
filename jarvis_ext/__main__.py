@@ -1134,6 +1134,14 @@ def _cmd_explain(args: argparse.Namespace) -> int:
         data = explanation.to_dict()
         data["saved_path"] = str(saved_path) if saved_path else None
         data["analogs"] = analogs.to_dict() if analogs is not None else None
+        data["citation_target"] = result.metadata.get("citation_target")
+        data["citation_repair_attempted"] = bool(
+            result.metadata.get("citation_repair_attempted")
+        )
+        data["citation_repair_succeeded"] = bool(
+            result.metadata.get("citation_repair_succeeded")
+        )
+        data["citation_compliance"] = result.metadata.get("citation_compliance")
         print(json.dumps(data, ensure_ascii=True, indent=2, default=str))
     else:
         print(explanation.content)

@@ -234,24 +234,15 @@ class GoldAgent(ToolUsingAgent):
         messages = self._messages(input, result.content, context)
         return self._explain_messages(messages, data, result=result)
 
-    def _explain_messages(
+    def _generate_explanation(
         self,
         messages: list[Message],
         data: dict[str, Any],
-        *,
-        result: ToolResult | None = None,
-    ) -> AgentResult:
+    ) -> tuple[str, bool, bool, Exception | None]:
         try:
             generated = self._generate(messages)
         except Exception as exc:
-            return self._final_result(
-                "The Gold Snapshot was built, but the explanation model failed "
-                f"({type(exc).__name__}).\n{self._fallback(data)}",
-                result=result,
-                data=data,
-                error=True,
-                fallback=True,
-            )
+            return "", False, False, exc
 
         content = self._strip_think_tags(generated.get("content", "") or "")
         fallback = False
@@ -263,6 +254,48 @@ class GoldAgent(ToolUsingAgent):
             content = self._fallback(data)
             fallback = True
             invalid_output = True
+        return content, fallback, invalid_output, None
+
+    def _repair_explanation(
+        self,
+        messages: list[Message],
+        data: dict[str, Any],
+        content: str,
+        *,
+        fallback: bool,
+        invalid_output: bool,
+    ) -> tuple[str, bool, bool, dict[str, Any]]:
+        return content, fallback, invalid_output, {}
+
+    def _explain_messages(
+        self,
+        messages: list[Message],
+        data: dict[str, Any],
+        *,
+        result: ToolResult | None = None,
+    ) -> AgentResult:
+        content, fallback, invalid_output, error = self._generate_explanation(
+            messages, data
+        )
+        if error is not None:
+            return self._final_result(
+                "The Gold Snapshot was built, but the explanation model failed "
+                f"({type(error).__name__}).\n{self._fallback(data)}",
+                result=result,
+                data=data,
+                error=True,
+                fallback=True,
+            )
+
+        content, fallback, invalid_output, repair_metadata = (
+            self._repair_explanation(
+                messages,
+                data,
+                content,
+                fallback=fallback,
+                invalid_output=invalid_output,
+            )
+        )
         final = self._final_result(
             content,
             result=result,
@@ -271,6 +304,7 @@ class GoldAgent(ToolUsingAgent):
         )
         if invalid_output:
             final.metadata["invalid_output"] = True
+        final.metadata.update(repair_metadata)
         return final
 
 

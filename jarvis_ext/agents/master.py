@@ -35,6 +35,9 @@ _SYSTEM_PROMPT = (
     "- <evidence_sources> lists citable sources as S1, S2, and so on. Cite "
     "the source id in square brackets, like [S1], after factual claims. Use "
     "only ids that appear there; never invent a source or citation.\n"
+    "- When at least two sources are listed, cite at least two distinct "
+    "source ids in the answer. A separate source list does not satisfy this "
+    "requirement.\n"
     "- <historical_analogs> is descriptive context from completed +1d "
     "outcomes. It is not a forecast, not a vote, and never changes the bias. "
     "State its sample size and whether the sample is sufficient.\n"
@@ -198,6 +201,75 @@ class MasterAgent(GoldAgent):
         if audit.warnings:
             final.metadata["citation_warnings"] = list(audit.warnings)
         return final
+
+    def _repair_explanation(
+        self,
+        messages: list[Message],
+        data: dict[str, Any],
+        content: str,
+        *,
+        fallback: bool,
+        invalid_output: bool,
+    ) -> tuple[str, bool, bool, dict[str, Any]]:
+        manifest = build_evidence_manifest(data)
+        target = min(2, len(manifest.sources))
+        metadata: dict[str, Any] = {
+            "citation_target": target,
+            "citation_repair_attempted": False,
+            "citation_repair_succeeded": False,
+        }
+        if target == 0 or fallback or invalid_output:
+            metadata["citation_compliance"] = "not_applicable"
+            return content, fallback, invalid_output, metadata
+
+        audit = audit_citations(content, manifest)
+        if len(audit.cited) >= target and not audit.unknown:
+            metadata["citation_compliance"] = "ok"
+            return content, fallback, invalid_output, metadata
+
+        metadata["citation_repair_attempted"] = True
+        repair_messages = [
+            *messages,
+            Message(role=Role.ASSISTANT, content=content),
+            Message(
+                role=Role.USER,
+                content=self._citation_repair_prompt(target),
+            ),
+        ]
+        repaired, repaired_fallback, repaired_invalid, error = (
+            self._generate_explanation(repair_messages, data)
+        )
+        if error is None and not repaired_fallback and not repaired_invalid:
+            repaired_audit = audit_citations(repaired, manifest)
+            improved = len(repaired_audit.cited) > len(audit.cited) or (
+                bool(audit.unknown)
+                and bool(repaired_audit.cited)
+                and len(repaired_audit.cited) >= len(audit.cited)
+            )
+            if not repaired_audit.unknown and improved:
+                metadata["citation_repair_succeeded"] = True
+                metadata["citation_compliance"] = (
+                    "ok"
+                    if len(repaired_audit.cited) >= target
+                    else "failed"
+                )
+                return repaired, False, False, metadata
+
+        metadata["citation_compliance"] = "failed"
+        return content, fallback, invalid_output, metadata
+
+    @staticmethod
+    def _citation_repair_prompt(target: int) -> str:
+        return (
+            "Your previous answer did not cite enough valid evidence sources. "
+            "Rewrite it once. Preserve the snapshot's bias and confidence "
+            f"exactly. Cite at least {target} distinct source ids inline in "
+            "square brackets, like [S1], immediately after factual claims. "
+            "Use only ids listed in <evidence_sources>; never invent a source "
+            "or citation. Do not add a separate source list. Return plain "
+            "prose only. No JSON, tables, code blocks, or markdown headings. "
+            "Keep the same length limit."
+        )
 
     def _fallback(self, data: dict[str, Any]) -> str:
         synthesis = self._synthesize(data)
