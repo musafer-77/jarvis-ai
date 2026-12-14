@@ -4,6 +4,12 @@ Updated every feature.
 
 ---
 
+## Pickup (new session)
+- **No active coding slice.** The last completed feature is the read-only dashboard diagnostics panel (ADR-047/ADR-048), committed as `914c533` with review fixes in `5ec98bf`; the docs sync is the latest commit.
+- Verify with `git status --short` (expected clean) and `.\scripts\check.ps1` (expected `528 passed`, ruff and compileall clean).
+- Start from `HANDOFF.md` "Start here (new session)" and `TODO.md` "Now".
+- Do not start a new slice without user confirmation. Candlesticks require a new OHLC source/cache and license review; the optional Bonsai re-test and live Telegram verification remain optional.
+
 ## Snapshot (2026-12-13)
 - **Phase:** Phase 25 read-only decision diagnostics is implemented (ADR-047): `review diagnostics [--limit] [--format text|json] [--json]` reads saved snapshot history only, classifies each primary blocker from deterministic decision reasons plus persisted payload fields, and reports bias/confidence counts, blocker counts, recent rows, and pass rates for the full decision gate order. It never constructs a provider, fetches, saves, writes state, or changes `gold_snapshot_v5`; unknown reasons are grouped under `other` with a warning. Live output over 86 snapshots: 57 technical-neutral, 19 macro-inverse-conflict, 8 event-blackout, 2 missing-macro; technical direction confirmed 0/86 and directional call produced 0/86, confirming the zero-signal state is explained by the gates rather than a bug. A read-only dashboard diagnostics panel (ADR-048) now loads up to 500 saved snapshots for diagnostics while keeping the existing 60-record window for the other panels; it shows per-bias blocker breakdowns, gate pass rates, recent rows, warnings, and escaped text without changing decisions. Phase 24 interval TA profiles + calibration evidence is implemented (ADR-046): `jarvis_ext/ta/profiles.py` resolves explicit `1day`/`1week`/`4h` profiles behind `resolve_ta_parameters()`; daily behavior is unchanged, 4H keeps the 20-bar weekend staleness, and explicit `TAParameters` still wins. `TechnicalAnalysisTool` and `build_gold_snapshot` now resolve by interval instead of implicitly reusing daily parameters. The read-only `scripts/calibrate_ta.py` reports saved daily/weekly/4H distributions, current alignments/vetoes,
 optional 250-bar distributions, and ADX/RSI candidate sensitivity; evidence found no supported directional threshold

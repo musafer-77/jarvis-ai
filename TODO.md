@@ -3,6 +3,7 @@
 Granular, current work. Phase-level view in `TASKS.md`. Updated every feature.
 
 ## Now
+- [ ] No active coding slice. Last completed feature: read-only dashboard diagnostics panel (ADR-047/ADR-048); 528 tests pass. Await user direction; do not start candlesticks or another slice without approval.
 - [x] Verified the missed review: the `2026-12-09 07:00` slot was missed while the laptop was unavailable, `StartWhenAvailable` caught up at 13:33 local (`LastTaskResult=0`), and 78 outcomes now cover snapshots #1-39.
 - [x] Added the read-only local dashboard (`jarvis dashboard`): snapshots, changes, outcomes, alerts, monitor state, task health, launcher activity, JSON/API, loopback-only, escaped text, and 9 tests; 340 tests pass.
 - [x] Added dashboard follow-ups: server-rendered SVG price path, `?window=12|24|48|all` filter, keyboard-focusable tables, sticky first column, mobile scroll hint, and wrapped verdicts; 341 tests pass.

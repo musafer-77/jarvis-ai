@@ -4,6 +4,13 @@ Kept in repo root. Updated every session/feature. (The `handoff` skill's temp co
 
 ---
 
+## Start here (new session)
+- **No active coding slice.** The last completed feature is the read-only dashboard diagnostics panel (ADR-047/ADR-048); it is committed and verified.
+- Recent commits: `914c533` feature, `5ec98bf` review fixes, followed by docs syncs. Check `git log --oneline -5` and `git status --short` before acting.
+- Current suite: `528 passed`; run `.\scripts\check.ps1` before changing code.
+- Read in this order: `AGENTS.md` rules -> `PROGRESS.md` pickup block -> this file's "Current state" -> `TODO.md` "Now".
+- Do not start a new slice without user confirmation. Open candidates are listed under "Next action"; candlesticks still require a new OHLC source/cache and license review.
+
 ## Session bootstrap
 Read in this order: `AGENTS.md` -> `PROJECT_MASTER.md` -> `PROGRESS.md` -> `HANDOFF.md` -> `TODO.md` -> `ARCHITECTURE.md` -> `DECISIONS.md` -> `OPEN_QUESTIONS.md`.
 

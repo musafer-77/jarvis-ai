@@ -4,6 +4,9 @@ Append-only. Newest under "Unreleased".
 
 ## Unreleased
 
+### 2026-12-14 - Session pickup refresh
+- Added explicit "Start here" and "Pickup" blocks to `HANDOFF.md` and `PROGRESS.md`, plus no-active-slice notes in `TODO.md`, `TASKS.md`, and `ROADMAP.md`, so a new session can verify the clean state, current test count, recent commits, and approval boundary before acting.
+
 ### 2026-12-13 - Read-only decision diagnostics
 - Added `review diagnostics [--limit] [--format text|json] [--json]`, a read-only command that explains why saved snapshots produced `WAIT`/`NO CLEAR DIRECTION`. It reads history only, never constructs a provider, fetches, saves, or changes decisions.
 - Added deterministic blocker classification and decision-gate pass rates over saved payloads: data quality, calendar, blackout, required macro, macro inverse conflict, volatility/regime, technical direction, weekly opposition, and the final directional call.
