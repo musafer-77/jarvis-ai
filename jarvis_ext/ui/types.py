@@ -16,6 +16,7 @@ from jarvis_ext.history.types import (
     SnapshotOutcome,
 )
 from jarvis_ext.monitor.config import MonitorConfig
+from jarvis_ext.monitor.health import MonitorHealth
 from jarvis_ext.monitor.schedule import ScheduleDecision
 from jarvis_ext.monitor.state import MonitorState
 from jarvis_ext.review.diagnostics import DecisionDiagnosticsReport
@@ -111,6 +112,7 @@ class DashboardData:
     alerts: AlertOverview
     monitor_state: MonitorState
     decision: ScheduleDecision
+    monitor_health: MonitorHealth | None = None
     outcome_analytics: tuple[OutcomeAnalytics, ...] = ()
     diagnostics: DecisionDiagnosticsReport | None = None
     synthesis: MasterSynthesis | None = None
@@ -189,6 +191,11 @@ class DashboardData:
             "monitor": {
                 "state": self.monitor_state.to_dict(),
                 "decision": self.decision.to_dict(),
+                "health": (
+                    self.monitor_health.to_dict()
+                    if self.monitor_health is not None
+                    else None
+                ),
             },
             "tasks": [task.to_dict() for task in self.tasks],
             "activity": [entry.to_dict() for entry in self.activity],

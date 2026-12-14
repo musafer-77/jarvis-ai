@@ -4,6 +4,14 @@ Append-only. Newest under "Unreleased".
 
 ## Unreleased
 
+### 2026-12-14 - Monitor health and staleness alerts
+- Added `jarvis_ext/monitor/health.py`: deterministic `ok`/`stale`/`erroring`/`closed`/`unknown`/`disabled` status, six-hour stale detection, three-consecutive-error trigger, and synthetic operational alerts with breach-episode fingerprints.
+- Extended monitor state to schema v2 with `consecutive_errors` and `health_breach_since`. A v1 database remains readable and migrates on the next write. Successful fetches reset the error streak and clear the breach; skips preserve both.
+- Added `AlertService.send_system_alert()` and extracted shared dispatch, so health alerts reuse priority routing, per-tier cooldowns, escalation, pending retries, and delivery state without changing snapshot alert policy.
+- Added `[health]` config (`enabled`, `stale_after_hours=6`, `after_consecutive_errors=3`, `recovery_notice`) to both runtime profiles, health output in `monitor status`/`monitor run` JSON and text, and a read-only dashboard health badge with age, error streak, and last-error text.
+- Market-closed periods suppress health alerts; budget/interval skips still evaluate health so a blind open-market monitor is reported. Fetch failures alert before re-raising, and alerting failures on that path do not mask the original error. Health alerts never touch `gold_snapshot_v5`, bias, confidence, WAIT behavior, or trade execution.
+- Added evaluator, episode/fingerprint, redaction, runner outage/recovery/skip, v1 migration, config, CLI, and dashboard tests; 543 tests pass; ruff and compileall clean. ADR-049.
+
 ### 2026-12-14 - Freshness pass + pipeline verification
 - Produced snapshot #87 via `monitor run`: XAU/USD `no_clear_direction/low`, 3 changes vs #86, generated `2026-12-14T01:01:51+00:00`. Monitor recovered from the transient Twelve Data timeout at `00:45:44Z`; last success is now `2026-12-14T01:01:50Z`, 1 run and 4/700 credits today, back to the interval cadence.
 - Refreshed outcomes with `review outcomes --limit 500 --horizons 1,5,10,20 --save`: 348 rows across 87 snapshots (86 complete `+1d`, 1 pending; 38 complete `+5d`, 49 pending; all `+10d`/`+20d` pending; 0 unavailable).

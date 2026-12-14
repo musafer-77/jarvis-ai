@@ -50,3 +50,10 @@ normal_cooldown_minutes = 720
 info_cooldown_minutes = 1440
 escalate_after_suppressions = 3
 escalation_floor_minutes = 120
+
+[health]
+# Alert when an open market has no fresh snapshot or repeated fetch errors.
+enabled = true
+stale_after_hours = 6
+after_consecutive_errors = 3
+recovery_notice = true

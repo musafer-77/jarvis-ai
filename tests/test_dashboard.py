@@ -4,7 +4,7 @@ import json
 import urllib.error
 import urllib.request
 from dataclasses import replace
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 import pytest
@@ -649,7 +649,37 @@ def test_load_dashboard_assembles_local_state(tmp_path: Path) -> None:
     assert data.alerts.conditions[0].record_id == 2
     assert data.monitor_state.runs_today == 1
     assert data.decision.session in ("open", "closed")
+    assert data.monitor_health is not None
+    assert data.monitor_health.status == "ok"
+    assert data.to_dict()["monitor"]["health"]["status"] == "ok"
     assert data.warnings == ()
+
+
+def test_dashboard_exposes_and_renders_stale_monitor_health(
+    tmp_path: Path,
+) -> None:
+    history, alert_store, monitor = _seed(tmp_path)
+    monitor.record_success(NOW - timedelta(hours=7), "seed", 4)
+    data = load_dashboard(
+        config_path=CONFIG_PATH,
+        history_store=history,
+        alert_store=alert_store,
+        monitor_state_store=monitor,
+        now=lambda: NOW,
+        task_loader=lambda: (),
+        activity_loader=lambda: (),
+        explanation_loader=lambda: None,
+        cot_loader=lambda: None,
+    )
+
+    assert data.monitor_health is not None
+    assert data.monitor_health.status == "stale"
+    assert data.monitor_health.alertable is True
+    assert data.to_dict()["monitor"]["health"]["alertable"] is True
+    text = render_dashboard(data)
+    assert "Monitor" in text
+    assert "stale" in text
+    assert "last success 7.0h ago" in text
 
 
 def test_load_dashboard_keeps_partial_data_when_tasks_fail(

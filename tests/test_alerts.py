@@ -321,6 +321,41 @@ def test_service_retries_pending_delivery(tmp_path) -> None:
     assert state.pending_count() == 0
 
 
+def test_service_sends_system_alert_with_priority_routing(tmp_path) -> None:
+    log = _Sink("log")
+    telegram = _Sink("telegram")
+    service = AlertService(
+        AlertPolicy(),
+        AlertStateStore(tmp_path / "state.sqlite3"),
+        (log, telegram),
+        now=lambda: NOW,
+    )
+    alert = Alert(
+        fingerprint="system:health",
+        severity="high",
+        title="System alert",
+        body="Operational only.",
+        record_id=None,
+        generated_at=NOW.isoformat(),
+    )
+
+    outage = service.send_system_alert(alert)
+    repeat = service.send_system_alert(alert)
+    recovery = service.send_system_alert(
+        replace(alert, fingerprint="system:recovered", priority="info"),
+        allow_escalation=False,
+    )
+
+    assert outage.alert is not None
+    assert len(log.sent) == 2
+    assert len(telegram.sent) == 1
+    assert repeat.suppressed == "cooldown"
+    assert recovery.alert is not None
+    assert recovery.alert.priority == "info"
+    assert log.sent[-1].priority == "info"
+    assert len(telegram.sent) == 1
+
+
 def test_policy_maps_change_severity_to_priority() -> None:
     policy = AlertPolicy(AlertParameters(min_severity="low"))
 

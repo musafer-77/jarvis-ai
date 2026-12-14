@@ -34,10 +34,12 @@ from jarvis_ext.history import (
 )
 from jarvis_ext.monitor import (
     MonitorError,
+    MonitorHealth,
     MonitorState,
     MonitorStateStore,
     SchedulingPolicy,
     default_monitor_state_path,
+    evaluate_monitor_health,
     load_monitor_config,
 )
 from jarvis_ext.review.analytics import analyze_outcomes
@@ -187,6 +189,18 @@ def load_dashboard(
         raise DashboardError(
             f"monitor schedule could not be evaluated: {exc}"
         ) from exc
+    monitor_health: MonitorHealth | None
+    try:
+        monitor_health = evaluate_monitor_health(
+            now=generated_at,
+            state=monitor,
+            session=decision.session,
+            params=config.health.health_parameters(),
+            schedule_reason=decision.reason,
+        )
+    except ValueError as exc:
+        warnings.append(f"Monitor health is unavailable: {exc}")
+        monitor_health = None
 
     tasks = _build_tasks(task_loader, warnings)
     activity = _build_activity(activity_loader, warnings)
@@ -210,6 +224,7 @@ def load_dashboard(
         alerts=alerts,
         monitor_state=monitor,
         decision=decision,
+        monitor_health=monitor_health,
         tasks=tasks,
         activity=activity,
         warnings=tuple(warnings),

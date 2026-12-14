@@ -650,7 +650,9 @@ def _cmd_monitor_run(args: argparse.Namespace) -> int:
 
     if result.skipped or result.snapshot is None:
         _print_schedule(result.decision, checked=args.check)
-        return 0
+        _print_monitor_health(result.health)
+        _report_alerts(result.health_alert)
+        return 0 if _monitor_ok(result) else 1
 
     print(render_text(result.snapshot), end="")
     if result.saved is None:
@@ -668,8 +670,23 @@ def _cmd_monitor_run(args: argparse.Namespace) -> int:
             f"snapshot already saved as #{result.saved.id}",
             file=sys.stderr,
         )
+    _report_alerts(result.health_alert)
     _report_alerts(result.alerts)
     return 0 if _monitor_ok(result) else 1
+
+
+def _print_monitor_health(health: object | None) -> None:
+    if health is None:
+        return
+    age = getattr(health, "age_hours", None)
+    age_text = f"{age:.1f}h" if age is not None else "unknown"
+    print(
+        f"monitor health: {getattr(health, 'status', 'unknown')} "
+        f"({getattr(health, 'reason', 'unknown')}) "
+        f"session={getattr(health, 'session', 'unknown')} "
+        f"age={age_text} "
+        f"errors={getattr(health, 'consecutive_errors', 0)}"
+    )
 
 
 def _cmd_monitor_status(args: argparse.Namespace) -> int:
@@ -691,6 +708,7 @@ def _cmd_monitor_status(args: argparse.Namespace) -> int:
         MonitorStateStore,
         SchedulingPolicy,
         default_monitor_state_path,
+        evaluate_monitor_health,
         load_monitor_config,
     )
 
@@ -706,10 +724,18 @@ def _cmd_monitor_status(args: argparse.Namespace) -> int:
         monitor_state = MonitorStateStore(
             default_monitor_state_path()
         ).load()
+        now = datetime.now(timezone.utc)
         decision = SchedulingPolicy(config.schedule).evaluate(
-            now=datetime.now(timezone.utc),
+            now=now,
             state=monitor_state,
             latest=latest,
+        )
+        health = evaluate_monitor_health(
+            now=now,
+            state=monitor_state,
+            session=decision.session,
+            params=config.health.health_parameters(),
+            schedule_reason=decision.reason,
         )
     except (
         AlertError,
@@ -735,6 +761,7 @@ def _cmd_monitor_status(args: argparse.Namespace) -> int:
         "schedule": config.schedule.to_dict(),
         "schedule_state": monitor_state.to_dict(),
         "decision": decision.to_dict(),
+        "monitor_health": health.to_dict(),
     }
     if args.format == "json":
         print(json.dumps(payload, ensure_ascii=True, indent=2, default=str))
@@ -765,6 +792,13 @@ def _cmd_monitor_status(args: argparse.Namespace) -> int:
         f"hot={schedule.hot_interval_minutes}m "
         f"budget={schedule.max_credits_per_day}/day"
     )
+    health_config = config.health
+    print(
+        f"Health: {'enabled' if health_config.enabled else 'disabled'} "
+        f"stale_after={health_config.stale_after_hours}h "
+        f"after_errors={health_config.after_consecutive_errors} "
+        f"recovery_notice={health_config.recovery_notice}"
+    )
     print(
         f"Session: {decision.session} | "
         f"due={'yes' if decision.due else 'no'} ({decision.reason}) | "
@@ -788,6 +822,7 @@ def _cmd_monitor_status(args: argparse.Namespace) -> int:
             else ""
         )
     )
+    _print_monitor_health(health)
     print(
         f"Telegram: "
         f"{'enabled' if alerts.telegram_enabled else 'disabled'} "
@@ -817,13 +852,19 @@ def _fmt_time(value: object | None) -> str:
 
 
 def _monitor_ok(result: object) -> bool:
-    alerts = getattr(result, "alerts", None)
-    if alerts is None:
-        return True
-    deliveries = getattr(alerts, "deliveries", ()) + getattr(
-        alerts, "retried", ()
+    reports = (
+        getattr(result, "alerts", None),
+        getattr(result, "health_alert", None),
     )
-    return not any(not item.ok for item in deliveries)
+    for alerts in reports:
+        if alerts is None:
+            continue
+        deliveries = getattr(alerts, "deliveries", ()) + getattr(
+            alerts, "retried", ()
+        )
+        if any(not item.ok for item in deliveries):
+            return False
+    return True
 
 
 def _report_alerts(alerts: object | None) -> None:

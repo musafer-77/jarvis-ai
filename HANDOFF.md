@@ -5,9 +5,9 @@ Kept in repo root. Updated every session/feature. (The `handoff` skill's temp co
 ---
 
 ## Start here (new session)
-- **No active coding slice.** The last completed code feature is the read-only dashboard diagnostics panel (ADR-047/ADR-048); it is committed and verified. A no-code freshness pass on 2026-12-14 produced snapshot #87, 348 outcome rows across 87 snapshots, explanation #87 (`fresh=True`), and the unchanged 2026-12-08 COT report.
-- Recent commits: `a7ae0b4` docs pickup notes, `a7f1526` diagnostics-review docs, `5ec98bf` review fixes, `914c533` feature. Check `git log --oneline -5` and `git status --short` before acting.
-- Current suite: `528 passed`; run `.\scripts\check.ps1` before changing code.
+- **No active coding slice.** The last completed code feature is monitor health/staleness alerting (ADR-049); it is implemented and verified. Open-market stale snapshots (6h) and three consecutive fetch errors now produce operational alerts, with one recovery notice per breach; `monitor status` and the dashboard expose the same health state read-only.
+- Recent commits: monitor health alerting (this slice), `d0c2c9f` freshness docs, `a7ae0b4` docs pickup notes, `a7f1526` diagnostics-review docs, `5ec98bf` review fixes, `914c533` dashboard diagnostics. Check `git log --oneline -5` and `git status --short` before acting.
+- Current suite: `543 passed`; run `.\scripts\check.ps1` before changing code.
 - Read in this order: `AGENTS.md` rules -> `PROGRESS.md` pickup block -> this file's "Current state" -> `TODO.md` "Now".
 - Do not start a new slice without user confirmation. Open candidates are listed under "Next action"; candlesticks still require a new OHLC source/cache and license review. The latest explanation cited no `[S#]` sources (0 unknown, 17 uncited), which is a follow-up candidate, not a blocking failure.
 
@@ -20,7 +20,7 @@ Before changing code, verify the current state:
 .\scripts\check.ps1
 ```
 
-Expected: `528 passed`, ruff clean, compileall clean. The script sets `PYTHONPATH`, compiles, lints, and runs pytest. `python -m pytest tests -q` is also valid; the vendored `openjarvis` tests need optional dependencies that are not installed, so keep the test path scoped to `tests/`.
+Expected: `543 passed`, ruff clean, compileall clean. The script sets `PYTHONPATH`, compiles, lints, and runs pytest. `python -m pytest tests -q` is also valid; the vendored `openjarvis` tests need optional dependencies that are not installed, so keep the test path scoped to `tests/`.
 
 Live health:
 

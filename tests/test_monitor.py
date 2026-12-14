@@ -128,6 +128,10 @@ def test_monitor_config_defaults_and_sections(tmp_path) -> None:
     assert missing.alerts.telegram_enabled is False
     assert missing.schedule.enabled is True
     assert missing.schedule.base_interval_minutes == 30
+    assert missing.health.enabled is True
+    assert missing.health.stale_after_hours == 6
+    assert missing.health.after_consecutive_errors == 3
+    assert missing.health.recovery_notice is True
 
     path = tmp_path / "jarvis.toml"
     path.write_text(
@@ -145,7 +149,12 @@ def test_monitor_config_defaults_and_sections(tmp_path) -> None:
         "log_min_priority = \"normal\"\n"
         "telegram_min_priority = \"critical\"\n"
         "high_cooldown_minutes = 60\n"
-        "escalate_after_suppressions = 5\n",
+        "escalate_after_suppressions = 5\n"
+        "[health]\n"
+        "enabled = false\n"
+        "stale_after_hours = 4\n"
+        "after_consecutive_errors = 2\n"
+        "recovery_notice = false\n",
         encoding="utf-8",
     )
     config = load_monitor_config(path)
@@ -159,6 +168,10 @@ def test_monitor_config_defaults_and_sections(tmp_path) -> None:
     assert config.schedule.base_interval_minutes == 45
     assert config.schedule.hot_interval_minutes == 15
     assert config.alerts.telegram_enabled is True
+    assert config.health.enabled is False
+    assert config.health.stale_after_hours == 4
+    assert config.health.after_consecutive_errors == 2
+    assert config.health.recovery_notice is False
 
 
 def test_monitor_config_rejects_unknown_key(tmp_path) -> None:
@@ -174,6 +187,14 @@ def test_monitor_config_rejects_unknown_schedule_key(tmp_path) -> None:
     path.write_text("[schedule]\nheartbeat = 5\n", encoding="utf-8")
 
     with pytest.raises(ValueError, match="unknown \\[schedule\\] key"):
+        load_monitor_config(path)
+
+
+def test_monitor_config_rejects_unknown_health_key(tmp_path) -> None:
+    path = tmp_path / "jarvis.toml"
+    path.write_text("[health]\nwebhook = true\n", encoding="utf-8")
+
+    with pytest.raises(ValueError, match="unknown \\[health\\] key"):
         load_monitor_config(path)
 
 
@@ -278,6 +299,82 @@ def test_monitor_runner_records_timeout_and_backs_off(tmp_path) -> None:
     assert check.decision.reason == "error_backoff"
 
 
+def test_monitor_runner_alerts_after_consecutive_errors(tmp_path) -> None:
+    runner, _, sink, _ = _runner(tmp_path, _Snapshot())
+    runner._snapshot_builder = _TimeoutSnapshotBuilder()
+
+    for _ in range(3):
+        with pytest.raises(PriceError, match="timed out"):
+            runner.run()
+
+    assert len(sink.sent) == 1
+    assert sink.sent[0].title.startswith("JARVIS monitor erroring")
+    state = runner._state_store.load()  # type: ignore[union-attr]
+    assert state.consecutive_errors == 3
+    assert state.health_breach_since is not None
+
+    check = runner.run(check=True)
+    assert check.health is not None
+    assert check.health.status == "erroring"
+    assert len(sink.sent) == 1
+
+    with pytest.raises(PriceError, match="timed out"):
+        runner.run()
+    assert len(sink.sent) == 1
+
+    runner._snapshot_builder = _SnapshotBuilder(_Snapshot())
+    recovered = runner.run()
+
+    assert recovered.health is not None
+    assert recovered.health.status == "ok"
+    assert recovered.health_alert is not None
+    assert recovered.health_alert.alert is not None
+    assert recovered.health_alert.alert.title == "JARVIS monitor recovered"
+    assert recovered.health_alert.alert.priority == "info"
+    assert len(sink.sent) == 2
+    state = runner._state_store.load()  # type: ignore[union-attr]
+    assert state.consecutive_errors == 0
+    assert state.health_breach_since is None
+
+
+def test_monitor_runner_alerts_stale_when_budget_blocks_fetch(
+    tmp_path,
+) -> None:
+    now = datetime(2026, 12, 4, 12, 0, tzinfo=timezone.utc)
+    store = SnapshotStore(tmp_path / "history.sqlite3")
+    state_store = MonitorStateStore(tmp_path / "monitor_state.sqlite3")
+    state_store.record_success(now - timedelta(hours=7), "seed", 700)
+    sink = _Sink()
+    service = AlertService(
+        AlertPolicy(AlertParameters(min_severity="high")),
+        AlertStateStore(tmp_path / "state.sqlite3"),
+        (sink,),
+        now=lambda: now,
+    )
+    builder = _SnapshotBuilder(_Snapshot())
+    runner = MonitorRunner(
+        MonitorConfig(monitor=MonitorParameters()),
+        snapshot_builder=builder,
+        history_store=store,
+        alert_service=service,
+        state_store=state_store,
+        now=lambda: now,
+    )
+
+    result = runner.run()
+
+    assert result.skipped is True
+    assert result.decision is not None
+    assert result.decision.reason == "budget"
+    assert not builder.calls
+    assert result.health is not None
+    assert result.health.status == "stale"
+    assert result.health_alert is not None
+    assert result.health_alert.alert is not None
+    assert sink.sent[0].title.startswith("JARVIS monitor stale")
+    assert state_store.load().health_breach_since == now
+
+
 def test_monitor_cli_json(monkeypatch, capsys, tmp_path) -> None:
     monkeypatch.setenv(
         "JARVIS_SNAPSHOT_DB", str(tmp_path / "history.sqlite3")
@@ -304,6 +401,8 @@ def test_monitor_cli_json(monkeypatch, capsys, tmp_path) -> None:
     assert payload["created"] is True
     assert payload["saved"]["id"] == 1
     assert payload["snapshot"]["bias"] == "buy_bias"
+    assert payload["health"]["status"] == "ok"
+    assert payload["health_alert"] is None
 
 
 def test_monitor_cli_dry_run_writes_nothing(monkeypatch, capsys, tmp_path) -> None:
@@ -425,6 +524,8 @@ def test_monitor_cli_status_after_run(monkeypatch, capsys, tmp_path) -> None:
     assert payload["history"]["count"] == 1
     assert payload["history"]["latest"]["id"] == 1
     assert payload["alerts"]["pending"] == 0
+    assert payload["monitor_health"]["status"] == "ok"
+    assert payload["monitor_health"]["consecutive_errors"] == 0
 
 
 def test_alert_path_rejects_repository(monkeypatch) -> None:

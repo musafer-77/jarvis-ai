@@ -13,7 +13,8 @@ from jarvis_ext.monitor._time import as_utc as _as_utc
 from jarvis_ext.monitor._time import iso_utc as _iso
 from jarvis_ext.monitor.errors import MonitorError
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
+_UNSET = object()
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS monitor_state (
     id INTEGER PRIMARY KEY CHECK (id = 1),
@@ -25,7 +26,9 @@ CREATE TABLE IF NOT EXISTS monitor_state (
     last_reason TEXT,
     last_error TEXT,
     runs_today INTEGER NOT NULL DEFAULT 0,
-    credits_today INTEGER NOT NULL DEFAULT 0
+    credits_today INTEGER NOT NULL DEFAULT 0,
+    consecutive_errors INTEGER NOT NULL DEFAULT 0,
+    health_breach_since TEXT
 )
 """
 
@@ -41,6 +44,8 @@ class MonitorState:
     last_error: str | None = None
     runs_today: int = 0
     credits_today: int = 0
+    consecutive_errors: int = 0
+    health_breach_since: datetime | None = None
 
     def to_dict(self) -> dict[str, object]:
         return {
@@ -53,6 +58,8 @@ class MonitorState:
             "last_error": self.last_error,
             "runs_today": self.runs_today,
             "credits_today": self.credits_today,
+            "consecutive_errors": self.consecutive_errors,
+            "health_breach_since": _iso(self.health_breach_since),
         }
 
 
@@ -77,6 +84,12 @@ class MonitorStateStore:
             last_error=_optional_text(row["last_error"]),
             runs_today=int(row["runs_today"]),
             credits_today=int(row["credits_today"]),
+            consecutive_errors=int(
+                _row_value(row, "consecutive_errors", 0)
+            ),
+            health_breach_since=_parse_optional(
+                _row_value(row, "health_breach_since")
+            ),
         )
 
     def record_success(
@@ -102,9 +115,17 @@ class MonitorStateStore:
             last_error=state.last_error,
             runs_today=runs + 1,
             credits_today=total + credits,
+            consecutive_errors=0,
+            health_breach_since=None,
         )
 
-    def record_skip(self, now: datetime, reason: str) -> MonitorState:
+    def record_skip(
+        self,
+        now: datetime,
+        reason: str,
+        *,
+        health_breach_since: datetime | None | object = _UNSET,
+    ) -> MonitorState:
         state = self.load()
         day = _as_utc(now).date().isoformat()
         runs, total = _rollover(state, day)
@@ -118,6 +139,8 @@ class MonitorStateStore:
             last_error=state.last_error,
             runs_today=runs,
             credits_today=total,
+            consecutive_errors=state.consecutive_errors,
+            health_breach_since=_breach_value(state, health_breach_since),
         )
 
     def record_error(
@@ -125,6 +148,8 @@ class MonitorStateStore:
         now: datetime,
         reason: str,
         error: str,
+        *,
+        health_breach_since: datetime | None | object = _UNSET,
     ) -> MonitorState:
         state = self.load()
         day = _as_utc(now).date().isoformat()
@@ -139,6 +164,8 @@ class MonitorStateStore:
             last_error=error,
             runs_today=runs,
             credits_today=total,
+            consecutive_errors=state.consecutive_errors + 1,
+            health_breach_since=_breach_value(state, health_breach_since),
         )
 
     def _write(
@@ -153,6 +180,8 @@ class MonitorStateStore:
         last_error: str | None,
         runs_today: int,
         credits_today: int,
+        consecutive_errors: int,
+        health_breach_since: datetime | None,
     ) -> MonitorState:
         if not last_reason.strip():
             raise ValueError("monitor reason must not be empty.")
@@ -163,8 +192,9 @@ class MonitorStateStore:
                     INSERT INTO monitor_state (
                         id, day, last_attempt_at, last_success_at,
                         last_error_at, last_skip_at, last_reason, last_error,
-                        runs_today, credits_today
-                    ) VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                        runs_today, credits_today, consecutive_errors,
+                        health_breach_since
+                    ) VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                     ON CONFLICT(id) DO UPDATE SET
                         day = excluded.day,
                         last_attempt_at = excluded.last_attempt_at,
@@ -174,7 +204,9 @@ class MonitorStateStore:
                         last_reason = excluded.last_reason,
                         last_error = excluded.last_error,
                         runs_today = excluded.runs_today,
-                        credits_today = excluded.credits_today
+                        credits_today = excluded.credits_today,
+                        consecutive_errors = excluded.consecutive_errors,
+                        health_breach_since = excluded.health_breach_since
                     """,
                     (
                         day,
@@ -186,6 +218,8 @@ class MonitorStateStore:
                         last_error,
                         runs_today,
                         credits_today,
+                        consecutive_errors,
+                        _iso(health_breach_since),
                     ),
                 )
         except sqlite3.Error as exc:
@@ -262,13 +296,44 @@ class MonitorStateStore:
 
     def _ensure_schema(self, conn: sqlite3.Connection) -> None:
         version = int(conn.execute("PRAGMA user_version").fetchone()[0])
-        if version not in (0, SCHEMA_VERSION):
+        if version not in (0, 1, SCHEMA_VERSION):
             raise MonitorError(
                 f"monitor state schema version {version} is not supported."
             )
         conn.execute(_SCHEMA)
-        if version == 0:
+        columns = {
+            str(row[1])
+            for row in conn.execute("PRAGMA table_info(monitor_state)")
+        }
+        if "consecutive_errors" not in columns:
+            conn.execute(
+                "ALTER TABLE monitor_state ADD COLUMN "
+                "consecutive_errors INTEGER NOT NULL DEFAULT 0"
+            )
+        if "health_breach_since" not in columns:
+            conn.execute(
+                "ALTER TABLE monitor_state ADD COLUMN "
+                "health_breach_since TEXT"
+            )
+        if version < SCHEMA_VERSION:
             conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
+
+
+def _breach_value(
+    state: MonitorState,
+    value: datetime | None | object,
+) -> datetime | None:
+    if value is _UNSET:
+        return state.health_breach_since
+    return value  # type: ignore[return-value]
+
+
+def _row_value(
+    row: sqlite3.Row,
+    key: str,
+    default: object | None = None,
+) -> object | None:
+    return row[key] if key in row.keys() else default
 
 
 def _rollover(state: MonitorState, day: str) -> tuple[int, int]:

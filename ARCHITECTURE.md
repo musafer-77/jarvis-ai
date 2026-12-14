@@ -77,10 +77,11 @@ jarvis_ext/
   alerts/sinks.py        # JSONL log sink + optional Telegram sink
   alerts/paths.py        # default state/log paths + env overrides + repo guard
   alerts/service.py      # routing, escalation, delivery, and retries
-  monitor/config.py      # [monitor]/[schedule]/[alerts] TOML parsing + validation
-  monitor/runner.py      # MonitorRunner: due gate, build, save, detect, alert
+  monitor/config.py      # [monitor]/[schedule]/[health]/[alerts] TOML parsing + validation
+  monitor/runner.py      # MonitorRunner: due gate, health, build, save, detect, alert
   monitor/schedule.py    # deterministic session/event/budget due policy
-  monitor/state.py       # SQLite monitor state (runs/credits/last success/error)
+  monitor/health.py      # deterministic health/staleness + synthetic operational alerts
+  monitor/state.py       # SQLite monitor state schema v2 (runs/credits/errors/breach)
   monitor/paths.py       # default monitor-state DB path + env override + repo guard
   monitor/errors.py      # MonitorError
   ui/types.py            # read-only DashboardData/AlertOverview/TaskHealth/ActivityEntry
@@ -272,11 +273,12 @@ fetch: first run is due; confirmed high-impact USD events create a 120-minute be
 window at 15-minute cadence; Friday 17:00 ET through Sunday 18:00 ET and the daily 17:00-18:00 ET
 break are closed; the base cadence is 30 minutes; stale data (6h) and transient errors (15-minute
 retry) are handled; a 700-credit daily budget gates the remaining open-market runs. State is local SQLite
-(`monitor_state.sqlite3`) with runs, credits, and last attempt/success/error. `--check` reports
-without fetching; `--force` ignores interval/session; `--ignore-budget` bypasses the cap;
+(`monitor_state.sqlite3`) with schema v2: runs, credits, last attempt/success/error, a
+consecutive-error streak, and the current health-breach start. `--check` reports without
+fetching; `--force` ignores interval/session; `--ignore-budget` bypasses the cap;
 `--dry-run`/`--check` never write state. `monitor status` is offline and reports configuration,
-session/due/next due, runs, credits, last attempt/success/error, history, pending deliveries,
-alert conditions, and the last send. The Windows Task Scheduler script registers the monitor
+session/due/next due, runs, credits, last attempt/success/error, monitor health, history, pending
+deliveries, alert conditions, and the last send. The Windows Task Scheduler script registers the monitor
 launcher at logon and every 15 minutes with `StartWhenAvailable` and `IgnoreNew`; catch-up after
 sleep is delegated to Task Scheduler. The registered monitor task was re-registered on 2026-12-08
 through `pythonw.exe`, so heartbeats do not open a console window; launcher output goes to
@@ -298,9 +300,18 @@ above `[alerts].min_severity` (default `high`). Low/medium/high change severity 
 `critical`. The local JSONL log accepts `info` and above by default; Telegram accepts `high` and
 above. Each fingerprint has per-tier cooldowns of 60/360/720/1440 minutes. After three cooldown
 suppressions, a persistent fingerprint escalates one tier with a 120-minute floor, capped at
-`critical`; there are no recovery notices. Delivery state is local SQLite schema v2 with per-sink,
-per-priority pending/sent rows and `alert_conditions`; v1 migrates on the next write, and read-only
-status can still inspect v1. A failed delivery never blocks the local log or changes a snapshot decision.
+`critical`; snapshot alerts have no recovery notices. Monitor health adds a separate operational
+alert path: `jarvis_ext/monitor/health.py` reports `ok`/`stale`/`erroring`/`closed`/`unknown`/
+`disabled`; in an open session it alerts after six stale hours or three consecutive fetch errors,
+and market-closed wins over both. Health alerts use synthetic `Alert` records through
+`AlertService.send_system_alert()` and reuse the same routing, cooldown, escalation, and retry
+state. Fingerprints include the status and breach start, so each outage episode alerts once, may
+escalate once, and does not block later episodes. A successful fetch after a breach emits one
+`info` recovery notice (local log only by default). `[health]` configures enablement, stale hours,
+the consecutive-error threshold, and recovery notices. Delivery state is local SQLite schema v2
+with per-sink, per-priority pending/sent rows and `alert_conditions`; v1 migrates on the next
+write, and read-only status can still inspect v1. Monitor-state v1 is readable and migrates to v2
+on the next write. A failed delivery never blocks the local log or changes a snapshot decision.
 Alerts are notification-only: they never change bias, confidence, `missing`, or WAIT behavior,
 and they never imply causality or execute trades.
 

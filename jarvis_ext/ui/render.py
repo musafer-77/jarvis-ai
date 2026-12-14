@@ -1415,8 +1415,43 @@ def _health_panel(data: DashboardData) -> str:
         "Scheduled task health",
     )
     state = data.monitor_state
-    monitor = (
+    health = data.monitor_health
+    health_status = health.status if health is not None else "unknown"
+    health_class = {
+        "ok": "positive",
+        "stale": "negative",
+        "erroring": "negative",
+        "unknown": "warning",
+    }.get(health_status, "neutral")
+    health_age = (
+        f"{health.age_hours:.1f}h"
+        if health is not None and health.age_hours is not None
+        else "unknown"
+    )
+    health_reason = health.reason if health is not None else "unavailable"
+    health_errors = (
+        health.consecutive_errors if health is not None else 0
+    )
+    health_last_error = (
+        health.last_error
+        if health is not None and health.last_error
+        else "none"
+    )
+    health_block = (
         '<div class="metric-row">'
+        f'<div><span>Monitor</span><strong><span class="badge '
+        f'{health_class}">{_e(health_status)}</span> '
+        f"{_e(health_reason)}</strong></div>"
+        f"<div><span>Age</span><strong>{_e(health_age)}</strong></div>"
+        f"<div><span>Consecutive errors</span><strong>"
+        f"{health_errors}</strong></div>"
+        f"<div><span>Last error</span><strong>"
+        f"{_e(health_last_error)}</strong></div>"
+        "</div>"
+    )
+    monitor = (
+        health_block
+        + '<div class="metric-row">'
         f"<div><span>Last success</span><strong>"
         f"{_fmt_time(_optional_iso(state.last_success_at))}</strong></div>"
         f"<div><span>Last attempt</span><strong>"

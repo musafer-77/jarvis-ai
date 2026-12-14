@@ -13,6 +13,7 @@ from jarvis_ext.alerts.types import (
     AlertPriority,
     AlertSeverity,
 )
+from jarvis_ext.monitor.health import HealthParameters
 from jarvis_ext.monitor.schedule import ScheduleParameters
 
 try:
@@ -112,10 +113,30 @@ class AlertSettings:
 
 
 @dataclass(frozen=True, slots=True)
+class HealthSettings:
+    enabled: bool = True
+    stale_after_hours: int = 6
+    after_consecutive_errors: int = 3
+    recovery_notice: bool = True
+
+    def __post_init__(self) -> None:
+        self.health_parameters()
+
+    def health_parameters(self) -> HealthParameters:
+        return HealthParameters(
+            enabled=self.enabled,
+            stale_after_hours=self.stale_after_hours,
+            after_consecutive_errors=self.after_consecutive_errors,
+            recovery_notice=self.recovery_notice,
+        )
+
+
+@dataclass(frozen=True, slots=True)
 class MonitorConfig:
     monitor: MonitorParameters = MonitorParameters()
     alerts: AlertSettings = AlertSettings()
     schedule: ScheduleParameters = ScheduleParameters()
+    health: HealthSettings = HealthSettings()
 
     def to_dict(self) -> dict[str, object]:
         return asdict(self)
@@ -134,10 +155,12 @@ def load_monitor_config(path: str | Path) -> MonitorConfig:
     monitor = _parse_monitor(data.get("monitor", {}))
     alerts = _parse_alerts(data.get("alerts", {}))
     schedule = _parse_schedule(data.get("schedule", {}))
+    health = _parse_health(data.get("health", {}))
     return MonitorConfig(
         monitor=monitor,
         alerts=alerts,
         schedule=schedule,
+        health=health,
     )
 
 
@@ -332,6 +355,45 @@ def _parse_schedule(value: object) -> ScheduleParameters:
     )
 
 
+def _parse_health(value: object) -> HealthSettings:
+    if value is None:
+        return HealthSettings()
+    if not isinstance(value, dict):
+        raise ValueError("[health] must be a table.")
+    _reject_unknown(
+        value,
+        {
+            "enabled",
+            "stale_after_hours",
+            "after_consecutive_errors",
+            "recovery_notice",
+        },
+        "health",
+    )
+    defaults = HealthSettings()
+    return HealthSettings(
+        enabled=_boolean(value, "enabled", defaults.enabled, "health"),
+        stale_after_hours=_integer(
+            value,
+            "stale_after_hours",
+            defaults.stale_after_hours,
+            "health",
+        ),
+        after_consecutive_errors=_integer(
+            value,
+            "after_consecutive_errors",
+            defaults.after_consecutive_errors,
+            "health",
+        ),
+        recovery_notice=_boolean(
+            value,
+            "recovery_notice",
+            defaults.recovery_notice,
+            "health",
+        ),
+    )
+
+
 def _reject_unknown(
     value: dict[str, Any],
     allowed: set[str],
@@ -401,6 +463,7 @@ def _priority(
 
 __all__ = [
     "AlertSettings",
+    "HealthSettings",
     "MonitorConfig",
     "MonitorParameters",
     "ScheduleParameters",

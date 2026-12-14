@@ -58,11 +58,48 @@ class AlertService:
         )
         if alert is None:
             return AlertReport(alert=None, retried=retried)
+        return self._dispatch(
+            alert,
+            retried=retried,
+            rerender=lambda priority: self._with_priority(
+                alert,
+                current,
+                changes,
+                priority,
+            ),
+            allow_escalation=True,
+        )
 
+    def send_system_alert(
+        self,
+        alert: Alert,
+        *,
+        allow_escalation: bool = True,
+    ) -> AlertReport:
+        self._state.ensure_schema()
+        retried = self.retry_pending()
+        return self._dispatch(
+            alert,
+            retried=retried,
+            rerender=lambda priority: replace(
+                alert,
+                priority=priority,
+            ),
+            allow_escalation=allow_escalation,
+        )
+
+    def _dispatch(
+        self,
+        alert: Alert,
+        *,
+        retried: tuple[DeliveryResult, ...],
+        rerender: Callable[[AlertPriority], Alert],
+        allow_escalation: bool,
+    ) -> AlertReport:
         now = self._now()
         condition = self._state.condition(alert.fingerprint)
         priority = self._effective_priority(alert.priority, condition)
-        alert = replace(alert, priority=priority)
+        alert = rerender(priority)
         last_sent_at = self._state.last_sent_at(
             alert.fingerprint,
             priority,
@@ -71,7 +108,7 @@ class AlertService:
             suppressed_count = (
                 condition.suppressed_count if condition else 0
             ) + 1
-            if self._should_escalate(
+            if allow_escalation and self._should_escalate(
                 condition,
                 suppressed_count,
                 now,
@@ -79,12 +116,7 @@ class AlertService:
                 last_sent_at,
             ):
                 escalated = next_priority(priority)
-                alert = self._with_priority(
-                    alert,
-                    current,
-                    changes,
-                    escalated,
-                )
+                alert = rerender(escalated)
                 self._state.record_escalated(alert, escalated, now)
                 deliveries = self._deliver(alert, now)
                 if any(item.ok for item in deliveries):
