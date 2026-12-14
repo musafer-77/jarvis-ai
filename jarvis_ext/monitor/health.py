@@ -2,12 +2,12 @@
 
 from __future__ import annotations
 
-import re
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Literal
 
 from jarvis_ext.alerts.types import Alert, AlertPriority
+from jarvis_ext.monitor._redact import redact_error_text
 from jarvis_ext.monitor._time import as_utc as _as_utc
 from jarvis_ext.monitor._time import iso_utc as _iso
 from jarvis_ext.monitor.state import MonitorState
@@ -20,11 +20,6 @@ MonitorHealthStatus = Literal[
     "unknown",
     "disabled",
 ]
-
-_SECRET_PATTERN = re.compile(
-    r"(?i)\b(apikey|api_key|token|secret)=([^&\s]+)"
-)
-
 
 @dataclass(frozen=True, slots=True)
 class HealthParameters:
@@ -98,7 +93,7 @@ class MonitorHealth:
             "last_success_at": _iso(self.last_success_at),
             "last_error_at": _iso(self.last_error_at),
             "last_attempt_at": _iso(self.last_attempt_at),
-            "last_error": self.last_error,
+            "last_error": redact_error_text(self.last_error),
             "breach_since": _iso(self.breach_since),
             "schedule_reason": self.schedule_reason,
         }
@@ -162,7 +157,7 @@ def evaluate_monitor_health(
         last_success_at=state.last_success_at,
         last_error_at=state.last_error_at,
         last_attempt_at=state.last_attempt_at,
-        last_error=state.last_error,
+        last_error=redact_error_text(state.last_error),
         breach_since=breach_since,
         schedule_reason=schedule_reason,
     )
@@ -202,7 +197,7 @@ def build_recovery_alert(
     settings = params or HealthParameters()
     if not settings.enabled or not settings.recovery_notice:
         return None
-    if health.status != "ok":
+    if health.status not in ("ok", "closed"):
         return None
     moment = _as_utc(now)
     started = _as_utc(breach_since)
@@ -249,7 +244,7 @@ def _health_body(health: MonitorHealth, breach: datetime) -> str:
         f"Age: {_display_age(health.age_hours)}",
         f"Consecutive errors: {health.consecutive_errors}",
         f"Last attempt: {_display_time(health.last_attempt_at)}",
-        f"Last error: {_safe_error(health.last_error)}",
+        f"Last error: {redact_error_text(health.last_error) or 'none'}",
         f"Breach since: {_display_time(breach)}",
     ]
     if health.schedule_reason:
@@ -263,16 +258,6 @@ def _health_body(health: MonitorHealth, breach: datetime) -> str:
         ]
     )
     return "\n".join(lines)
-
-
-def _safe_error(value: str | None) -> str:
-    if not value:
-        return "none"
-    text = _SECRET_PATTERN.sub(r"\1=***", value)
-    text = " ".join(text.split())
-    if len(text) > 240:
-        text = text[:237] + "..."
-    return text
 
 
 def _display_age(value: float | None) -> str:

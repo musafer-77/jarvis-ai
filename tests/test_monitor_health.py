@@ -239,3 +239,45 @@ def test_state_migrates_v1_and_tracks_error_streak(tmp_path: Path) -> None:
     )
     assert recovered.consecutive_errors == 0
     assert recovered.health_breach_since is None
+
+def test_recovery_alert_allows_closed_session_after_breach() -> None:
+    closed = _health(
+        state=MonitorState(last_success_at=NOW, consecutive_errors=0),
+        session="closed",
+    )
+    recovery = build_recovery_alert(
+        closed,
+        now=NOW,
+        breach_since=NOW - timedelta(hours=3),
+    )
+
+    assert recovery is not None
+    assert "Status: closed" in recovery.body
+    assert "Outage duration: 3.0h" in recovery.body
+
+
+def test_health_redacts_error_in_all_health_renderings(tmp_path: Path) -> None:
+    secret = "Bearer abc.def.ghi password=hunter2 api-key=key-123"
+    store = MonitorStateStore(tmp_path / "monitor_state.sqlite3")
+    store.record_success(NOW - timedelta(hours=7), "seed", 0)
+    for _ in range(3):
+        store.record_error(
+            NOW,
+            "error",
+            secret,
+            health_breach_since=NOW,
+        )
+    state = store.load()
+    health = _health(state=state, session="open")
+    alert = build_health_alert(health, now=NOW)
+
+    assert "hunter2" not in (state.last_error or "")
+    assert "abc.def.ghi" not in (state.last_error or "")
+    assert "key-123" not in (state.last_error or "")
+    assert "hunter2" not in str(state.to_dict()["last_error"])
+    assert "hunter2" not in (health.last_error or "")
+    assert "hunter2" not in str(health.to_dict()["last_error"])
+    assert alert is not None
+    assert "hunter2" not in alert.body
+    assert "abc.def.ghi" not in alert.body
+    assert "key-123" not in alert.body

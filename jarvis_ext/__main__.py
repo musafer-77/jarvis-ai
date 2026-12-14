@@ -8,8 +8,12 @@ import os
 import sys
 from dataclasses import asdict
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import jarvis_ext  # noqa: F401
+
+if TYPE_CHECKING:
+    from jarvis_ext.monitor.health import MonitorHealth
 
 _ROOT = Path(__file__).resolve().parent.parent
 _CONFIG_PATH = _ROOT / "config" / "jarvis.toml"
@@ -655,6 +659,7 @@ def _cmd_monitor_run(args: argparse.Namespace) -> int:
         return 0 if _monitor_ok(result) else 1
 
     print(render_text(result.snapshot), end="")
+    _print_monitor_health(result.health)
     if result.saved is None:
         print("dry run: snapshot was not saved.", file=sys.stderr)
     elif result.created:
@@ -675,17 +680,20 @@ def _cmd_monitor_run(args: argparse.Namespace) -> int:
     return 0 if _monitor_ok(result) else 1
 
 
-def _print_monitor_health(health: object | None) -> None:
+def _print_monitor_health(health: MonitorHealth | None) -> None:
     if health is None:
         return
-    age = getattr(health, "age_hours", None)
-    age_text = f"{age:.1f}h" if age is not None else "unknown"
+    age_text = (
+        f"{health.age_hours:.1f}h"
+        if health.age_hours is not None
+        else "unknown"
+    )
     print(
-        f"monitor health: {getattr(health, 'status', 'unknown')} "
-        f"({getattr(health, 'reason', 'unknown')}) "
-        f"session={getattr(health, 'session', 'unknown')} "
+        f"monitor health: {health.status} "
+        f"({health.reason}) "
+        f"session={health.session} "
         f"age={age_text} "
-        f"errors={getattr(health, 'consecutive_errors', 0)}"
+        f"errors={health.consecutive_errors}"
     )
 
 

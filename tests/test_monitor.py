@@ -21,6 +21,7 @@ from jarvis_ext.data.price import PriceError
 from jarvis_ext.history import SnapshotStore
 from jarvis_ext.monitor import (
     MonitorConfig,
+    MonitorError,
     MonitorParameters,
     MonitorRunner,
     MonitorStateStore,
@@ -309,6 +310,7 @@ def test_monitor_runner_alerts_after_consecutive_errors(tmp_path) -> None:
 
     assert len(sink.sent) == 1
     assert sink.sent[0].title.startswith("JARVIS monitor erroring")
+    assert "PriceError: price provider timed out" in sink.sent[0].body
     state = runner._state_store.load()  # type: ignore[union-attr]
     assert state.consecutive_errors == 3
     assert state.health_breach_since is not None
@@ -335,6 +337,21 @@ def test_monitor_runner_alerts_after_consecutive_errors(tmp_path) -> None:
     state = runner._state_store.load()  # type: ignore[union-attr]
     assert state.consecutive_errors == 0
     assert state.health_breach_since is None
+
+
+def test_monitor_runner_preserves_fetch_error_when_state_write_fails(
+    monkeypatch, tmp_path
+) -> None:
+    runner, _, _, _ = _runner(tmp_path, _Snapshot())
+    runner._snapshot_builder = _TimeoutSnapshotBuilder()
+
+    def _fail(*args: object, **kwargs: object) -> None:
+        raise MonitorError("monitor state is unavailable")
+
+    monkeypatch.setattr(runner._state_store, "record_error", _fail)
+
+    with pytest.raises(PriceError, match="timed out"):
+        runner.run()
 
 
 def test_monitor_runner_alerts_stale_when_budget_blocks_fetch(

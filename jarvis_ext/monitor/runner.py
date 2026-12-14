@@ -24,6 +24,7 @@ from jarvis_ext.history import (
     record_from_snapshot,
 )
 from jarvis_ext.monitor.config import MonitorConfig
+from jarvis_ext.monitor.errors import MonitorError
 from jarvis_ext.monitor.health import (
     HealthParameters,
     MonitorHealth,
@@ -171,6 +172,7 @@ class MonitorRunner:
                 outputsize=monitor.outputsize,
             )
         except Exception as exc:
+            error_text = f"{type(exc).__name__}: {exc}"
             health = evaluate_monitor_health(
                 now=now,
                 state=replace(
@@ -178,18 +180,22 @@ class MonitorRunner:
                     consecutive_errors=state.consecutive_errors + 1,
                     last_error_at=now,
                     last_attempt_at=now,
+                    last_error=error_text,
                 ),
                 session=decision.session,
                 params=self._health_params(),
                 schedule_reason=decision.reason,
             )
             if not dry_run:
-                state_store.record_error(
-                    now,
-                    "error",
-                    f"{type(exc).__name__}: {exc}",
-                    health_breach_since=health.breach_since,
-                )
+                try:
+                    state_store.record_error(
+                        now,
+                        "error",
+                        error_text,
+                        health_breach_since=health.breach_since,
+                    )
+                except MonitorError:
+                    pass
                 if notify and health.alertable:
                     try:
                         self._send_health_alert(health, now)

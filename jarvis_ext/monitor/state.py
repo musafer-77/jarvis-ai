@@ -7,8 +7,9 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Iterator
+from typing import Iterator, cast
 
+from jarvis_ext.monitor._redact import redact_error_text
 from jarvis_ext.monitor._time import as_utc as _as_utc
 from jarvis_ext.monitor._time import iso_utc as _iso
 from jarvis_ext.monitor.errors import MonitorError
@@ -55,7 +56,7 @@ class MonitorState:
             "last_error_at": _iso(self.last_error_at),
             "last_skip_at": _iso(self.last_skip_at),
             "last_reason": self.last_reason,
-            "last_error": self.last_error,
+            "last_error": redact_error_text(self.last_error),
             "runs_today": self.runs_today,
             "credits_today": self.credits_today,
             "consecutive_errors": self.consecutive_errors,
@@ -81,7 +82,9 @@ class MonitorStateStore:
             last_error_at=_parse_optional(row["last_error_at"]),
             last_skip_at=_parse_optional(row["last_skip_at"]),
             last_reason=_optional_text(row["last_reason"]),
-            last_error=_optional_text(row["last_error"]),
+            last_error=redact_error_text(
+                _optional_text(row["last_error"])
+            ),
             runs_today=int(row["runs_today"]),
             credits_today=int(row["credits_today"]),
             consecutive_errors=int(
@@ -161,7 +164,7 @@ class MonitorStateStore:
             last_error_at=now,
             last_skip_at=state.last_skip_at,
             last_reason=reason,
-            last_error=error,
+            last_error=redact_error_text(error) or error,
             runs_today=runs,
             credits_today=total,
             consecutive_errors=state.consecutive_errors + 1,
@@ -325,7 +328,7 @@ def _breach_value(
 ) -> datetime | None:
     if value is _UNSET:
         return state.health_breach_since
-    return value  # type: ignore[return-value]
+    return cast(datetime | None, value)
 
 
 def _row_value(
