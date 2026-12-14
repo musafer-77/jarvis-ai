@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import urllib.error
 import urllib.request
+from dataclasses import replace
 from datetime import date, datetime, timezone
 from pathlib import Path
 
@@ -441,9 +442,9 @@ def test_dashboard_exposes_and_renders_decision_diagnostics(
         "buy_bias": 1,
         "no_clear_direction": 1,
     }
-    assert payload["gates"][6]["gate"] == "technical_directional"
-    assert payload["gates"][6]["passed"] == 1
-    assert payload["gates"][8]["passed"] == 1
+    gates = {gate["gate"]: gate for gate in payload["gates"]}
+    assert gates["technical_directional"]["passed"] == 1
+    assert gates["directional_call"]["passed"] == 1
 
     text = render_dashboard(data)
     assert "Decision diagnostics" in text
@@ -465,6 +466,15 @@ def test_dashboard_handles_empty_decision_diagnostics(tmp_path: Path) -> None:
     text = render_dashboard(data)
     assert "Decision diagnostics" in text
     assert "No saved snapshots to diagnose." in text
+
+
+def test_dashboard_renders_unavailable_diagnostics(tmp_path: Path) -> None:
+    data = replace(_dashboard(tmp_path), diagnostics=None)
+
+    text = render_dashboard(data)
+    assert "Decision diagnostics" in text
+    assert "Diagnostics unavailable; see warnings." in text
+    assert "No saved snapshots to diagnose." not in text
 
 
 def test_dashboard_handles_malformed_and_unknown_diagnostics(

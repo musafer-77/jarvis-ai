@@ -1198,7 +1198,13 @@ def _diagnostics_panel(report: DecisionDiagnosticsReport | None) -> str:
     subtitle = (
         "Read-only blocker analysis over saved snapshots; not a decision input."
     )
-    if report is None or not report.snapshots:
+    if report is None:
+        return _panel(
+            "Decision diagnostics",
+            '<p class="empty">Diagnostics unavailable; see warnings.</p>',
+            subtitle,
+        )
+    if not report.snapshots:
         return _panel(
             "Decision diagnostics",
             '<p class="empty">No saved snapshots to diagnose.</p>',
