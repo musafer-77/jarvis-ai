@@ -4,6 +4,14 @@ Append-only. Newest under "Unreleased".
 
 ## Unreleased
 
+### 2026-12-14 - Freshness pass + pipeline verification
+- Produced snapshot #87 via `monitor run`: XAU/USD `no_clear_direction/low`, 3 changes vs #86, generated `2026-12-14T01:01:51+00:00`. Monitor recovered from the transient Twelve Data timeout at `00:45:44Z`; last success is now `2026-12-14T01:01:50Z`, 1 run and 4/700 credits today, back to the interval cadence.
+- Refreshed outcomes with `review outcomes --limit 500 --horizons 1,5,10,20 --save`: 348 rows across 87 snapshots (86 complete `+1d`, 1 pending; 38 complete `+5d`, 49 pending; all `+10d`/`+20d` pending; 0 unavailable).
+- Re-fetched the CFTC COT cache with `jarvis cot --save`; the latest published report is still 2026-12-08 (lag 6 days, open interest 352,525, non-commercial net +160,260, weekly net +9,022).
+- Regenerated the master explanation with `jarvis explain --save`: snapshot #87, `fresh=True`, `fallback=False`, 0 unknown citations. Two generations both emitted no `[S#]` citations (17 sources uncited, 0 unknown), so citation compliance is recorded as an open follow-up rather than a pass.
+- Captured read-only analytics/diagnostics over 87 snapshots: 58 technical-neutral, 19 macro-inverse-conflict, 8 event-blackout, 2 missing-macro; technical direction confirmed 0/87 and directional calls 0/87. Analytics remain `insufficient (n<10)` for direction.
+- Verified `/healthz`, the dashboard HTML markers (diagnostics, fresh cached explanation, COT, evidence/analogs, chart), and `/api/dashboard.json` (`fresh=True` for #87, 87 history records, 0 warnings), then stopped the dashboard and llama-server. No code changes; 528 tests still pass.
+
 ### 2026-12-14 - Session pickup refresh
 - Added explicit "Start here" and "Pickup" blocks to `HANDOFF.md` and `PROGRESS.md`, plus no-active-slice notes in `TODO.md`, `TASKS.md`, and `ROADMAP.md`, so a new session can verify the clean state, current test count, recent commits, and approval boundary before acting.
 
