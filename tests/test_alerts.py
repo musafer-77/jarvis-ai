@@ -33,7 +33,7 @@ def _record(**overrides: object) -> SnapshotHistoryRecord:
         "id": 2,
         "recorded_at": "2026-12-04T11:55:00+00:00",
         "generated_at": "2026-12-04T11:55:00+00:00",
-        "rules_version": "gold_snapshot_v5",
+        "rules_version": "gold_snapshot_v6",
         "symbol": "XAU/USD",
         "interval": "1day",
         "bias": "wait",

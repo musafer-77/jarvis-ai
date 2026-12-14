@@ -158,15 +158,41 @@ def build_evidence_manifest(payload: Mapping[str, Any]) -> EvidenceManifest:
 
     news = _obj(payload.get("news_context"))
     if news:
+        coverage_parts: list[str] = []
+        for entry in _items(news.get("category_coverage")):
+            if not isinstance(entry, Mapping):
+                continue
+            category = _text(entry.get("category"), "category")
+            headline_count = _text(entry.get("headline_count"))
+            source_names = _text_list(entry.get("sources"))
+            if not source_names or not headline_count:
+                continue
+            official = (
+                " official" if entry.get("official_source") is True else ""
+            )
+            coverage_parts.append(
+                f"{category}: {len(source_names)} source(s), "
+                f"{headline_count} headline(s){official}"
+            )
+        if coverage_parts:
+            add(
+                "News coverage",
+                "; ".join(coverage_parts),
+                "news_context.category_coverage",
+            )
         for index, item in enumerate(_items(news.get("items"))):
             if not isinstance(item, Mapping):
                 continue
             title = _text(item.get("title"), "Headline") or "Headline"
-            source = _text(item.get("source"))
+            source_names = _text_list(item.get("sources"))
+            if not source_names:
+                source = _text(item.get("source"))
+                if source:
+                    source_names = [source]
             published = _text(item.get("published_at"))
             parts = [title]
-            if source:
-                parts.append(source)
+            if source_names:
+                parts.append("; ".join(source_names))
             if published:
                 parts.append(published)
             add(

@@ -1207,7 +1207,8 @@ def _sources(
     values.extend(
         event.source for event in event_risk.events if event.source
     )
-    values.extend(item.source for item in news.items if item.source)
+    for item in news.items:
+        values.extend(item.source_names)
     if news.provider:
         values.append(news.provider)
     values.extend(

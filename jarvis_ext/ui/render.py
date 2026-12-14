@@ -969,11 +969,12 @@ def _news_panel(news: dict[str, Any]) -> str:
     items = news.get("items")
     if not isinstance(items, list) or not items:
         return _panel("Headlines", '<p class="empty">No headlines available.</p>')
+    coverage = _news_coverage(news.get("category_coverage"))
     rows = "".join(
         '<div class="news-row"><div><strong>'
         + _e(str(item.get("title", "Headline")))
         + "</strong><small>"
-        + _e(str(item.get("source", "source")))
+        + _e(_news_sources(item))
         + " - "
         + _e(_fmt_time(item.get("published_at")))
         + "</small></div></div>"
@@ -982,8 +983,54 @@ def _news_panel(news: dict[str, Any]) -> str:
     )
     return _panel(
         "Headlines",
-        rows,
-        "Context only; untrusted third-party text.",
+        coverage + rows,
+        "Context only; untrusted third-party text. "
+        "Source counts are not truth verification.",
+    )
+
+
+def _news_sources(item: dict[str, Any]) -> str:
+    sources = item.get("sources")
+    if isinstance(sources, list):
+        names = [
+            source
+            for source in sources
+            if isinstance(source, str) and source.strip()
+        ]
+        if names:
+            return "; ".join(names)
+    return str(item.get("source", "source"))
+
+
+def _news_coverage(value: object) -> str:
+    if not isinstance(value, list):
+        return ""
+    parts: list[str] = []
+    for entry in value:
+        if not isinstance(entry, dict):
+            continue
+        sources = entry.get("sources")
+        count = (
+            len(sources)
+            if isinstance(sources, list)
+            else 0
+        )
+        headlines = entry.get("headline_count")
+        if count <= 0 or not isinstance(headlines, int) or headlines <= 0:
+            continue
+        official = (
+            " (official)" if entry.get("official_source") is True else ""
+        )
+        parts.append(
+            f"{entry.get('category', 'category')}: "
+            f"{count} src/{headlines}{official}"
+        )
+    if not parts:
+        return ""
+    return (
+        '<p class="news-coverage"><small>Coverage: '
+        + _e("; ".join(parts))
+        + "</small></p>"
     )
 
 

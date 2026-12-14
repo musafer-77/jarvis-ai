@@ -9,7 +9,9 @@ from jarvis_ext.data.news import (
     GDELTNewsProvider,
     NewsError,
     NewsFeed,
+    NewsItem,
     RSSNewsProvider,
+    merge_news_items,
 )
 
 
@@ -122,6 +124,71 @@ def test_rss_provider_aggregates_rss_and_atom_feeds() -> None:
     assert result.items[1].source == "Feed B"
     assert any("skipped 1 malformed" in warning for warning in result.warnings)
     assert any("Feed C: returned HTTP 500" in warning for warning in result.warnings)
+
+
+def _item(
+    title: str,
+    url: str,
+    source: str,
+    *,
+    published_at: str = "2026-12-04T10:00:00+00:00",
+) -> NewsItem:
+    return NewsItem(
+        item_id=url,
+        title=title,
+        url=url,
+        source=source,
+        published_at=published_at,
+        fetched_at="2026-12-04T12:00:00+00:00",
+    )
+
+
+def test_merge_news_items_preserves_sources_for_exact_duplicates() -> None:
+    first = _item(
+        "Gold rises as Fed signals rate cut",
+        "https://example.com/gold?utm_source=test",
+        "Feed B",
+    )
+    second = _item(
+        "Gold rises as Fed signals rate cut",
+        "https://example.com/duplicate",
+        "Feed A",
+    )
+
+    merged = merge_news_items((first, second))
+
+    assert len(merged) == 1
+    assert merged[0].source == "Feed B"
+    assert merged[0].source_names == ("Feed A", "Feed B")
+    assert merged[0].source_count == 2
+
+
+def test_news_item_source_names_fall_back_to_primary_source() -> None:
+    item = _item("Gold steady", "https://example.com/gold", "Forexlive")
+
+    assert item.source_names == ("Forexlive",)
+    assert item.source_count == 1
+
+
+def test_news_item_rejects_invalid_sources() -> None:
+    with pytest.raises(ValueError, match="unique"):
+        NewsItem(
+            item_id="gold",
+            title="Gold steady",
+            url="https://example.com/gold",
+            source="Feed A",
+            published_at="2026-12-04T10:00:00+00:00",
+            sources=("Feed A", "Feed A"),
+        )
+    with pytest.raises(ValueError, match="included"):
+        NewsItem(
+            item_id="gold",
+            title="Gold steady",
+            url="https://example.com/gold",
+            source="Feed A",
+            published_at="2026-12-04T10:00:00+00:00",
+            sources=("Feed B",),
+        )
 
 
 def test_rss_provider_parses_rss_1_0_rdf() -> None:

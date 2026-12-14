@@ -65,8 +65,9 @@ LIMITATIONS: tuple[str, ...] = (
     "changing them. Per-asset calibration is deferred.",
     "Economic-calendar risk is assessed only from scheduled third-party events; "
     "FedWatch and geopolitics are not assessed.",
-    "News is headline context only; it is not sentiment-scored, verified, or "
-    "used to change bias or confidence.",
+    "News is headline context only; it is not sentiment-scored, truth-verified, "
+    "or used to change bias or confidence. Source counts describe provenance "
+    "only and can reflect syndication, not independent confirmation.",
     "Release surprises are third-party context only; they are not used to "
     "change bias or confidence, and they do not establish market direction.",
     "Post-release moves use third-party 15-minute bars around the scheduled "
@@ -91,7 +92,7 @@ class SnapshotParameters:
     yield_move_bps: float = 4.0
     gold_move_pct: float = 0.05
     min_technical_confirmations: int = 2
-    rules_version: str = "gold_snapshot_v5"
+    rules_version: str = "gold_snapshot_v6"
 
     def __post_init__(self) -> None:
         for name in ("dxy_move_pct", "yield_move_bps", "gold_move_pct"):
@@ -315,6 +316,45 @@ class TimeframeContext:
 
 
 @dataclass(frozen=True, slots=True)
+class NewsCategoryCoverage:
+    category: NewsCategory
+    headline_count: int
+    sources: tuple[str, ...]
+    official_source: bool = False
+
+    def __post_init__(self) -> None:
+        if self.category not in NEWS_CATEGORIES:
+            raise ValueError("news coverage category is invalid.")
+        if (
+            isinstance(self.headline_count, bool)
+            or not isinstance(self.headline_count, int)
+            or self.headline_count <= 0
+        ):
+            raise ValueError(
+                "news coverage headline_count must be a positive integer."
+            )
+        if not isinstance(self.sources, tuple) or not self.sources:
+            raise ValueError("news coverage sources must be a non-empty tuple.")
+        if any(
+            not isinstance(source, str) or not source.strip()
+            for source in self.sources
+        ):
+            raise ValueError(
+                "news coverage sources must be non-empty strings."
+            )
+        if len(set(self.sources)) != len(self.sources):
+            raise ValueError("news coverage sources must be unique.")
+        if not isinstance(self.official_source, bool):
+            raise ValueError(
+                "news coverage official_source must be a boolean."
+            )
+
+    @property
+    def source_count(self) -> int:
+        return len(self.sources)
+
+
+@dataclass(frozen=True, slots=True)
 class NewsContext:
     available: bool
     items: tuple[NewsItem, ...]
@@ -323,6 +363,7 @@ class NewsContext:
     window_hours: int
     provider: str | None = None
     warnings: tuple[str, ...] = ()
+    category_coverage: tuple[NewsCategoryCoverage, ...] = ()
 
     def __post_init__(self) -> None:
         if not isinstance(self.available, bool):
@@ -347,6 +388,28 @@ class NewsContext:
             raise ValueError("news provider must be text or null.")
         if not isinstance(self.warnings, tuple):
             raise ValueError("news warnings must be a tuple.")
+        if not isinstance(self.category_coverage, tuple):
+            raise ValueError("news category coverage must be a tuple.")
+        if any(
+            not isinstance(coverage, NewsCategoryCoverage)
+            for coverage in self.category_coverage
+        ):
+            raise ValueError(
+                "news category coverage must contain NewsCategoryCoverage values."
+            )
+        coverage_categories = tuple(
+            coverage.category for coverage in self.category_coverage
+        )
+        if len(set(coverage_categories)) != len(coverage_categories):
+            raise ValueError("news category coverage categories must be unique.")
+        if not set(coverage_categories).issubset(set(self.categories)):
+            raise ValueError(
+                "news category coverage must be included in news categories."
+            )
+        if not self.available and self.category_coverage:
+            raise ValueError(
+                "unavailable news context cannot contain category coverage."
+            )
 
 
 @dataclass(frozen=True, slots=True)
@@ -586,6 +649,7 @@ __all__ = [
     "MacroReading",
     "NEWS_CATEGORIES",
     "NewsCategory",
+    "NewsCategoryCoverage",
     "NewsContext",
     "NewsContextParameters",
     "REACTION_BAR_MINUTES",

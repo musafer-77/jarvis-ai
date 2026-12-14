@@ -262,7 +262,8 @@ class GoldSnapshotTool(BaseTool):
             description=(
                 "Build a deterministic Gold Snapshot from daily XAU/USD bars "
                 "with weekly and 4H context, the DXY proxy, US 2Y/10Y yields, "
-                "scheduled USD event risk, recent news headlines, recent "
+                "scheduled USD event risk, recent news headlines with source "
+                "provenance, recent "
                 "high-impact USD release surprises, and observed post-release "
                 "gold moves as context. Returns BUY BIAS, SELL BIAS, WAIT or "
                 "NO CLEAR DIRECTION with evidence, contradictions and "
@@ -381,6 +382,22 @@ class GoldSnapshotTool(BaseTool):
                     list(snapshot.news_context.categories)
                     if snapshot.news_context is not None
                     else []
+                ),
+                "news_multi_source_categories": (
+                    sum(
+                        coverage.source_count >= 2
+                        for coverage in snapshot.news_context.category_coverage
+                    )
+                    if snapshot.news_context is not None
+                    else 0
+                ),
+                "news_official_source": (
+                    any(
+                        coverage.official_source
+                        for coverage in snapshot.news_context.category_coverage
+                    )
+                    if snapshot.news_context is not None
+                    else False
                 ),
                 "news_provider": (
                     snapshot.news_context.provider

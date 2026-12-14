@@ -8,6 +8,7 @@ from jarvis_ext.snapshot.types import (
     BIAS_LABELS,
     GoldSnapshot,
     MacroReading,
+    NewsCategoryCoverage,
     ReleaseReaction,
     ReleaseSurprise,
     TimeframeContext,
@@ -87,6 +88,14 @@ def render_text(snapshot: GoldSnapshot) -> str:
         lines.append(f"  {news.summary}")
         if news.categories:
             lines.append(f"  Categories: {', '.join(news.categories)}")
+        if news.category_coverage:
+            lines.append(
+                "  Coverage: "
+                + "; ".join(
+                    _coverage_line(item)
+                    for item in news.category_coverage
+                )
+            )
         for item in news.items:
             lines.append(_news_line(item))
 
@@ -154,9 +163,18 @@ def _context_line(context: TimeframeContext | None) -> str:
     return f"{context.alignment} ({availability}); {context.note}"
 
 
-def _news_line(item: NewsItem) -> str:
+def _coverage_line(item: NewsCategoryCoverage) -> str:
+    official = " (official)" if item.official_source else ""
     return (
-        f"  - [{item.source}] {item.title} "
+        f"{item.category} {item.source_count} src/"
+        f"{item.headline_count} headline(s){official}"
+    )
+
+
+def _news_line(item: NewsItem) -> str:
+    sources = "; ".join(item.source_names)
+    return (
+        f"  - [{sources}] {item.title} "
         f"({item.published_at})"
     )
 

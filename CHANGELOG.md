@@ -4,6 +4,13 @@ Append-only. Newest under "Unreleased".
 
 ## Unreleased
 
+### 2026-12-14 - News source provenance and exact-duplicate corroboration
+- Added `NewsItem.sources` and replaced source-dropping dedupe with `merge_news_items()`, which merges exact canonical-URL or normalized-title duplicates and preserves every source name sorted casefold. Old payloads remain readable through `source_names` fallback; JSON/news output gains `sources`.
+- Added `NewsCategoryCoverage` and `NewsContext.category_coverage`: selected-item headline counts, sorted sources, `multi_source`, and an official-source flag for the fixed Federal Reserve, BLS CPI, BLS Employment, and BEA set. Coverage is derived from selected/visible items only.
+- Bumped `gold_snapshot_v5` to `gold_snapshot_v6`; text briefings show a `Coverage:` line, dashboard news rows show all sources plus coverage, and the evidence manifest adds `News coverage` plus multi-source headline details.
+- Added `news_multi_source_categories` and `news_official_source` metadata to `gold_snapshot` and updated the `news` tool description. No decision, confidence, alert, monitor, or trade behavior changes; the corroboration caveat lives in the summary, not `quality.warnings`.
+- Live 2026-12-14: `news --hours 24 --limit 50` returned 9 headlines with no warnings; `snapshot --format json` returned `gold_snapshot_v6`, `no_clear_direction/low`, 7 relevant headlines, 8 snapshot sources, 5 categories (2 from 2+ sources), 0 warnings, and no official source present. 574 tests pass; ruff and compileall clean. ADR-052.
+
 ### 2026-12-14 - Citation repair and sensitivity gate report
 - Added one bounded citation repair attempt after a valid explanation misses the minimum source count or contains unknown `[S#]` IDs. The target is `min(2, manifest sources)`; a repair is accepted only when it is valid prose, has no unknown IDs, and improves the known-citation count. Missing citations never trigger a hard fallback, fabricate sources, or alter bias/confidence.
 - Added `citation_target`, `citation_repair_attempted`, `citation_repair_succeeded`, and `citation_compliance` metadata to agents, `explain --format json`, and `scripts/bench_explanations.py`. Shared the minimum-citation prompt rule between master and focused agents; one-source prompts now require one citation.

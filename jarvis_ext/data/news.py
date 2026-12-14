@@ -5,7 +5,7 @@ from __future__ import annotations
 import html
 import re
 import xml.etree.ElementTree as ET
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timedelta, timezone
 from email.utils import parsedate_to_datetime
 from html.parser import HTMLParser
@@ -60,6 +60,7 @@ class NewsItem:
     published_at: str
     summary: str | None = None
     fetched_at: str | None = None
+    sources: tuple[str, ...] = ()
 
     def __post_init__(self) -> None:
         if not _required_text(self.item_id):
@@ -76,6 +77,25 @@ class NewsItem:
             raise ValueError("news summary must be text or null.")
         if self.fetched_at is not None and _parse_datetime(self.fetched_at) is None:
             raise ValueError("news fetched_at must be a valid timestamp.")
+        if not isinstance(self.sources, tuple):
+            raise ValueError("news item sources must be a tuple.")
+        if any(
+            not isinstance(source, str) or not source.strip()
+            for source in self.sources
+        ):
+            raise ValueError("news item sources must be non-empty strings.")
+        if len(set(self.sources)) != len(self.sources):
+            raise ValueError("news item sources must be unique.")
+        if self.sources and self.source not in self.sources:
+            raise ValueError("news item source must be included in sources.")
+
+    @property
+    def source_names(self) -> tuple[str, ...]:
+        return self.sources or (self.source,)
+
+    @property
+    def source_count(self) -> int:
+        return len(self.source_names)
 
 
 @dataclass(frozen=True, slots=True)
@@ -160,7 +180,7 @@ class RSSNewsProvider:
             if start <= _moment(item.published_at) <= end
         ]
         recent.sort(key=lambda item: item.published_at, reverse=True)
-        selected = _dedupe(recent)
+        selected = merge_news_items(recent)
         return NewsResult(
             items=tuple(selected[:max_items]),
             warnings=tuple(warnings),
@@ -302,7 +322,7 @@ class GDELTNewsProvider:
         if rows and not items:
             raise NewsError("GDELT returned no usable articles.")
         return NewsResult(
-            items=tuple(_dedupe(items)[:max_items]),
+            items=tuple(merge_news_items(items)[:max_items]),
             warnings=warnings,
             provider=self.name,
         )
@@ -450,17 +470,33 @@ def _first_child(row: Any, name: str) -> Any | None:
     return None
 
 
-def _dedupe(items: Sequence[NewsItem]) -> list[NewsItem]:
-    seen_urls: set[str] = set()
-    seen_titles: set[str] = set()
+def merge_news_items(items: Sequence[NewsItem]) -> list[NewsItem]:
+    """Merge exact duplicate headlines while preserving every source name."""
+
+    seen_urls: dict[str, int] = {}
+    seen_titles: dict[str, int] = {}
     result: list[NewsItem] = []
     for item in items:
         url_key = _clean_url(item.url) or item.url
         title_key = news_title_key(item.title)
-        if url_key in seen_urls or title_key in seen_titles:
+        index = seen_urls.get(url_key)
+        if index is None:
+            index = seen_titles.get(title_key)
+        if index is not None:
+            current = result[index]
+            names = {
+                name.strip()
+                for name in (*current.source_names, *item.source_names)
+                if name.strip()
+            }
+            ordered = tuple(sorted(names, key=str.casefold))
+            if ordered != current.source_names:
+                result[index] = replace(current, sources=ordered)
+            seen_urls[url_key] = index
+            seen_titles[title_key] = index
             continue
-        seen_urls.add(url_key)
-        seen_titles.add(title_key)
+        seen_urls[url_key] = len(result)
+        seen_titles[title_key] = len(result)
         result.append(item)
     return result
 
@@ -613,5 +649,6 @@ __all__ = [
     "NewsProvider",
     "NewsResult",
     "RSSNewsProvider",
+    "merge_news_items",
     "news_title_key",
 ]

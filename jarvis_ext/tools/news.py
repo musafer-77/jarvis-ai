@@ -37,9 +37,10 @@ class NewsTool(BaseTool):
         return ToolSpec(
             name=_TOOL_NAME,
             description=(
-                "List recent headlines from official and market RSS feeds. "
-                "Headlines are third-party context only; JARVIS does not "
-                "verify, sentiment-score, or trade on them."
+                "List recent headlines from official and market RSS feeds, "
+                "including source provenance for exact duplicates. Headlines "
+                "are third-party context only; JARVIS does not truth-verify, "
+                "sentiment-score, or trade on them."
             ),
             parameters={
                 "type": "object",

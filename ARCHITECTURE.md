@@ -1,7 +1,7 @@
 # ARCHITECTURE — JARVIS AI
 
 > **Status legend:** `PLANNED` = designed, not built. `IMPLEMENTED` = built and verified.
-> As of the deeper-specialists slice, engine wiring, the price/macro/calendar/news/release adapters, the deterministic TA core, **Gold Snapshot v5**, **scheduled-event risk**, **news context**, **release-surprise context**, **observed post-release moves**, **local snapshot history**, **snapshot outcome review**, **deterministic outcome analytics (calibration + patterns)**, **scheduled monitor runs**, **local-first alerts with priority tiers and escalation**, **adaptive session-aware scheduling**, the **Gold specialist agent**, the **seven-view deterministic specialist panel with family-based consensus + master synthesis**, **deterministic phrase routing + focused specialist agents**, the **cached master explanation**, the **deterministic explanation output
+> As of the deeper-specialists slice, engine wiring, the price/macro/calendar/news/release adapters, the deterministic TA core, **Gold Snapshot v6**, **scheduled-event risk**, **news context**, **release-surprise context**, **observed post-release moves**, **local snapshot history**, **snapshot outcome review**, **deterministic outcome analytics (calibration + patterns)**, **scheduled monitor runs**, **local-first alerts with priority tiers and escalation**, **adaptive session-aware scheduling**, the **Gold specialist agent**, the **seven-view deterministic specialist panel with family-based consensus + master synthesis**, **deterministic phrase routing + focused specialist agents**, the **cached master explanation**, the **deterministic explanation output
 guard**, the **read-only decision diagnostics and dashboard panel**, the **one-pass citation repair**, the **read-only sensitivity gate report**, the **deterministic evidence manifest + citation audit**,
 **historical +1d analog matching**, **official CFTC COT positioning context**, **hidden scheduled-task execution**,
 **daily outcome refresh**, and the **read-only local dashboard with an interactive saved-close chart, evidence-source
@@ -153,7 +153,7 @@ Provider-independent, one interface each. Primary / fallback:
 | Yields | FRED CSV (`DGS2`/`DGS5`/`DGS10`/`DGS30`, `DTB3`) | Yahoo `^TNX`/`^TYX`/`^FVX`/`^IRX`; `2YY=F` for 2Y | **IMPLEMENTED** (`macro`, FRED primary + Yahoo fallback); daily only; negative values allowed; 2Y fallback is futures-labeled |
 | DXY proxy | Yahoo `DX-Y.NYB` | FRED `DTWEXBGS` — PLANNED | **IMPLEMENTED** (`macro`); unofficial/delayed feed — label as proxy, never official ICE DXY |
 | Econ calendar | ShowMyTrades public API | FXMacroData USD API | **IMPLEMENTED** (`economic_calendar` + Gold Snapshot event risk); fallback only on provider failure; attribution/ToS open; Forex Factory excluded |
-| News | RSS/Atom (Fed/BLS/BEA/CNBC/Forexlive) | GDELT (optional); WorldMonitor PLANNED | **IMPLEMENTED** (`news` + snapshot context); deterministic relevance/dedupe; context-only, never a veto |
+| News | RSS/Atom (Fed/BLS/BEA/CNBC/Forexlive) | GDELT (optional); WorldMonitor PLANNED | **IMPLEMENTED** (`news` + snapshot context); deterministic relevance/dedupe plus exact-source provenance and category coverage; context-only, never a veto |
 | Release surprises | biquote public calendar (free, keyless) | none (context-only) | **IMPLEMENTED** (`surprises` + snapshot context); high-impact USD actual/forecast, 72h default, context-only; third-party aggregator, no SLA; provider failure warns rather than blocking the decision |
 | Post-release moves | Twelve Data 15-minute `XAU/USD` bars | none (context-only) | **IMPLEMENTED** (`snapshot/reactions.py` + `surprises --with-reactions`); completed bars only, first completed bar at/after each 30m/2h window, overlap detection, context-only; one extra credit when releases exist |
 | FedWatch | `cme-fedwatch` (derived from free CME settlement + FRED EFFR) | — | derived, ~5-day history |
@@ -191,7 +191,7 @@ US2Y is context-only. A usable, complete weekly context with a strong opposing t
 to WAIT; missing/incomplete weekly caps confidence at medium, and a 4H conflict is a warning
 only. News availability/relevance, release-surprise availability/direction, and observed
 post-release moves are warning/context-only and never change bias or confidence.
-`gold_snapshot_v5` thresholds are heuristics, not validated science.
+`gold_snapshot_v6` thresholds are heuristics, not validated science.
 
 Scheduled-event rules: missing calendar data vetoes to WAIT; a high-impact USD event within
 ±30 minutes is an event blackout and vetoes to WAIT; an event within 24 hours raises event
@@ -420,7 +420,7 @@ warning text is escaped and empty/malformed/unknown payloads degrade safely. The
 DXY/yield intraday reactions, FedWatch/geopolitics, validated per-asset TA calibration, remaining
 specialist agents (Forex/News/Econ/Fed/Global beyond the implemented seven-view panel,
 focused explainers, and deterministic routing), calendar-polled event refresh, desktop alert delivery, and dashboard
-chat/actions/candlesticks (requires a new OHLC source and cache). Gold Snapshot v5 uses daily decisions with weekly/4H context,
+chat/actions/candlesticks (requires a new OHLC source and cache). Gold Snapshot v6 uses daily decisions with weekly/4H context,
 scheduled high-impact USD event risk, context-only headlines, actual-vs-forecast release context,
 and observed post-release moves; it does not verify or score news, does not infer release causality
 or assess geopolitics, and never executes trades.

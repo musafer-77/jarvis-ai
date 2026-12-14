@@ -258,12 +258,17 @@ def _release_event() -> ReleaseEvent:
     )
 
 
-def _news_item() -> NewsItem:
+def _news_item(
+    *,
+    item_id: str = "gold-fed",
+    url: str = "https://example.com/gold-fed",
+    source: str = "Fake News",
+) -> NewsItem:
     return NewsItem(
-        item_id="gold-fed",
+        item_id=item_id,
         title="Gold rises as Fed signals rate cut",
-        url="https://example.com/gold-fed",
-        source="Fake News",
+        url=url,
+        source=source,
         published_at=datetime.now(timezone.utc).isoformat(timespec="seconds"),
         summary="Bullion and the dollar react.",
         fetched_at=datetime.now(timezone.utc).isoformat(timespec="seconds"),
@@ -340,6 +345,11 @@ def test_tool_builds_snapshot_and_returns_json() -> None:
         "dollar",
     ]
     assert result.metadata["news_provider"] == "fake_news"
+    assert result.metadata["news_multi_source_categories"] == 0
+    assert result.metadata["news_official_source"] is False
+    assert payload["news_context"]["category_coverage"][0][
+        "official_source"
+    ] is False
     assert result.metadata["surprises_available"] is True
     assert result.metadata["surprise_events"] == 1
     assert result.metadata["surprise_provider"] == "fake_release"
@@ -351,6 +361,30 @@ def test_tool_builds_snapshot_and_returns_json() -> None:
         ("XAU/USD", "4h", 250),
         ("XAU/USD", "15min", 500),
     ]
+
+
+def test_tool_metadata_merges_duplicate_news_sources() -> None:
+    news = _FakeNewsProvider(
+        items=(
+            _news_item(),
+            _news_item(
+                item_id="gold-fed-fed",
+                url="https://example.com/gold-fed-fed",
+                source="Federal Reserve",
+            ),
+        )
+    )
+    tool = _tool(news=news)
+    result = tool.execute(action="snapshot", symbol="GOLD")
+
+    assert result.success is True
+    payload = json.loads(result.content)
+    items = payload["news_context"]["items"]
+    assert len(items) == 1
+    assert items[0]["sources"] == ["Fake News", "Federal Reserve"]
+    assert result.metadata["news_items"] == 1
+    assert result.metadata["news_multi_source_categories"] == 3
+    assert result.metadata["news_official_source"] is True
 
 
 def test_tool_degrades_when_weekly_context_fails() -> None:

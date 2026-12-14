@@ -658,7 +658,7 @@ def test_news_context_is_warning_only_and_preserves_decision() -> None:
 
     assert snapshot.bias == baseline.bias
     assert snapshot.confidence == baseline.confidence
-    assert snapshot.rules_version == "gold_snapshot_v5"
+    assert snapshot.rules_version == "gold_snapshot_v6"
     assert snapshot.quality.news_available is True
     assert snapshot.news_context is not None
     assert snapshot.news_context.available is True
@@ -667,8 +667,17 @@ def test_news_context_is_warning_only_and_preserves_decision() -> None:
         "monetary_policy",
         "dollar",
     )
+    coverage = {
+        item.category: item
+        for item in snapshot.news_context.category_coverage
+    }
+    assert coverage["gold"].headline_count == 1
+    assert coverage["gold"].sources == ("Fake News",)
+    assert coverage["gold"].official_source is False
+    assert snapshot.quality.warnings == baseline.quality.warnings
     text = render_text(snapshot)
     assert "News context" in text
+    assert "Source coverage:" in text
     assert "Gold rallies as Fed signals rate cut" in text
 
 
@@ -785,7 +794,7 @@ def test_post_release_moves_are_context_only_and_preserve_decision() -> None:
         "2026-12-02T12:45:00+00:00",
         "2026-12-02T14:15:00+00:00",
     ]
-    assert snapshot.rules_version == "gold_snapshot_v5"
+    assert snapshot.rules_version == "gold_snapshot_v6"
     text = render_text(snapshot)
     assert "Post-release move 30m +1.00%, 2h +2.00%" in text
 
@@ -812,7 +821,7 @@ def test_release_surprises_are_context_only_and_preserve_decision() -> None:
 
     assert snapshot.bias == baseline.bias
     assert snapshot.confidence == baseline.confidence
-    assert snapshot.rules_version == "gold_snapshot_v5"
+    assert snapshot.rules_version == "gold_snapshot_v6"
     assert snapshot.quality.surprises_available is True
     assert snapshot.surprise_context is not None
     assert snapshot.surprise_context.available is True

@@ -4,13 +4,24 @@ from __future__ import annotations
 
 import re
 from datetime import datetime, timedelta, timezone
+from typing import Sequence
 
-from jarvis_ext.data.news import NewsItem, NewsResult, news_title_key
+from jarvis_ext.data.news import NewsItem, NewsResult, merge_news_items
 from jarvis_ext.snapshot.types import (
     NEWS_CATEGORIES,
     NewsCategory,
+    NewsCategoryCoverage,
     NewsContext,
     NewsContextParameters,
+)
+
+_OFFICIAL_NEWS_SOURCES = frozenset(
+    {
+        "Federal Reserve",
+        "BLS CPI",
+        "BLS Employment",
+        "BEA",
+    }
 )
 
 _CATEGORY_KEYWORDS: dict[NewsCategory, tuple[str, ...]] = {
@@ -119,17 +130,30 @@ def build_news_context(
     now = _parse_datetime(generated_at)
     start = now - timedelta(hours=resolved.window_hours)
     end = now + timedelta(hours=1)
-    scored: list[
-        tuple[int, tuple[NewsCategory, ...], datetime, NewsItem]
-    ] = []
+    recent: list[tuple[datetime, NewsItem]] = []
     for item in news.items:
         published = _parse_datetime(item.published_at)
         if published < start or published > end:
             continue
+        recent.append((published, item))
+    recent.sort(
+        key=lambda entry: (
+            -entry[0].timestamp(),
+            entry[1].title.lower(),
+            entry[1].url,
+        )
+    )
+    merged = merge_news_items([item for _, item in recent])
+    scored: list[
+        tuple[int, tuple[NewsCategory, ...], datetime, NewsItem]
+    ] = []
+    for item in merged:
         score, categories = _score(item)
         if score <= 0 or not categories:
             continue
-        scored.append((score, categories, published, item))
+        scored.append(
+            (score, categories, _parse_datetime(item.published_at), item)
+        )
     scored.sort(
         key=lambda entry: (
             -entry[0],
@@ -138,32 +162,26 @@ def build_news_context(
             entry[3].url,
         )
     )
-    selected: list[
-        tuple[int, tuple[NewsCategory, ...], datetime, NewsItem]
-    ] = []
-    seen_urls: set[str] = set()
-    seen_titles: set[str] = set()
-    for entry in scored:
-        item = entry[3]
-        url_key = item.url
-        title_key = news_title_key(item.title)
-        if url_key in seen_urls or title_key in seen_titles:
-            continue
-        seen_urls.add(url_key)
-        seen_titles.add(title_key)
-        selected.append(entry)
-        if len(selected) >= resolved.max_items:
-            break
+    selected = scored[: resolved.max_items]
+    category_coverage = _category_coverage(selected)
     categories = tuple(
-        category
-        for category in NEWS_CATEGORIES
-        if any(category in entry[1] for entry in selected)
+        coverage.category for coverage in category_coverage
     )
     items = tuple(entry[3] for entry in selected)
     if items:
+        multi_source = sum(
+            coverage.source_count >= 2 for coverage in category_coverage
+        )
+        official = any(
+            coverage.official_source for coverage in category_coverage
+        )
         summary = (
             f"{len(items)} relevant headline(s) in the last "
-            f"{resolved.window_hours}h; categories: {', '.join(categories)}."
+            f"{resolved.window_hours}h; categories: {', '.join(categories)}. "
+            f"Source coverage: {multi_source} of {len(category_coverage)} "
+            f"categories from 2+ sources; official source present: "
+            f"{'yes' if official else 'no'}. Source counts indicate "
+            "corroboration, not truth; syndication can inflate counts."
         )
     else:
         summary = (
@@ -178,6 +196,35 @@ def build_news_context(
         window_hours=resolved.window_hours,
         provider=news.provider,
         warnings=news.warnings,
+        category_coverage=category_coverage,
+    )
+
+
+def _category_coverage(
+    entries: Sequence[
+        tuple[int, tuple[NewsCategory, ...], datetime, NewsItem]
+    ],
+) -> tuple[NewsCategoryCoverage, ...]:
+    headline_counts: dict[NewsCategory, int] = {}
+    sources: dict[NewsCategory, set[str]] = {}
+    for _, categories, _, item in entries:
+        names = {name.strip() for name in item.source_names if name.strip()}
+        for category in categories:
+            headline_counts[category] = headline_counts.get(category, 0) + 1
+            sources.setdefault(category, set()).update(names)
+    return tuple(
+        NewsCategoryCoverage(
+            category=category,
+            headline_count=headline_counts[category],
+            sources=tuple(
+                sorted(sources[category], key=str.casefold)
+            ),
+            official_source=bool(
+                sources[category] & _OFFICIAL_NEWS_SOURCES
+            ),
+        )
+        for category in NEWS_CATEGORIES
+        if category in headline_counts
     )
 
 

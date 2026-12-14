@@ -96,9 +96,18 @@ def _payload(**overrides: object) -> dict[str, object]:
                 {
                     "title": "<script>alert(1)</script>",
                     "source": "Test",
+                    "sources": ["Test", "Other Feed"],
                     "published_at": "2026-12-09T07:00:00+00:00",
                 }
-            ]
+            ],
+            "category_coverage": [
+                {
+                    "category": "gold",
+                    "headline_count": 1,
+                    "sources": ["Test", "Other Feed"],
+                    "official_source": False,
+                }
+            ],
         },
         "quality": {"gold": {"usable": True}},
     }
@@ -117,7 +126,7 @@ def _record(
         "id": record_id,
         "recorded_at": generated_at,
         "generated_at": generated_at,
-        "rules_version": "gold_snapshot_v5",
+        "rules_version": "gold_snapshot_v6",
         "symbol": "XAU/USD",
         "interval": "1day",
         "bias": "buy_bias",
@@ -378,6 +387,17 @@ def test_dashboard_escapes_cached_model_text(tmp_path: Path) -> None:
     text = render_dashboard(data)
     assert "&lt;script&gt;alert(1)&lt;/script&gt;" in text
     assert "<script>alert(1)</script>" not in text
+
+
+def test_dashboard_renders_news_sources_and_coverage(tmp_path: Path) -> None:
+    data = _dashboard(tmp_path)
+
+    text = render_dashboard(data)
+
+    assert "Test; Other Feed" in text
+    assert "Coverage:" in text
+    assert "gold: 2 src/1" in text
+    assert "Source counts are not truth verification." in text
 
 
 def test_dashboard_renders_outcome_analytics(tmp_path: Path) -> None:

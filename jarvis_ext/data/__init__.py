@@ -14,6 +14,7 @@ from jarvis_ext.data.news import (
     GDELTNewsProvider,
     NewsProvider,
     RSSNewsProvider,
+    merge_news_items,
 )
 from jarvis_ext.data.price import PriceProvider
 from jarvis_ext.data.releases import (
@@ -85,4 +86,5 @@ __all__ = [
     "get_news_provider",
     "get_price_provider",
     "get_release_provider",
+    "merge_news_items",
 ]

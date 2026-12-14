@@ -50,9 +50,18 @@ def _payload() -> dict[str, object]:
                 {
                     "title": "Gold steady",
                     "source": "Forexlive",
+                    "sources": ["CNBC Economy", "Forexlive"],
                     "published_at": "2026-12-10T21:00:00+00:00",
                 }
-            ]
+            ],
+            "category_coverage": [
+                {
+                    "category": "gold",
+                    "headline_count": 1,
+                    "sources": ["CNBC Economy", "Forexlive"],
+                    "official_source": False,
+                }
+            ],
         },
         "surprise_context": {
             "events": [
@@ -80,7 +89,16 @@ def test_manifest_is_deterministic_and_ordered() -> None:
     )
     assert "Close 3,647.03" in technical.detail
     assert "RSI 40.50" in technical.detail
-    assert any(source.label == "Headline" for source in manifest.sources)
+    headline = next(
+        source for source in manifest.sources if source.label == "Headline"
+    )
+    assert "CNBC Economy; Forexlive" in headline.detail
+    coverage = next(
+        source
+        for source in manifest.sources
+        if source.label == "News coverage"
+    )
+    assert "gold: 2 source(s), 1 headline(s)" in coverage.detail
     assert any(source.label == "Release surprise" for source in manifest.sources)
     assert manifest.warnings == ()
 
