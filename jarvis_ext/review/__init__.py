@@ -27,6 +27,14 @@ from jarvis_ext.review.format import (
     render_analytics_report,
     render_diagnostics_report,
     render_outcome_report,
+    render_sensitivity_report,
+    sensitivity_report_json,
+)
+from jarvis_ext.review.sensitivity import (
+    ParameterHeadroom,
+    SensitivityReport,
+    SensitivitySnapshot,
+    analyze_sensitivity,
 )
 from jarvis_ext.review.types import (
     DEFAULT_HORIZONS,
@@ -54,9 +62,13 @@ __all__ = [
     "OutcomeParameters",
     "OutcomeReport",
     "OutcomeStats",
+    "ParameterHeadroom",
     "PatternRow",
+    "SensitivityReport",
+    "SensitivitySnapshot",
     "analytics_report_json",
     "analyze_outcomes",
+    "analyze_sensitivity",
     "classify_block",
     "confidence_calibration",
     "diagnose_snapshots",
@@ -68,6 +80,8 @@ __all__ = [
     "render_analytics_report",
     "render_diagnostics_report",
     "render_outcome_report",
+    "render_sensitivity_report",
+    "sensitivity_report_json",
     "summarize_outcomes",
     "wilson_interval",
 ]

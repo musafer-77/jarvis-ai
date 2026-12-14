@@ -10,6 +10,12 @@ from jarvis_ext.review.diagnostics import (
     DecisionDiagnosticsReport,
 )
 from jarvis_ext.review.engine import group_outcomes, summarize_outcomes
+from jarvis_ext.review.sensitivity import (
+    SENSITIVITY_LABELS,
+    ParameterHeadroom,
+    SensitivityReport,
+    SensitivitySnapshot,
+)
 from jarvis_ext.review.types import (
     OUTCOME_GROUP_FIELDS,
     CalibrationBand,
@@ -158,6 +164,117 @@ def diagnostics_report_json(
     return report.to_dict()
 
 
+def render_sensitivity_report(report: SensitivityReport) -> str:
+    lines: list[str] = []
+    if not report.snapshots:
+        lines.append("No saved snapshots to analyze.")
+    else:
+        lines.append(
+            f"Decision sensitivity: {len(report.snapshots)} snapshots"
+        )
+        lines.append(
+            f"Directional calls: {report.directional}; non-directional: "
+            f"{report.non_directional}"
+        )
+        lines.append(
+            f"Near-miss candidates: {report.near_misses}; replayable from "
+            f"saved payload: {report.replayable_near_misses}"
+        )
+        lines.append("")
+        lines.append("Near-miss classes:")
+        if report.sensitivity_classes:
+            for key, count in report.sensitivity_classes:
+                lines.append(
+                    f"  {SENSITIVITY_LABELS.get(key, key)}: {count}"
+                )
+        else:
+            lines.append("  none")
+        lines.append("")
+        lines.append("Failed gates:")
+        if report.blocking_gates:
+            for gate, count in report.blocking_gates:
+                lines.append(
+                    f"  {GATE_LABELS.get(gate, gate)}: {count}"
+                )
+        else:
+            lines.append("  none")
+        lines.append("")
+        lines.append("Threshold headroom:")
+        for item in report.parameters:
+            lines.append(f"  {_headroom_line(item)}")
+        lines.append("")
+        lines.append("Near-miss snapshots:")
+        near_misses = [
+            row for row in report.snapshots if row.near_miss
+        ]
+        if near_misses:
+            for row in near_misses[:10]:
+                lines.append(f"  {_sensitivity_line(row)}")
+        else:
+            lines.append("  none")
+    if report.warnings:
+        lines.append("")
+        lines.append("Warnings:")
+        for warning in report.warnings:
+            lines.append(f"  - {warning}")
+    if report.limitations:
+        lines.append("")
+        lines.append("Limitations:")
+        for limitation in report.limitations:
+            lines.append(f"  - {limitation}")
+    return "\n".join(lines)
+
+
+def sensitivity_report_json(
+    report: SensitivityReport,
+) -> dict[str, object]:
+    return report.to_dict()
+
+
+def _headroom_line(item: ParameterHeadroom) -> str:
+    head = f"{item.label} threshold {item.threshold:g}:"
+    if item.observed == 0:
+        return head + " no observations"
+    parts = [f"{item.observed} observed"]
+    parts.append(f"near {item.near_threshold}")
+    parts.append(f"at/beyond {item.at_or_beyond}")
+    parts.append(f"far {item.far_from_threshold}")
+    parts.append(
+        "ratio "
+        f"{_ratio_value(item.min_ratio)}/{_ratio_value(item.median_ratio)}"
+        f"/{_ratio_value(item.max_ratio)} min/median/max"
+    )
+    if item.near_snapshot_ids:
+        ids = ", ".join(
+            f"#{snapshot_id}" for snapshot_id in item.near_snapshot_ids[:5]
+        )
+        if len(item.near_snapshot_ids) > 5:
+            ids += ", ..."
+        parts.append(f"near snapshots {ids}")
+    return head + " " + "; ".join(parts)
+
+
+def _sensitivity_line(row: SensitivitySnapshot) -> str:
+    label = SENSITIVITY_LABELS.get(
+        row.sensitivity_class, row.sensitivity_class
+    )
+    line = (
+        f"#{row.snapshot_id} {row.generated_at} {row.bias}/"
+        f"{row.confidence} {label} ({row.primary_block})"
+    )
+    if row.failed_gates:
+        line += " failed=" + ",".join(row.failed_gates)
+    if row.reason:
+        line += f" - {row.reason}"
+    return line
+
+
+def _ratio_value(value: float | None) -> str:
+    if value is None:
+        return "n/a"
+    return f"{value:.2f}x"
+
+
 def _count_line(counts: tuple[tuple[str, int], ...]) -> str:
     if not counts:
         return "none"
@@ -294,4 +411,6 @@ __all__ = [
     "render_analytics_report",
     "render_diagnostics_report",
     "render_outcome_report",
+    "render_sensitivity_report",
+    "sensitivity_report_json",
 ]

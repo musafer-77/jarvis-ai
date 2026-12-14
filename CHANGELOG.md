@@ -4,6 +4,12 @@ Append-only. Newest under "Unreleased".
 
 ## Unreleased
 
+### 2026-12-14 - Citation repair and sensitivity gate report
+- Added one bounded citation repair attempt after a valid explanation misses the minimum source count or contains unknown `[S#]` IDs. The target is `min(2, manifest sources)`; a repair is accepted only when it is valid prose, has no unknown IDs, and improves the known-citation count. Missing citations never trigger a hard fallback, fabricate sources, or alter bias/confidence.
+- Added `citation_target`, `citation_repair_attempted`, `citation_repair_succeeded`, and `citation_compliance` metadata to agents, `explain --format json`, and `scripts/bench_explanations.py`. Shared the minimum-citation prompt rule between master and focused agents; one-source prompts now require one citation.
+- Live verified on snapshot #90: 23 cited IDs, target 2, no unknown IDs, one repair attempted and accepted. Feature commit `f87712e`; review fix `01799c3` corrected the acceptance count to known citations, emitted `repaired`, and added empty-repair, invalid-initial, mixed-unknown, and one-source tests. 558 tests passed.
+- Added read-only `review sensitivity [--limit] [--format text|json] [--json]`, which classifies saved non-directional blockers as post-TA parameter candidates, technical threshold candidates, or operational blockers; reports near-miss counts, failed gates, and gold/DXY/US10Y threshold headroom; and never fetches, replays, writes state, or changes decisions. Live output over 96 snapshots: 0 directional, 86 near-miss candidates, 19 post-TA candidates, 67 technical candidates, 10 operational blockers; technical direction failed 96/96. 566 tests pass. ADR-050/ADR-051.
+
 ### 2026-12-14 - Monitor health and staleness alerts
 - Added `jarvis_ext/monitor/health.py`: deterministic `ok`/`stale`/`erroring`/`closed`/`unknown`/`disabled` status, six-hour stale detection, three-consecutive-error trigger, and synthetic operational alerts with breach-episode fingerprints.
 - Extended monitor state to schema v2 with `consecutive_errors` and `health_breach_since`. A v1 database remains readable and migrates on the next write. Successful fetches reset the error streak and clear the breach; skips preserve both.

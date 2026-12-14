@@ -2,7 +2,7 @@
 
 > **Status legend:** `PLANNED` = designed, not built. `IMPLEMENTED` = built and verified.
 > As of the deeper-specialists slice, engine wiring, the price/macro/calendar/news/release adapters, the deterministic TA core, **Gold Snapshot v5**, **scheduled-event risk**, **news context**, **release-surprise context**, **observed post-release moves**, **local snapshot history**, **snapshot outcome review**, **deterministic outcome analytics (calibration + patterns)**, **scheduled monitor runs**, **local-first alerts with priority tiers and escalation**, **adaptive session-aware scheduling**, the **Gold specialist agent**, the **seven-view deterministic specialist panel with family-based consensus + master synthesis**, **deterministic phrase routing + focused specialist agents**, the **cached master explanation**, the **deterministic explanation output
-guard**, the **read-only decision diagnostics and dashboard panel**, the **deterministic evidence manifest + citation audit**,
+guard**, the **read-only decision diagnostics and dashboard panel**, the **one-pass citation repair**, the **read-only sensitivity gate report**, the **deterministic evidence manifest + citation audit**,
 **historical +1d analog matching**, **official CFTC COT positioning context**, **hidden scheduled-task execution**,
 **daily outcome refresh**, and the **read-only local dashboard with an interactive saved-close chart, evidence-source
 panel, analog panel, and COT panel** are **IMPLEMENTED** (the
@@ -70,7 +70,8 @@ jarvis_ext/
   review/engine.py       # deterministic baseline/target measurement + summaries
   review/analytics.py    # Wilson calibration + context-pattern analytics (read-only)
   review/diagnostics.py  # read-only decision-block diagnostics + gate pass rates
-  review/format.py       # text/JSON outcome-review, analytics, and diagnostics rendering
+  review/sensitivity.py  # read-only near-miss classes + parameter threshold headroom
+  review/format.py       # text/JSON outcome-review, analytics, diagnostics, and sensitivity rendering
   alerts/types.py        # Alert/AlertReport/DeliveryResult + severity/priority ranking
   alerts/policy.py       # priority mapping + fingerprint + per-tier cooldowns
   alerts/state.py        # SQLite delivery + condition state (schema v2) + retries
@@ -123,7 +124,7 @@ jarvis_ext/
   tools/news.py          # BaseTool -> ToolRegistry "news" (injected NewsProvider)
   tools/technical.py     # BaseTool -> ToolRegistry "technical_analysis" (injected PriceProvider)
   tools/gold_snapshot.py # BaseTool -> ToolRegistry "gold_snapshot" (fetch + build + JSON)
-  __main__.py            # doctor / price / macro / calendar / news / surprises / ta / snapshot / synthesize / explain / route / history / review outcomes / review analytics / review diagnostics / monitor / dashboard / ask launcher (ask --agent gold|master|technical|usd_rates|events|risk|auto)
+  __main__.py            # doctor / price / macro / calendar / news / surprises / ta / snapshot / synthesize / explain / route / history / review outcomes / review analytics / review diagnostics / review sensitivity / monitor / dashboard / ask launcher (ask --agent gold|master|technical|usd_rates|events|risk|auto)
 ```
 
 Planned:
@@ -266,6 +267,19 @@ blockers, blockers grouped by bias, ordered gate pass rates, recent rows, and wa
 grouping is presentation-only from `report.snapshots`; the report API is unchanged, and all reason
 and warning text is escaped.
 
+Sensitivity gate report: `review sensitivity` also reads saved history only. `jarvis_ext/review/sensitivity.py`
+reuses the diagnostics gate evaluator and classifies each non-directional blocker as a post-TA
+parameter candidate (macro conflict/contradiction/unconfirmed, weekly veto), a technical threshold
+candidate (technical conflict/neutral/weak, volatility/regime), or an operational blocker (data,
+calendar, blackout, missing macro). It reports near-miss counts, independently failed gates, and
+threshold headroom for the gold move, DXY move, and US10Y bps against the current
+`SnapshotParameters` defaults. Headroom is the absolute stored move divided by the threshold:
+`<0.5x` is far, `0.5x-1.0x` is near, and `>=1.0x` is already beyond. It never constructs a provider,
+fetches, saves, replays a decision, changes configuration, or feeds bias, confidence, WAIT, alerts,
+monitoring, prompts, or trades. Exact counterfactual replay is deferred because saved payloads do
+not include the raw OHLC needed to vary ADX/RSI/EMA or other technical thresholds; the report
+labels technical near-misses as requiring that future replay instead of implying an exact result.
+
 Scheduled-monitor rules: `monitor run` first evaluates a deterministic due gate, then builds one
 snapshot through the shared composition root, saves it to history, and compares it with the
 previous record. The gate uses a 15-minute Windows Task Scheduler heartbeat but normally skips the
@@ -334,6 +348,18 @@ Master, and focused prompts require plain prose only. A rejected response uses t
 deterministic fallback as an empty/failed response and sets `invalid_output=True`;
 `scripts/bench_explanations.py` reports the flag. The guard is model-agnostic and decision-neutral:
 it never changes the snapshot, bias, confidence, consensus, alerts, monitoring, or citations.
+
+**One-pass citation repair (IMPLEMENTED):** after a valid prose explanation, `GoldAgent` audits
+`[S#]` citations against the evidence manifest. The minimum is `min(2, len(manifest.sources))`.
+If known citations are below the minimum or unknown IDs are present, exactly one repair request is
+made using the original messages, the invalid answer, and `MasterAgent._citation_repair_prompt()`.
+The repair is accepted only when it is valid prose, contains no unknown IDs, and strictly improves
+the known-citation count (or removes unknown IDs without reducing known citations). Otherwise the
+original answer is preserved. Missing citations alone never force a hard fallback or fabricate a
+source. Metadata, the benchmark, and `explain --format json` expose `citation_target`,
+`citation_repair_attempted`, `citation_repair_succeeded`, and `citation_compliance`
+(`ok`/`repaired`/`failed`/`not_applicable`). This path never changes the snapshot, bias,
+confidence, decision, alerts, monitoring, or trade execution.
 
 Specialist-panel rules: `jarvis_ext/specialists/` derives seven views from one saved
 `gold_snapshot` payload without fetching or re-deciding: `trend_momentum` (`trend`/`momentum`
@@ -407,7 +433,7 @@ llama.cpp CUDA 12.4 build **b12900** at `C:\Users\rmjaw\tools\llama.cpp-cuda`, s
 
 ## 7. Interfaces (IMPLEMENTED v0 subset; remaining PLANNED)
 
-CLI (`python -m jarvis_ext doctor|price|macro|calendar|news|surprises|cot|ta|snapshot|synthesize|explain|route|history|review outcomes|review analytics|review diagnostics|monitor|dashboard|ask`) + Python SDK implemented; `calendar` returns JSON events, `news` returns recent headlines, `surprises` returns release context, `cot` fetches/caches official CFTC gold positioning context, `snapshot` renders a text briefing by default and `--format json` for machine output, `surprises --with-reactions` adds observed 15-minute moves, `history` is offline, `review outcomes` measures saved snapshots (`--horizons`, `--save`, `--format`, `--json`), `review analytics` is offline/read-only calibration and pattern analysis over stored outcomes (`--horizons`, `--min-samples`, `--symbol`, `--format`, `--json`), `review diagnostics` is offline/read-only blocker and decision-gate analysis over saved snapshots (`--limit`, `--format`, `--json`), `monitor run` applies the due gate and builds/saves/alerts once (`--check`, `--force`, `--ignore-budget`), `monitor status` reports schedule/session/due/credit state, alert conditions, and the configured priority routing, `dashboard` serves a read-only loopback UI/API from local state, `synthesize` renders/JSON-prints the deterministic specialist panel for the latest saved snapshot, `explain` asks the local model to explain that snapshot with citable
+CLI (`python -m jarvis_ext doctor|price|macro|calendar|news|surprises|cot|ta|snapshot|synthesize|explain|route|history|review outcomes|review analytics|review diagnostics|review sensitivity|monitor|dashboard|ask`) + Python SDK implemented; `calendar` returns JSON events, `news` returns recent headlines, `surprises` returns release context, `cot` fetches/caches official CFTC gold positioning context, `snapshot` renders a text briefing by default and `--format json` for machine output, `surprises --with-reactions` adds observed 15-minute moves, `history` is offline, `review outcomes` measures saved snapshots (`--horizons`, `--save`, `--format`, `--json`), `review analytics` is offline/read-only calibration and pattern analysis over stored outcomes (`--horizons`, `--min-samples`, `--symbol`, `--format`, `--json`), `review diagnostics` is offline/read-only blocker and decision-gate analysis over saved snapshots (`--limit`, `--format`, `--json`), and `review sensitivity` adds offline/read-only near-miss classes and parameter threshold headroom over the same history, `monitor run` applies the due gate and builds/saves/alerts once (`--check`, `--force`, `--ignore-budget`), `monitor status` reports schedule/session/due/credit state, alert conditions, and the configured priority routing, `dashboard` serves a read-only loopback UI/API from local state, `synthesize` renders/JSON-prints the deterministic specialist panel for the latest saved snapshot, `explain` asks the local model to explain that snapshot with citable
 evidence and completed `+1d` analogs and optionally atomically caches the result for the dashboard (`--save`,
 `--question`, `--format`), `route` prints the deterministic agent route without a model call, `ask --agent gold` explains one deterministic Gold Snapshot, `ask --agent master` explains
 the snapshot plus its specialist synthesis, evidence sources, and analog context when supplied, `ask --agent technical|usd_rates|events|risk` explains only that agent's selected views, and `ask --agent auto` routes the query through the same deterministic router, while the

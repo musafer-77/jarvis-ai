@@ -583,6 +583,35 @@ def _cmd_review_diagnostics(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_review_sensitivity(args: argparse.Namespace) -> int:
+    from jarvis_ext.history import (
+        HistoryError,
+        SnapshotStore,
+        default_history_path,
+    )
+    from jarvis_ext.review import (
+        analyze_sensitivity,
+        render_sensitivity_report,
+        sensitivity_report_json,
+    )
+
+    if getattr(args, "json", False):
+        args.format = "json"
+    try:
+        store = SnapshotStore(default_history_path())
+        records = store.list(limit=args.limit)
+    except (HistoryError, ValueError) as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
+    report = analyze_sensitivity(records)
+    if args.format == "json":
+        payload = sensitivity_report_json(report)
+        print(json.dumps(payload, ensure_ascii=True, indent=2, default=str))
+    else:
+        print(render_sensitivity_report(report))
+    return 0
+
+
 def _print_schedule(decision: object | None, *, checked: bool) -> None:
     if decision is None:
         print("monitor skipped: no schedule decision.", file=sys.stderr)
@@ -1310,6 +1339,21 @@ def main(argv: list[str] | None = None) -> int:
         help="Alias for --format json.",
     )
     review_diagnostics.set_defaults(func=_cmd_review_diagnostics)
+
+    review_sensitivity = review_sub.add_parser(
+        "sensitivity",
+        help="Report near-miss blockers and parameter threshold headroom",
+    )
+    review_sensitivity.add_argument("--limit", type=int, default=500)
+    review_sensitivity.add_argument(
+        "--format", choices=["text", "json"], default="text"
+    )
+    review_sensitivity.add_argument(
+        "--json",
+        action="store_true",
+        help="Alias for --format json.",
+    )
+    review_sensitivity.set_defaults(func=_cmd_review_sensitivity)
 
     monitor = sub.add_parser(
         "monitor", help="Run scheduled Gold Snapshot monitoring and alerts"

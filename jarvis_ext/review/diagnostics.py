@@ -212,6 +212,32 @@ def classify_block(
     return "other"
 
 
+def gate_results(
+    payload: dict[str, object],
+    *,
+    bias: str | None = None,
+    reason: str | None = None,
+    event_blackout: bool = False,
+) -> dict[str, bool]:
+    resolved_bias = bias if bias is not None else _text(
+        payload.get("bias"), ""
+    )
+    resolved_reason = reason if reason is not None else _text(
+        payload.get("decision_reason"), ""
+    )
+    return dict(
+        zip(
+            GATE_ORDER,
+            _gate_results(
+                payload,
+                bias=resolved_bias,
+                reason=resolved_reason,
+                event_blackout=event_blackout,
+            ),
+        )
+    )
+
+
 def _diagnose(
     record: SnapshotHistoryRecord,
     payload: dict[str, object],
@@ -371,4 +397,5 @@ __all__ = [
     "GateStat",
     "classify_block",
     "diagnose_snapshots",
+    "gate_results",
 ]
