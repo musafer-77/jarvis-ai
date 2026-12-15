@@ -92,7 +92,7 @@ Granular, current work. Phase-level view in `TASKS.md`. Updated every feature.
 - [ ] Live Telegram send verification (optional; sink contract tested with a fake channel)
 - [ ] Release revisions and causal reaction attribution (deferred)
 - [x] Closed the remaining source-term questions (ADR-058): FXMacroData (USD-calendar fallback), BLS, CNBC, and ForexLive are accepted as context-only risks with drop rules; ShowMyTrades, GDELT, Federal Reserve, and BEA were already resolved (`OPEN_QUESTIONS` #10/#13/#14/#15)
-- [ ] Decide how to handle LFM3 reasoning output that truncates at `max_tokens=1024` before the closing think tag: raw #104 generation shows the model continuing to reason despite `-rea off`, so the output guard falls back on every attempt. Options: raise explanation `max_tokens`, disable template thinking via `chat_template_kwargs`/server flag, or instruct the prompt not to think. Needs a decision/ADR plus tests; do not change silently.
+- [ ] Decide how to handle LFM3 reasoning output that truncates at `max_tokens=1024` before the closing think tag: raw #104 generation shows the model continuing to reason despite `-rea off`, so the output guard falls back on every attempt. Options: raise explanation `max_tokens`, disable template thinking via `chat_template_kwargs`/server flag, or instruct the prompt not to think. Needs a decision/ADR plus tests; do not change silently (see `OPEN_QUESTIONS.md` #22).
 
 ## Backlog (captured, not now)
 - [x] Outcome analytics: Wilson calibration + regime/bias context patterns, `review analytics` CLI, dashboard panels, and daily horizons 1,5,10,20 (ADR-033); additional symbols blocked by the gold-only snapshot pipeline
