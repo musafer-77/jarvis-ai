@@ -4,6 +4,12 @@ Append-only. Newest under "Unreleased".
 
 ## Unreleased
 
+### 2026-12-15 - Accept remaining unverified source terms as context-only risks (ADR-058)
+- Recorded the decision to keep FXMacroData (USD-calendar fallback), BLS (CPI/Employment headlines), CNBC (RSS headlines), and ForexLive (headlines) while their terms remain unverifiable, because each is context-only or a fallback, nothing is displayed externally or redistributed, and no paid legal review is available.
+- Constraints: headline/calendar-only, attributed where applicable, no article bodies or archive/backfill, no credentials, no added polling, no new endpoints, and no source may become load-bearing without a new decision. Drop rules cover each source; removing FXMacroData falls back to ShowMyTrades with a visible coverage caveat.
+- Twelve Data's unlocated local-retention window (2.3(g)) is accepted with the existing bounded 500-record history and local caches, pruned if a shorter documented window appears.
+- Documentation only. No adapter, config, payload, citation, alert, decision rule, test, or trade behavior changed; `RESEARCH.md` §18.4/§18.6/§18.8/§18.9/§18.12 and `OPEN_QUESTIONS` #10/#14/#15 record the acceptance. 587 tests pass.
+
 ### 2026-12-15 - Route alert delivery state through shared SQLite write retries (ADR-057)
 - `AlertStateStore` now uses `jarvis_ext/db.py` for delivery, condition, and schema writes: a 10-second `busy_timeout`, WAL, explicit `BEGIN IMMEDIATE`, and up to three whole-write retries. The remaining per-store five-second connection is gone.
 - Replay stays safe because delivery and condition rows are absolute-value upserts (`last_attempt_at` overwritten; `sent_at`/`last_escalated_at` preserved with `COALESCE`) and schema setup is `IF NOT EXISTS`. Exhaustion raises one clean `AlertError` naming the lock with no partial rows; reads and status checks stay read-only.

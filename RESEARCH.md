@@ -269,32 +269,36 @@ These were verified during the subsequent planning pass and are recorded here so
 - **APPLIED:** the calendar endpoint is polled on the monitor cadence and displayed only in local text/dashboard output.
 - **PROPOSAL:** add a courtesy "Economic calendar data from ShowMyTrades" credit to the dashboard/README; low cost, not required by the text.
 
-### 18.4 FXMacroData - UNRESOLVED
+### 18.4 FXMacroData - UNRESOLVED (accepted risk, ADR-058)
 - **UNRESOLVED QUESTION:** `https://fxmacrodata.com/terms` returned HTTP 403 on 2026-12-15, the same as 2026-12-03; no policy text was retrievable from this client.
 - **APPLIED:** unchanged fallback role for USD calendar only; no credentials, no redistribution.
+- **DECIDED (2026-12-15, ADR-058):** accepted as a context/fallback risk; disable it and rely on ShowMyTrades with a coverage caveat if it becomes load-bearing or terms conflict.
 
 ### 18.5 Federal Reserve feeds - VERIFIED (feeds + website policies)
 - **VERIFIED FACT:** `https://www.federalreserve.gov/feeds/feeds.htm` offers monetary-press RSS for subscription; `https://www.federalreserve.gov/website-linking-policies.htm` (updated 2026-08-28) covers privacy, monitoring, and external links, and states no reuse restriction on feed content.
 - **RESEARCH FINDING:** As US-government works, Federal Reserve releases are public domain (17 U.S.C. §105); citation to the Board is conventional.
 - **APPLIED:** headlines only, no article bodies, attribution shown in sources.
 
-### 18.6 BLS feeds - UNRESOLVED
+### 18.6 BLS feeds - UNRESOLVED (accepted risk, ADR-058)
 - **UNRESOLVED QUESTION:** `https://www.bls.gov/opub/policies/` and `https://www.bls.gov/developers/` returned HTTP 403 to both the fetch client and a browser user agent on 2026-12-15; no terms text was verified.
 - **APPLIED:** unchanged headline-only use for CPI and Employment Situation; the public-domain assumption was not independently verified here.
+- **DECIDED (2026-12-15, ADR-058):** accepted as a headline-only context risk; drop BLS items if its terms prove restrictive.
 
 ### 18.7 BEA feed - VERIFIED (policies + citation guidelines)
 - **VERIFIED FACT:** `https://www.bea.gov/about/policies-and-information` (modified 2026-02-05) covers privacy, linking, information quality, and dissemination; `https://www.bea.gov/help/guidelines-for-citing-bea` (modified 2024-09-24) asks for citation and forbids implying BEA endorsement. BEA offers RSS, an API, and bulk downloads.
 - **RESEARCH FINDING:** No explicit data-reuse license was found beyond the US-government public-domain assumption; citation is expected, logo use is restricted.
 - **APPLIED:** RSS headlines only; no BEA logo use.
 
-### 18.8 CNBC - UNRESOLVED (feed reuse terms)
+### 18.8 CNBC - UNRESOLVED (accepted risk, ADR-058)
 - **VERIFIED FACT:** `https://www.cnbc.com/terms/` (Supplemental Terms, updated 2026-04-28) incorporates the Versant Terms of Service; the RSS page lists feeds but states no feed-reuse license, and Market Data has separate terms.
 - **RESEARCH FINDING:** Headline use through the offered RSS feed is not explicitly licensed; the general terms forbid scraping and repackaging of Pro/CNBC+ content.
 - **UNRESOLVED QUESTION:** Keep headline-only, attributed, no-body use, or drop the feed. Owner: user, if CNBC becomes load-bearing.
+- **DECIDED (2026-12-15, ADR-058):** accepted as a headline-only context risk; drop CNBC headers if it becomes load-bearing or terms conflict.
 
-### 18.9 ForexLive - UNRESOLVED
+### 18.9 ForexLive - UNRESOLVED (accepted risk, ADR-058)
 - **VERIFIED FACT:** `https://www.forexlive.com/terms/` redirects to `investinglive.com` (Finance Magnates CY Limited); the landing page is a glossary, not terms.
 - **UNRESOLVED QUESTION:** No feed-reuse terms were found. Keep headline-only, attributed use; treat the feed as unstable.
+- **DECIDED (2026-12-15, ADR-058):** accepted as a headline-only context risk; treat the feed as unstable and drop it if it fails or terms conflict.
 
 ### 18.10 GDELT - VERIFIED (Terms of Use)
 - **VERIFIED FACT:** `https://www.gdeltproject.org/about.html` states all GDELT datasets are free for unlimited academic, commercial, or governmental use, and that redistribution/rehosting is allowed with a citation to the GDELT Project and a link to `https://www.gdeltproject.org/`.
@@ -308,5 +312,6 @@ These were verified during the subsequent planning pass and are recorded here so
 ### 18.12 Summary
 - **NO CODE CHANGE REQUIRED** by any verified term for the current internal, non-commercial, non-redistributed use.
 - **DECIDED (2026-12-15, ADR-056):** Yahoo endpoint coverage (18.2) is accepted as a documented risk; keep FRED primary for yields and the DXY proxy internal, labeled, and non-redistributed.
-- **OPEN DETAIL:** the Twelve Data local-retention window (18.1, 2.3(g)) was not located.
-- **STILL UNRESOLVED:** FXMacroData (403), BLS (403), CNBC feed reuse, ForexLive redirect.
+- **DECIDED (2026-12-15, ADR-058):** the Twelve Data local-retention detail (18.1, 2.3(g)) is accepted with bounded internal retention (500-record history and local caches, no redistribution); prune if a shorter documented window appears.
+- **DECIDED (2026-12-15, ADR-058):** FXMacroData (403), BLS (403), CNBC feed reuse, and ForexLive redirect are accepted as documented context-only risks with drop rules; they stay non-load-bearing, attributed where applicable, headline/calendar-only, and non-redistributed. Reopen if terms become available and conflict or a source becomes load-bearing.
+- **STILL UNRESOLVED:** no source access question remains open; only the unlocated terms text behind the accepted risks.
