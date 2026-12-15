@@ -7,6 +7,7 @@ Append-only. Newest under "Unreleased".
 ### 2026-12-15 - OpenJarvis source path fallback
 - `scripts/check.ps1` and `scripts/jarvis.ps1` now prefer `openjarvis/src` and fall back to `ref/openjarvis/src`, failing clearly if neither exists.
 - `scripts/run-jarvis-task.pyw` applies the same fallback after log redirection, so scheduled-task runs record a clear error when the source tree is missing.
+- Verified `check.ps1` with 577 passing tests; CLI and scheduled-task launcher `--help` exited 0. Committed as `3414b1e`.
 
 ### 2026-12-14 - News source provenance and exact-duplicate corroboration
 - Added `NewsItem.sources` and replaced source-dropping dedupe with `merge_news_items()`, which merges exact canonical-URL or normalized-title duplicates and preserves every source name sorted casefold. Old payloads remain readable through `source_names` fallback; JSON/news output gains `sources`.

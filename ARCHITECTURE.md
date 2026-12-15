@@ -11,7 +11,7 @@ elevated on 2026-12-08); every item marked **PLANNED** is not built.
 
 ---
 
-## 1. Foundation: OpenJarvis (IMPLEMENTED — cloned @ 2e3203b, verified)
+## 1. Foundation: OpenJarvis (IMPLEMENTED — clone at `openjarvis/` or `ref/openjarvis/`, @ 2e3203b, verified)
 
 OpenJarvis is the upstream framework (Apache-2.0). Its primitives we intend to reuse:
 
