@@ -1,6 +1,13 @@
 $ErrorActionPreference = "Stop"
 $repoRoot = Split-Path -Parent $PSScriptRoot
-$env:PYTHONPATH = "$repoRoot\openjarvis\src;$repoRoot"
+$openjarvisSrc = Join-Path $repoRoot "openjarvis\src"
+if (-not (Test-Path -LiteralPath $openjarvisSrc -PathType Container)) {
+    $openjarvisSrc = Join-Path $repoRoot "ref\openjarvis\src"
+}
+if (-not (Test-Path -LiteralPath $openjarvisSrc -PathType Container)) {
+    throw "OpenJarvis source not found under openjarvis\src or ref\openjarvis\src in $repoRoot."
+}
+$env:PYTHONPATH = "$openjarvisSrc;$repoRoot"
 
 Push-Location $repoRoot
 try {

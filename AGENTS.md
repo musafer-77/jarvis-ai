@@ -153,6 +153,6 @@ jarvis_ext/          # adapters, TA, snapshot, history, review, alerts, monitor,
 scripts/             # check, launchers, task installers, llama.cpp start/stop
 tests/               # pytest suite for jarvis_ext
 config/              # jarvis.toml runtime configuration
-openjarvis/          # upstream foundation (clone)
+openjarvis/ or ref/openjarvis/  # upstream foundation (clone; either path is supported)
 .agents/ .claude/    # skill sets (managed by npx skills; do not hand-edit)
 ```
