@@ -42,7 +42,7 @@ jarvis_ext/
   db.py                  # shared SQLite connections, WAL + busy_timeout, bounded write retries (ADR-055)
   data/price.py          # PriceProvider protocol + quote/bar/series types + validation
   data/twelve_data.py    # TwelveDataProvider (free-tier, credential-safe)
-  data/yahoo.py          # YahooChartProvider (keyless DXY/yield feed)
+  data/yahoo.py          # YahooChartProvider (keyless DXY/yield feed; undocumented endpoint, accepted risk per ADR-056)
   data/fred.py           # FredMacroProvider (FRED CSV yields, daily)
   data/macro.py          # MacroProvider + MacroSpec + fallback + DXY/US2Y/US5Y/US10Y/US30Y/US13W mapping
   data/calendar.py       # CalendarProvider + ShowMyTrades/FXMacroData adapters + fallback
@@ -152,7 +152,7 @@ Provider-independent, one interface each. Primary / fallback:
 |---|---|---|---|
 | Gold/FX price | Twelve Data (free 800/day) | yfinance, Stooq | **IMPLEMENTED** (`market_price`); `1day`/`1week`/`4h` verified for Gold; fallbacks PLANNED |
 | Yields | FRED CSV (`DGS2`/`DGS5`/`DGS10`/`DGS30`, `DTB3`) | Yahoo `^TNX`/`^TYX`/`^FVX`/`^IRX`; `2YY=F` for 2Y | **IMPLEMENTED** (`macro`, FRED primary + Yahoo fallback); daily only; negative values allowed; 2Y fallback is futures-labeled |
-| DXY proxy | Yahoo `DX-Y.NYB` | FRED `DTWEXBGS` — PLANNED | **IMPLEMENTED** (`macro`); unofficial/delayed feed — label as proxy, never official ICE DXY |
+| DXY proxy | Yahoo `DX-Y.NYB` | FRED `DTWEXBGS` — PLANNED | **IMPLEMENTED** (`macro`); undocumented keyless endpoint kept as an accepted risk (ADR-056); unofficial/delayed feed — label as proxy, never official ICE DXY |
 | Econ calendar | ShowMyTrades public API | FXMacroData USD API | **IMPLEMENTED** (`economic_calendar` + Gold Snapshot event risk); fallback only on provider failure; attribution/ToS open; Forex Factory excluded |
 | News | RSS/Atom (Fed/BLS/BEA/CNBC/Forexlive) | GDELT (optional); WorldMonitor PLANNED | **IMPLEMENTED** (`news` + snapshot context); deterministic relevance/dedupe plus exact-source provenance and category coverage; context-only, never a veto |
 | Release surprises | biquote public calendar (free, keyless) | none (context-only) | **IMPLEMENTED** (`surprises` + snapshot context); high-impact USD actual/forecast, 72h default, context-only; third-party aggregator, no SLA; provider failure warns rather than blocking the decision |

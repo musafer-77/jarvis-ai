@@ -4,6 +4,11 @@ Append-only. Newest under "Unreleased".
 
 ## Unreleased
 
+### 2026-12-15 - Accept Yahoo chart endpoint as a documented risk (ADR-056)
+- Recorded the decision to keep the undocumented `query1.finance.yahoo.com/v8/finance/chart` endpoint for the internal DXY proxy and the FRED yield fallback. DXY is a required macro input, no free licensed DXY exists (FRED offers only the broad `DTWEXBGS`), and removing Yahoo would put every snapshot on the `missing-macro` blocker path.
+- Constraints: FRED stays primary for yields; no new Yahoo-dependent features, no higher polling, no external display or redistribution; output stays labeled as a proxy (`source=yahoo_macro` in text/JSON, "DXY proxy" in evidence). Reopen if Yahoo blocks the endpoint, changes its terms, or a licensed free DXY appears.
+- Documentation only. No adapter, config, snapshot payload, warning, threshold, alert, decision rule, test, or trade behavior changed; `OPEN_QUESTIONS` #12 is resolved-as-accepted and `RESEARCH.md` §18.2/§18.12 record it. 584 tests pass.
+
 ### 2026-12-15 - Retry contended SQLite writes (ADR-055)
 - Added `jarvis_ext/db.py`: shared connections with a 10-second `busy_timeout`, WAL on writes, explicit `BEGIN IMMEDIATE`, and `run_write()` with up to three whole-write retries and jittered backoff, replacing the five-second single-attempt transactions in `SnapshotStore` and `MonitorStateStore`.
 - Replay safety is unchanged: the snapshot insert dedupes on `payload_sha256`, outcomes use the monotonic upsert, and monitor state writes absolute values computed before the write; a failed batch rolls back with no partial rows.

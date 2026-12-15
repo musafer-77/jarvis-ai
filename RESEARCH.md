@@ -261,7 +261,7 @@ These were verified during the subsequent planning pass and are recorded here so
 - **VERIFIED FACT:** Yahoo Developer API Terms of Use, REV 3-2022 (`https://legal.yahoo.com/us/en/yahoo/terms/product-atos/apiforydn/index.html`), require a Yahoo account/API key, the Yahoo attribution policy, no selling/leasing/sublicensing, and no excessive or abusive request volume.
 - **VERIFIED FACT:** The adapter calls the undocumented `https://query1.finance.yahoo.com/v8/finance/chart` endpoint with no API key and no attribution page. That endpoint is not one of the documented, licensed Yahoo APIs the Terms describe.
 - **RESEARCH FINDING:** The current Yahoo usage (DXY proxy; FRED fallback for yields) is outside the verified terms. FRED remains primary for yields; DXY has no verified free replacement yet.
-- **UNRESOLVED QUESTION:** Keep the Yahoo fallback as a documented risk, or replace the DXY proxy with a licensed/free documented source. Owner: user/engineering; no code change in this slice.
+- **DECIDED (2026-12-15, ADR-056):** Keep the undocumented chart endpoint as an accepted, documented risk for the internal DXY proxy and the FRED yield fallback. DXY is a required macro input, no free licensed DXY exists (FRED offers only the broad `DTWEXBGS`), and removing Yahoo would put every snapshot on the `missing-macro` blocker path. FRED remains primary for yields; snapshot text already prints `source=yahoo_macro` and the DXY evidence is labeled a proxy. The decision adds no new Yahoo-dependent features, no higher polling, and no display or redistribution, and it is reopened if Yahoo blocks the endpoint, changes its terms, or a licensed free DXY appears.
 
 ### 18.3 ShowMyTrades calendar - VERIFIED (Terms of Service, updated 2026-11-26)
 - **VERIFIED FACT:** `https://showmytrades.com/legal/terms-of-service` states that public APIs used as documented are authorized automated access (5.1, 10.3) and names the "economic calendar API" explicitly.
@@ -307,5 +307,6 @@ These were verified during the subsequent planning pass and are recorded here so
 
 ### 18.12 Summary
 - **NO CODE CHANGE REQUIRED** by any verified term for the current internal, non-commercial, non-redistributed use.
-- **DECISION NEEDED:** Yahoo endpoint coverage (18.2) and the Twelve Data local-retention detail (18.1).
+- **DECIDED (2026-12-15, ADR-056):** Yahoo endpoint coverage (18.2) is accepted as a documented risk; keep FRED primary for yields and the DXY proxy internal, labeled, and non-redistributed.
+- **OPEN DETAIL:** the Twelve Data local-retention window (18.1, 2.3(g)) was not located.
 - **STILL UNRESOLVED:** FXMacroData (403), BLS (403), CNBC feed reuse, ForexLive redirect.
