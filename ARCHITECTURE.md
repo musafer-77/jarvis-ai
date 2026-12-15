@@ -39,6 +39,7 @@ Implemented now:
 
 ```
 jarvis_ext/
+  db.py                  # shared SQLite connections, WAL + busy_timeout, bounded write retries (ADR-055)
   data/price.py          # PriceProvider protocol + quote/bar/series types + validation
   data/twelve_data.py    # TwelveDataProvider (free-tier, credential-safe)
   data/yahoo.py          # YahooChartProvider (keyless DXY/yield feed)
@@ -220,7 +221,11 @@ Snapshot-history rules: `snapshot --save` writes an opt-in local SQLite record w
 plus canonical snapshot JSON and a SHA-256 hash. The default database is
 `get_data_dir()/snapshot_history.sqlite3`, overridable with `JARVIS_SNAPSHOT_DB`; paths inside this
 repository are rejected. Schema `user_version=2` uses WAL, unique payload hashes, and 500-record
-retention; v1 databases migrate on the next write. `history` reads offline without creating a
+retention; v1 databases migrate on the next write. Writes go through `jarvis_ext/db.py`: a 10-second
+`busy_timeout`, `BEGIN IMMEDIATE`, and up to three whole-write retries with backoff, so a short
+overlap with the daily review or a monitor heartbeat waits instead of failing (ADR-055). Write
+operations are idempotent on replay (unique payload hash, monotonic outcome upsert, absolute state
+values), and exhaustion surfaces a clean store error with no partial rows. `history` reads offline without creating a
 database and reports deterministic changes in rules version, symbol, interval, bias, confidence,
 regime, event risk/blackout, missing/warning counts, and surprise/reaction counts. The same database
 stores optional outcome rows, pruned with their snapshots.
@@ -302,8 +307,9 @@ through `pythonw.exe`, so heartbeats do not open a console window; launcher outp
 `scripts/scheduled-task-common.ps1` for interpreter/launcher resolution, uninstall, and principal
 setup; `scripts/check.ps1` py-compiles and lints the launcher, and `tests/test_task_launcher.py`
 smoke-tests its import/log path. The 07:00 review can coincide with a monitor heartbeat; both write
-`snapshot_history.sqlite3` and the same launcher log. WAL plus `busy_timeout=5000` is the only
-concurrency mitigation; there is no cross-task lock. A manual review trigger is verified. On
+`snapshot_history.sqlite3` and the same launcher log. WAL, a 10-second `busy_timeout`, `BEGIN
+IMMEDIATE`, and bounded whole-write retries (ADR-055) mitigate contention; there is no cross-task
+lock, and the monitor heartbeat and review write separate databases apart from shared history. A manual review trigger is verified. On
 2026-12-09 the 07:00 occurrence was missed while the laptop was unavailable and `StartWhenAvailable`
 caught up at 13:33 local, so automatic catch-up is verified. `WakeToRun` is false, so exact 07:00
 execution is not guaranteed.

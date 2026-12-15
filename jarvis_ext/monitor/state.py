@@ -3,18 +3,19 @@
 from __future__ import annotations
 
 import sqlite3
-from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Iterator, cast
+from typing import Callable, TypeVar, cast
 
+from jarvis_ext import db
 from jarvis_ext.monitor._redact import redact_error_text
 from jarvis_ext.monitor._time import as_utc as _as_utc
 from jarvis_ext.monitor._time import iso_utc as _iso
 from jarvis_ext.monitor.errors import MonitorError
 
 SCHEMA_VERSION = 2
+_T = TypeVar("_T")
 _UNSET = object()
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS monitor_state (
@@ -188,43 +189,54 @@ class MonitorStateStore:
     ) -> MonitorState:
         if not last_reason.strip():
             raise ValueError("monitor reason must not be empty.")
+
+        def operation(conn: sqlite3.Connection) -> None:
+            conn.execute(
+                """
+                INSERT INTO monitor_state (
+                    id, day, last_attempt_at, last_success_at,
+                    last_error_at, last_skip_at, last_reason, last_error,
+                    runs_today, credits_today, consecutive_errors,
+                    health_breach_since
+                ) VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT(id) DO UPDATE SET
+                    day = excluded.day,
+                    last_attempt_at = excluded.last_attempt_at,
+                    last_success_at = excluded.last_success_at,
+                    last_error_at = excluded.last_error_at,
+                    last_skip_at = excluded.last_skip_at,
+                    last_reason = excluded.last_reason,
+                    last_error = excluded.last_error,
+                    runs_today = excluded.runs_today,
+                    credits_today = excluded.credits_today,
+                    consecutive_errors = excluded.consecutive_errors,
+                    health_breach_since = excluded.health_breach_since
+                """,
+                (
+                    day,
+                    _iso(last_attempt_at),
+                    _iso(last_success_at),
+                    _iso(last_error_at),
+                    _iso(last_skip_at),
+                    last_reason,
+                    last_error,
+                    runs_today,
+                    credits_today,
+                    consecutive_errors,
+                    _iso(health_breach_since),
+                ),
+            )
+
         try:
-            with self._connection(write=True) as conn:
-                conn.execute(
-                    """
-                    INSERT INTO monitor_state (
-                        id, day, last_attempt_at, last_success_at,
-                        last_error_at, last_skip_at, last_reason, last_error,
-                        runs_today, credits_today, consecutive_errors,
-                        health_breach_since
-                    ) VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                    ON CONFLICT(id) DO UPDATE SET
-                        day = excluded.day,
-                        last_attempt_at = excluded.last_attempt_at,
-                        last_success_at = excluded.last_success_at,
-                        last_error_at = excluded.last_error_at,
-                        last_skip_at = excluded.last_skip_at,
-                        last_reason = excluded.last_reason,
-                        last_error = excluded.last_error,
-                        runs_today = excluded.runs_today,
-                        credits_today = excluded.credits_today,
-                        consecutive_errors = excluded.consecutive_errors,
-                        health_breach_since = excluded.health_breach_since
-                    """,
-                    (
-                        day,
-                        _iso(last_attempt_at),
-                        _iso(last_success_at),
-                        _iso(last_error_at),
-                        _iso(last_skip_at),
-                        last_reason,
-                        last_error,
-                        runs_today,
-                        credits_today,
-                        consecutive_errors,
-                        _iso(health_breach_since),
-                    ),
-                )
+            db.run_write(self.path, operation, prepare=self._ensure_schema)
+        except db.DatabaseOpenError as exc:
+            raise MonitorError(
+                "monitor state database could not be opened."
+            ) from exc
+        except db.DatabaseBusy as exc:
+            raise MonitorError(
+                "monitor state database stayed locked after retries."
+            ) from exc
         except sqlite3.Error as exc:
             raise MonitorError(
                 "monitor state database could not save state."
@@ -238,64 +250,33 @@ class MonitorStateStore:
     ) -> list[sqlite3.Row]:
         if not self._has_table():
             return []
-        try:
-            with self._connection(write=False) as conn:
-                return conn.execute(query, params).fetchall()
-        except sqlite3.Error as exc:
-            raise MonitorError(
-                "monitor state database could not be read."
-            ) from exc
+        return self._read_raw(
+            lambda conn: conn.execute(query, params).fetchall()
+        )
 
     def _has_table(self) -> bool:
         if str(self.path) == ":memory:" or not self.path.exists():
             return False
+        row = self._read_raw(
+            lambda conn: conn.execute(
+                "SELECT 1 FROM sqlite_master "
+                "WHERE type = 'table' AND name = 'monitor_state'"
+            ).fetchone()
+        )
+        return row is not None
+
+    def _read_raw(self, operation: Callable[[sqlite3.Connection], _T]) -> _T:
         try:
-            conn = sqlite3.connect(str(self.path), timeout=5.0)
-            try:
-                row = conn.execute(
-                    "SELECT 1 FROM sqlite_master "
-                    "WHERE type = 'table' AND name = 'monitor_state'"
-                ).fetchone()
-            finally:
-                conn.close()
+            with db.connection(self.path, write=False) as conn:
+                return operation(conn)
+        except db.DatabaseOpenError as exc:
+            raise MonitorError(
+                "monitor state database could not be opened."
+            ) from exc
         except sqlite3.Error as exc:
             raise MonitorError(
                 "monitor state database could not be read."
             ) from exc
-        return row is not None
-
-    @contextmanager
-    def _connection(self, *, write: bool) -> Iterator[sqlite3.Connection]:
-        if write and str(self.path) != ":memory:":
-            self.path.parent.mkdir(parents=True, exist_ok=True)
-        try:
-            conn = sqlite3.connect(str(self.path), timeout=5.0)
-        except sqlite3.Error as exc:
-            raise MonitorError(
-                "monitor state database could not be opened."
-            ) from exc
-        conn.row_factory = sqlite3.Row
-        try:
-            conn.execute("PRAGMA busy_timeout = 5000")
-            if write and str(self.path) != ":memory:":
-                conn.execute("PRAGMA journal_mode = WAL")
-            if write:
-                self._ensure_schema(conn)
-            yield conn
-            if write:
-                conn.commit()
-        except sqlite3.Error as exc:
-            if write:
-                conn.rollback()
-            raise MonitorError(
-                "monitor state database is unavailable."
-            ) from exc
-        except Exception:
-            if write:
-                conn.rollback()
-            raise
-        finally:
-            conn.close()
 
     def _ensure_schema(self, conn: sqlite3.Connection) -> None:
         version = int(conn.execute("PRAGMA user_version").fetchone()[0])

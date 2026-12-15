@@ -3,10 +3,10 @@
 from __future__ import annotations
 
 import sqlite3
-from contextlib import contextmanager
 from pathlib import Path
-from typing import Iterator, Sequence
+from typing import Callable, Sequence, TypeVar
 
+from jarvis_ext import db
 from jarvis_ext.history.types import (
     HistoryError,
     HistoryParameters,
@@ -15,6 +15,7 @@ from jarvis_ext.history.types import (
 )
 
 SCHEMA_VERSION = 2
+_T = TypeVar("_T")
 _COLUMNS = (
     "recorded_at",
     "generated_at",
@@ -121,33 +122,36 @@ class SnapshotStore:
         values = tuple(getattr(record, column) for column in _COLUMNS)
         placeholders = ", ".join("?" for _ in _COLUMNS)
         columns = ", ".join(_COLUMNS)
-        try:
-            with self._connection(write=True) as conn:
-                try:
-                    cursor = conn.execute(
-                        f"INSERT INTO snapshots ({columns}) VALUES ({placeholders})",
-                        values,
-                    )
-                except sqlite3.IntegrityError:
-                    row = conn.execute(
-                        "SELECT * FROM snapshots WHERE payload_sha256 = ?",
-                        (record.payload_sha256,),
-                    ).fetchone()
-                    if row is None:
-                        raise
-                    return _row_to_record(row), False
-                new_id = int(cursor.lastrowid)
-                self._prune(conn)
+
+        def operation(conn: sqlite3.Connection) -> tuple[SnapshotHistoryRecord, bool]:
+            try:
+                cursor = conn.execute(
+                    f"INSERT INTO snapshots ({columns}) VALUES ({placeholders})",
+                    values,
+                )
+            except sqlite3.IntegrityError:
                 row = conn.execute(
-                    "SELECT * FROM snapshots WHERE id = ?", (new_id,)
+                    "SELECT * FROM snapshots WHERE payload_sha256 = ?",
+                    (record.payload_sha256,),
                 ).fetchone()
-        except sqlite3.Error as exc:
-            raise HistoryError(
-                "snapshot history database could not save the record."
-            ) from exc
-        if row is None:
-            raise HistoryError("snapshot history record disappeared after saving.")
-        return _row_to_record(row), True
+                if row is None:
+                    raise
+                return _row_to_record(row), False
+            new_id = int(cursor.lastrowid)
+            self._prune(conn)
+            row = conn.execute(
+                "SELECT * FROM snapshots WHERE id = ?", (new_id,)
+            ).fetchone()
+            if row is None:
+                raise HistoryError(
+                    "snapshot history record disappeared after saving."
+                )
+            return _row_to_record(row), True
+
+        return self._write(
+            operation,
+            "snapshot history database could not save the record.",
+        )
 
     def latest(
         self,
@@ -236,23 +240,22 @@ class SnapshotStore:
             "(CASE snapshot_outcomes.status "
             "WHEN 'complete' THEN 2 WHEN 'pending' THEN 1 ELSE 0 END)"
         )
-        try:
-            with self._connection(write=True) as conn:
-                before = conn.total_changes
-                for outcome in outcomes:
-                    conn.execute(
-                        query,
-                        tuple(
-                            getattr(outcome, column)
-                            for column in _OUTCOME_COLUMNS
-                        ),
-                    )
-                saved = conn.total_changes - before
-        except sqlite3.Error as exc:
-            raise HistoryError(
-                "snapshot history database could not save outcomes."
-            ) from exc
-        return saved
+        def operation(conn: sqlite3.Connection) -> int:
+            before = conn.total_changes
+            for outcome in outcomes:
+                conn.execute(
+                    query,
+                    tuple(
+                        getattr(outcome, column)
+                        for column in _OUTCOME_COLUMNS
+                    ),
+                )
+            return conn.total_changes - before
+
+        return self._write(
+            operation,
+            "snapshot history database could not save outcomes.",
+        )
 
     def list_outcomes(
         self,
@@ -316,31 +319,20 @@ class SnapshotStore:
     ) -> list[sqlite3.Row]:
         if not self._has_table(table):
             return []
-        try:
-            with self._connection(write=False) as conn:
-                return conn.execute(query, params).fetchall()
-        except sqlite3.Error as exc:
-            raise HistoryError(
-                "snapshot history database could not be read."
-            ) from exc
+        return self._read(
+            lambda conn: conn.execute(query, params).fetchall()
+        )
 
     def _has_table(self, table: str = "snapshots") -> bool:
         if str(self.path) == ":memory:" or not self.path.exists():
             return False
-        try:
-            conn = sqlite3.connect(str(self.path), timeout=5.0)
-            try:
-                row = conn.execute(
-                    "SELECT 1 FROM sqlite_master "
-                    "WHERE type = 'table' AND name = ?",
-                    (table,),
-                ).fetchone()
-            finally:
-                conn.close()
-        except sqlite3.Error as exc:
-            raise HistoryError(
-                "snapshot history database could not be read."
-            ) from exc
+        row = self._read_raw(
+            lambda conn: conn.execute(
+                "SELECT 1 FROM sqlite_master "
+                "WHERE type = 'table' AND name = ?",
+                (table,),
+            ).fetchone()
+        )
         return row is not None
 
     def _prune(self, conn: sqlite3.Connection) -> None:
@@ -360,37 +352,43 @@ class SnapshotStore:
             """
         )
 
-    @contextmanager
-    def _connection(self, *, write: bool) -> Iterator[sqlite3.Connection]:
-        if write and str(self.path) != ":memory:":
-            self.path.parent.mkdir(parents=True, exist_ok=True)
+    def _write(self, operation: Callable[[sqlite3.Connection], _T], message: str) -> _T:
         try:
-            conn = sqlite3.connect(str(self.path), timeout=5.0)
-        except sqlite3.Error as exc:
+            return db.run_write(
+                self.path,
+                operation,
+                prepare=lambda conn: self._ensure_schema(conn, write=True),
+            )
+        except db.DatabaseOpenError as exc:
             raise HistoryError(
                 "snapshot history database could not be opened."
             ) from exc
-        conn.row_factory = sqlite3.Row
-        try:
-            conn.execute("PRAGMA busy_timeout = 5000")
-            if write and str(self.path) != ":memory:":
-                conn.execute("PRAGMA journal_mode = WAL")
-            self._ensure_schema(conn, write=write)
-            yield conn
-            if write:
-                conn.commit()
-        except sqlite3.Error as exc:
-            if write:
-                conn.rollback()
+        except db.DatabaseBusy as exc:
             raise HistoryError(
-                "snapshot history database is unavailable."
+                "snapshot history database stayed locked after retries."
             ) from exc
-        except Exception:
-            if write:
-                conn.rollback()
-            raise
-        finally:
-            conn.close()
+        except sqlite3.Error as exc:
+            raise HistoryError(message) from exc
+
+    def _read(self, operation: Callable[[sqlite3.Connection], _T]) -> _T:
+        def run(conn: sqlite3.Connection) -> _T:
+            self._ensure_schema(conn, write=False)
+            return operation(conn)
+
+        return self._read_raw(run)
+
+    def _read_raw(self, operation: Callable[[sqlite3.Connection], _T]) -> _T:
+        try:
+            with db.connection(self.path, write=False) as conn:
+                return operation(conn)
+        except db.DatabaseOpenError as exc:
+            raise HistoryError(
+                "snapshot history database could not be opened."
+            ) from exc
+        except sqlite3.Error as exc:
+            raise HistoryError(
+                "snapshot history database could not be read."
+            ) from exc
 
     def _ensure_schema(
         self, conn: sqlite3.Connection, *, write: bool

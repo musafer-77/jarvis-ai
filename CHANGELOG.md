@@ -4,6 +4,12 @@ Append-only. Newest under "Unreleased".
 
 ## Unreleased
 
+### 2026-12-15 - Retry contended SQLite writes (ADR-055)
+- Added `jarvis_ext/db.py`: shared connections with a 10-second `busy_timeout`, WAL on writes, explicit `BEGIN IMMEDIATE`, and `run_write()` with up to three whole-write retries and jittered backoff, replacing the five-second single-attempt transactions in `SnapshotStore` and `MonitorStateStore`.
+- Replay safety is unchanged: the snapshot insert dedupes on `payload_sha256`, outcomes use the monotonic upsert, and monitor state writes absolute values computed before the write; a failed batch rolls back with no partial rows.
+- A lock that outlasts the retry window now raises one clean `HistoryError`/`MonitorError` that names the lock instead of a generic save failure. Reads keep the longer timeout but never take a write lock; no lockfile, CLI retry loop, or dependency was added.
+- Added `tests/test_db_concurrency.py` covering PRAGMAs, `:memory:` behavior, a short lock waited out, lock exhaustion with no partial rows, concurrent snapshot writers, and monitor-state contention. Documentation only otherwise: 584 tests pass.
+
 ### 2026-12-15 - Re-verify source terms and automated-access questions
 - Re-fetched primary terms/policy pages for the data sources in `RESEARCH.md` §18 and rewrote `OPEN_QUESTIONS` #10/#12/#13/#14/#15/#16.
 - Resolved: Twelve Data (internal/non-commercial use, 8 credits/min and 800/day on Basic), ShowMyTrades calendar (public API documented access; Developer API/MCP credit does not apply to the calendar API), GDELT (free with citation + link), biquote (caching/derivatives allowed, 15,000 req/min/IP), Federal Reserve and BEA feeds (publicly offered, US-government public domain, citation expected).
