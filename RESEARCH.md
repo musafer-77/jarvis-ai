@@ -244,3 +244,68 @@ These were verified during the subsequent planning pass and are recorded here so
 - **OPEN:** LFM3 `master` raw-JSON outputs are a real quality defect independent of Bonsai.
 - **OPEN:** A Bonsai run at its recommended sampling (`0.7/0.8/1.5`) was not performed because the primary non-thinking run already failed the technical quality gate.
 - **OPEN:** Bonsai thinking-mode quality/VRAM/latency remain untested.
+
+## 18. Source terms and automated access (re-verified 2026-12-15)
+
+**METHOD:** each terms or policy page was fetched once from this machine on 2026-12-15. Pages that returned HTTP 403, 404, or only a redirect are recorded as unresolved rather than interpreted. No adapter, credential, feed, or retention behavior was changed.
+
+### 18.1 Twelve Data - VERIFIED (terms + pricing)
+- **VERIFIED FACT:** Terms of Use last updated 2026-11-28 (`https://twelvedata.com/terms`).
+- **VERIFIED FACT:** Data license is for Internal Use; redistribution or external display requires a Redistribution Rights Add-On or separate agreement (2.2-2.4). Automated tools must not exceed API rate limits (2.3(h)) and data must not be stored or cached beyond "permitted timeframes specified in the Documentation" (2.3(g)). The free tier may not be used for commercial purposes (2.3(l)).
+- **VERIFIED FACT:** Individual pricing (`https://twelvedata.com/pricing`) lists Basic at 8 API credits/minute and 800/day, described as "internal non-display usage"; real-time forex market data is available on Basic.
+- **RESEARCH FINDING:** Public attribution is not required for internal, non-displayed use; attribution obligations belong to the redistribution add-on.
+- **APPLIED:** single-user, internal, non-commercial use with no external display; the 15-minute monitor consumes about 3-4 credits per snapshot, far below 800/day.
+- **UNRESOLVED QUESTION:** 2.3(g) refers to caching timeframes "specified in the Documentation," which were not located; locally saved snapshot payloads are retained beyond any stated window.
+
+### 18.2 Yahoo Finance - VERIFIED terms, endpoint NOT covered
+- **VERIFIED FACT:** Yahoo Developer API Terms of Use, REV 3-2022 (`https://legal.yahoo.com/us/en/yahoo/terms/product-atos/apiforydn/index.html`), require a Yahoo account/API key, the Yahoo attribution policy, no selling/leasing/sublicensing, and no excessive or abusive request volume.
+- **VERIFIED FACT:** The adapter calls the undocumented `https://query1.finance.yahoo.com/v8/finance/chart` endpoint with no API key and no attribution page. That endpoint is not one of the documented, licensed Yahoo APIs the Terms describe.
+- **RESEARCH FINDING:** The current Yahoo usage (DXY proxy; FRED fallback for yields) is outside the verified terms. FRED remains primary for yields; DXY has no verified free replacement yet.
+- **UNRESOLVED QUESTION:** Keep the Yahoo fallback as a documented risk, or replace the DXY proxy with a licensed/free documented source. Owner: user/engineering; no code change in this slice.
+
+### 18.3 ShowMyTrades calendar - VERIFIED (Terms of Service, updated 2026-11-26)
+- **VERIFIED FACT:** `https://showmytrades.com/legal/terms-of-service` states that public APIs used as documented are authorized automated access (5.1, 10.3) and names the "economic calendar API" explicitly.
+- **VERIFIED FACT:** Section 6.5 requires the free-plan credit "Data from ShowMyTrades" (visible working link, no nofollow) for data obtained through the Developer API and MCP server; the economic calendar API is listed separately and no credit is specified for it.
+- **APPLIED:** the calendar endpoint is polled on the monitor cadence and displayed only in local text/dashboard output.
+- **PROPOSAL:** add a courtesy "Economic calendar data from ShowMyTrades" credit to the dashboard/README; low cost, not required by the text.
+
+### 18.4 FXMacroData - UNRESOLVED
+- **UNRESOLVED QUESTION:** `https://fxmacrodata.com/terms` returned HTTP 403 on 2026-12-15, the same as 2026-12-03; no policy text was retrievable from this client.
+- **APPLIED:** unchanged fallback role for USD calendar only; no credentials, no redistribution.
+
+### 18.5 Federal Reserve feeds - VERIFIED (feeds + website policies)
+- **VERIFIED FACT:** `https://www.federalreserve.gov/feeds/feeds.htm` offers monetary-press RSS for subscription; `https://www.federalreserve.gov/website-linking-policies.htm` (updated 2026-08-28) covers privacy, monitoring, and external links, and states no reuse restriction on feed content.
+- **RESEARCH FINDING:** As US-government works, Federal Reserve releases are public domain (17 U.S.C. §105); citation to the Board is conventional.
+- **APPLIED:** headlines only, no article bodies, attribution shown in sources.
+
+### 18.6 BLS feeds - UNRESOLVED
+- **UNRESOLVED QUESTION:** `https://www.bls.gov/opub/policies/` and `https://www.bls.gov/developers/` returned HTTP 403 to both the fetch client and a browser user agent on 2026-12-15; no terms text was verified.
+- **APPLIED:** unchanged headline-only use for CPI and Employment Situation; the public-domain assumption was not independently verified here.
+
+### 18.7 BEA feed - VERIFIED (policies + citation guidelines)
+- **VERIFIED FACT:** `https://www.bea.gov/about/policies-and-information` (modified 2026-02-05) covers privacy, linking, information quality, and dissemination; `https://www.bea.gov/help/guidelines-for-citing-bea` (modified 2024-09-24) asks for citation and forbids implying BEA endorsement. BEA offers RSS, an API, and bulk downloads.
+- **RESEARCH FINDING:** No explicit data-reuse license was found beyond the US-government public-domain assumption; citation is expected, logo use is restricted.
+- **APPLIED:** RSS headlines only; no BEA logo use.
+
+### 18.8 CNBC - UNRESOLVED (feed reuse terms)
+- **VERIFIED FACT:** `https://www.cnbc.com/terms/` (Supplemental Terms, updated 2026-04-28) incorporates the Versant Terms of Service; the RSS page lists feeds but states no feed-reuse license, and Market Data has separate terms.
+- **RESEARCH FINDING:** Headline use through the offered RSS feed is not explicitly licensed; the general terms forbid scraping and repackaging of Pro/CNBC+ content.
+- **UNRESOLVED QUESTION:** Keep headline-only, attributed, no-body use, or drop the feed. Owner: user, if CNBC becomes load-bearing.
+
+### 18.9 ForexLive - UNRESOLVED
+- **VERIFIED FACT:** `https://www.forexlive.com/terms/` redirects to `investinglive.com` (Finance Magnates CY Limited); the landing page is a glossary, not terms.
+- **UNRESOLVED QUESTION:** No feed-reuse terms were found. Keep headline-only, attributed use; treat the feed as unstable.
+
+### 18.10 GDELT - VERIFIED (Terms of Use)
+- **VERIFIED FACT:** `https://www.gdeltproject.org/about.html` states all GDELT datasets are free for unlimited academic, commercial, or governmental use, and that redistribution/rehosting is allowed with a citation to the GDELT Project and a link to `https://www.gdeltproject.org/`.
+- **APPLIED:** optional feed, context-only; attribution should accompany any display.
+
+### 18.11 biquote - VERIFIED (Terms of Use, updated 2026-09-30)
+- **VERIFIED FACT:** `https://biquote.io/terms` permits commercial and non-commercial use with no key; explicitly allows caching/saving quotes and OHLC bars for use in your product and permits derived signals/analytics; rate limit is 15,000 requests/minute/IP.
+- **VERIFIED FACT:** Reselling/redistributing the raw feed, or presenting it as exchange-licensed/official data, is prohibited. Attribution ("Market data by biquote") is appreciated, not required.
+- **APPLIED:** release-surprise actuals/forecast, context-only, about one request per snapshot.
+
+### 18.12 Summary
+- **NO CODE CHANGE REQUIRED** by any verified term for the current internal, non-commercial, non-redistributed use.
+- **DECISION NEEDED:** Yahoo endpoint coverage (18.2) and the Twelve Data local-retention detail (18.1).
+- **STILL UNRESOLVED:** FXMacroData (403), BLS (403), CNBC feed reuse, ForexLive redirect.

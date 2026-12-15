@@ -4,6 +4,12 @@ Append-only. Newest under "Unreleased".
 
 ## Unreleased
 
+### 2026-12-15 - Re-verify source terms and automated-access questions
+- Re-fetched primary terms/policy pages for the data sources in `RESEARCH.md` §18 and rewrote `OPEN_QUESTIONS` #10/#12/#13/#14/#15/#16.
+- Resolved: Twelve Data (internal/non-commercial use, 8 credits/min and 800/day on Basic), ShowMyTrades calendar (public API documented access; Developer API/MCP credit does not apply to the calendar API), GDELT (free with citation + link), biquote (caching/derivatives allowed, 15,000 req/min/IP), Federal Reserve and BEA feeds (publicly offered, US-government public domain, citation expected).
+- Still unresolved: FXMacroData (HTTP 403 again), BLS policies (403), CNBC RSS reuse license not stated, ForexLive redirects to investinglive.com with no feed terms. Yahoo is a new open risk: the undocumented chart endpoint is outside the Developer API terms.
+- Documentation only. No adapter, credential, feed, retention, decision-path, alert, or trade behavior changed; 577 tests pass.
+
 ### 2026-12-15 - Accept repair-only citation compliance (ADR-054)
 - Recorded the decision to treat `citation_compliance=ok` and `citation_compliance=repaired` as compliant. The one bounded repair from ADR-050 is the accepted compliance path; no extra repair rounds, lower minimum, post-processing, or fallback gating will be added.
 - Evidence: the 2026-12-15 freshness pass generated #99, whose first pass was valid prose with no unknown IDs but below the `min(2, sources)` target; the repair reached 15 citations across 9 source IDs and was accepted. Live #90 and #98 also needed the repair, so first-pass reliability is not assumed.
