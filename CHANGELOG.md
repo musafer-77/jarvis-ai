@@ -4,6 +4,14 @@ Append-only. Newest under "Unreleased".
 
 ## Unreleased
 
+### 2026-12-15 - Freshness pass (caches + read-only verification)
+- Refreshed stored outcomes with `review outcomes --limit 500 --horizons 1,5,10,20 --save`: 396 rows across 99 snapshots (86 complete `+1d`, 13 pending; 58 complete `+5d`, 41 pending; all `+10d`/`+20d` pending; 0 unavailable). The monotonic guard preserved existing rows, so `+5d` completes rose 38 → 58 with no downgrades.
+- Regenerated the master explanation with `jarvis explain --save`: snapshot #99, `fresh=True` on the dashboard, `fallback=False`, 15 citations across 9 source IDs against a target of 2, no unknown citations, one repair attempted and accepted (`citation_compliance=repaired`). This closes the earlier "#87 cited no `[S#]` sources" follow-up: compliance now depends on the repair pass rather than a single generation.
+- Re-fetched the CFTC COT cache with `jarvis cot --save`; the latest published report is still 2026-12-08 (lag 7 days, open interest 352,525, non-commercial net +160,260, weekly net +9,022).
+- Captured read-only analytics/diagnostics over 99 snapshots: 70 technical-neutral, 19 macro-inverse-conflict, 8 event-blackout, 2 missing-macro; technical direction confirmed 0/99 and directional calls 0/99. Analytics remain `insufficient (n<10)` for direction.
+- Verified `/healthz`, the dashboard HTML markers (fresh cached explanation for #99, 9 cited sources, diagnostics, COT, evidence/analogs, chart), and `/api/dashboard.json` (99 history records, 0 warnings), then stopped the dashboard and llama-server. Note: the 15-minute monitor saved #99 at `2026-12-15T04:30:27Z` during the pass, so outcomes and the explanation were refreshed a second time against #99.
+- No code changes; `.\scripts\check.ps1` passes with 577 tests. Docs-only commit.
+
 ### 2026-12-15 - OpenJarvis source path fallback
 - `scripts/check.ps1` and `scripts/jarvis.ps1` now prefer `openjarvis/src` and fall back to `ref/openjarvis/src`, failing clearly if neither exists.
 - `scripts/run-jarvis-task.pyw` applies the same fallback after log redirection, so scheduled-task runs record a clear error when the source tree is missing.
