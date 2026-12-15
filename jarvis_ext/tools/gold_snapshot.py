@@ -384,18 +384,12 @@ class GoldSnapshotTool(BaseTool):
                     else []
                 ),
                 "news_multi_source_categories": (
-                    sum(
-                        coverage.source_count >= 2
-                        for coverage in snapshot.news_context.category_coverage
-                    )
+                    snapshot.news_context.multi_source_categories
                     if snapshot.news_context is not None
                     else 0
                 ),
                 "news_official_source": (
-                    any(
-                        coverage.official_source
-                        for coverage in snapshot.news_context.category_coverage
-                    )
+                    snapshot.news_context.official_source
                     if snapshot.news_context is not None
                     else False
                 ),

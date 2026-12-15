@@ -11,7 +11,12 @@ from openjarvis.core.types import ToolResult
 from openjarvis.tools import BaseTool, ToolSpec
 
 from jarvis_ext.data import get_news_provider
-from jarvis_ext.data.news import NewsError, NewsProvider
+from jarvis_ext.data.news import (
+    OFFICIAL_NEWS_SOURCES,
+    NewsError,
+    NewsItem,
+    NewsProvider,
+)
 
 _TOOL_NAME = "news"
 _ACTIONS = ("headlines",)
@@ -106,6 +111,7 @@ class NewsTool(BaseTool):
                 "action": action,
                 "count": payload["count"],
                 "warnings": payload["warnings"],
+                **_source_metadata(result.items),
             },
         )
 
@@ -120,6 +126,29 @@ class NewsTool(BaseTool):
             ),
             success=False,
         )
+
+
+def _source_metadata(items: tuple[NewsItem, ...]) -> dict[str, object]:
+    names = sorted(
+        {
+            name
+            for item in items
+            for name in item.source_names
+            if name.strip()
+        },
+        key=str.casefold,
+    )
+    return {
+        "sources": names,
+        "source_count": len(names),
+        "multi_source_items": sum(
+            item.source_count >= 2 for item in items
+        ),
+        "official_source": any(
+            set(item.source_names) & OFFICIAL_NEWS_SOURCES
+            for item in items
+        ),
+    }
 
 
 def _int(value: object, name: str) -> int:

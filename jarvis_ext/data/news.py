@@ -25,13 +25,22 @@ _DC_DATE = "{http://purl.org/dc/elements/1.1/}date"
 _CONTENT_ENCODED = "{http://purl.org/rss/1.0/modules/content/}encoded"
 _TRACKING_PREFIXES = ("utm_", "fbclid", "gclid", "mc_cid", "mc_eid")
 
-DEFAULT_RSS_FEEDS = (
+_OFFICIAL_RSS_FEEDS = (
     ("Federal Reserve", "https://www.federalreserve.gov/feeds/press_monetary.xml"),
     ("BLS CPI", "https://www.bls.gov/feed/cpi.rss"),
     ("BLS Employment", "https://www.bls.gov/feed/empsit.rss"),
     ("BEA", "https://apps.bea.gov/rss/rss.xml"),
+)
+
+_OTHER_RSS_FEEDS = (
     ("CNBC Economy", "https://www.cnbc.com/id/20910258/device/rss/rss.html"),
     ("Forexlive", "https://www.forexlive.com/feed/news"),
+)
+
+DEFAULT_RSS_FEEDS = _OFFICIAL_RSS_FEEDS + _OTHER_RSS_FEEDS
+
+OFFICIAL_NEWS_SOURCES = frozenset(
+    name for name, _ in _OFFICIAL_RSS_FEEDS
 )
 
 
@@ -84,9 +93,11 @@ class NewsItem:
             for source in self.sources
         ):
             raise ValueError("news item sources must be non-empty strings.")
+        if any(source != source.strip() for source in self.sources):
+            raise ValueError("news item sources must not have surrounding whitespace.")
         if len(set(self.sources)) != len(self.sources):
             raise ValueError("news item sources must be unique.")
-        if self.sources and self.source not in self.sources:
+        if self.sources and self.source.strip() not in self.sources:
             raise ValueError("news item source must be included in sources.")
 
     @property
@@ -648,6 +659,7 @@ __all__ = [
     "NewsItem",
     "NewsProvider",
     "NewsResult",
+    "OFFICIAL_NEWS_SOURCES",
     "RSSNewsProvider",
     "merge_news_items",
     "news_title_key",

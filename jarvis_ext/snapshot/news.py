@@ -6,22 +6,18 @@ import re
 from datetime import datetime, timedelta, timezone
 from typing import Sequence
 
-from jarvis_ext.data.news import NewsItem, NewsResult, merge_news_items
+from jarvis_ext.data.news import (
+    OFFICIAL_NEWS_SOURCES,
+    NewsItem,
+    NewsResult,
+    merge_news_items,
+)
 from jarvis_ext.snapshot.types import (
     NEWS_CATEGORIES,
     NewsCategory,
     NewsCategoryCoverage,
     NewsContext,
     NewsContextParameters,
-)
-
-_OFFICIAL_NEWS_SOURCES = frozenset(
-    {
-        "Federal Reserve",
-        "BLS CPI",
-        "BLS Employment",
-        "BEA",
-    }
 )
 
 _CATEGORY_KEYWORDS: dict[NewsCategory, tuple[str, ...]] = {
@@ -168,25 +164,24 @@ def build_news_context(
         coverage.category for coverage in category_coverage
     )
     items = tuple(entry[3] for entry in selected)
+    caveat = (
+        "Source counts indicate corroboration, not truth; "
+        "syndication can inflate counts."
+    )
     if items:
-        multi_source = sum(
-            coverage.source_count >= 2 for coverage in category_coverage
-        )
-        official = any(
-            coverage.official_source for coverage in category_coverage
-        )
         summary = (
             f"{len(items)} relevant headline(s) in the last "
             f"{resolved.window_hours}h; categories: {', '.join(categories)}. "
-            f"Source coverage: {multi_source} of {len(category_coverage)} "
-            f"categories from 2+ sources; official source present: "
-            f"{'yes' if official else 'no'}. Source counts indicate "
-            "corroboration, not truth; syndication can inflate counts."
+            f"Source coverage: {sum(c.multi_source for c in category_coverage)} "
+            f"of {len(category_coverage)} categories from 2+ sources; "
+            f"official source present: "
+            f"{'yes' if any(c.official_source for c in category_coverage) else 'no'}. "
+            f"{caveat}"
         )
     else:
         summary = (
             f"No relevant headlines found in the last "
-            f"{resolved.window_hours}h."
+            f"{resolved.window_hours}h. {caveat}"
         )
     return NewsContext(
         available=True,
@@ -219,8 +214,9 @@ def _category_coverage(
             sources=tuple(
                 sorted(sources[category], key=str.casefold)
             ),
+            multi_source=len(sources[category]) >= 2,
             official_source=bool(
-                sources[category] & _OFFICIAL_NEWS_SOURCES
+                sources[category] & OFFICIAL_NEWS_SOURCES
             ),
         )
         for category in NEWS_CATEGORIES

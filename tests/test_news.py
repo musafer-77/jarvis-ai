@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 from datetime import datetime, timedelta, timezone
 
 import httpx
@@ -10,9 +11,11 @@ from jarvis_ext.data.news import (
     NewsError,
     NewsFeed,
     NewsItem,
+    NewsResult,
     RSSNewsProvider,
     merge_news_items,
 )
+from jarvis_ext.tools.news import NewsTool
 
 
 def _client(handler) -> httpx.Client:
@@ -168,6 +171,24 @@ def test_news_item_source_names_fall_back_to_primary_source() -> None:
 
     assert item.source_names == ("Forexlive",)
     assert item.source_count == 1
+
+
+def test_merge_news_items_tolerates_padded_primary_source() -> None:
+    first = _item(
+        "Gold rises as Fed signals rate cut",
+        "https://example.com/gold",
+        " Feed B ",
+    )
+    second = _item(
+        "Gold rises as Fed signals rate cut",
+        "https://example.com/gold-copy",
+        "Feed A",
+    )
+
+    merged = merge_news_items((first, second))
+
+    assert len(merged) == 1
+    assert merged[0].source_names == ("Feed A", "Feed B")
 
 
 def test_news_item_rejects_invalid_sources() -> None:
@@ -329,3 +350,39 @@ def test_gdelt_provider_reports_rate_limit() -> None:
 
     with pytest.raises(NewsError, match="rate limit"):
         provider.headlines()
+
+
+def test_news_tool_reports_source_provenance_metadata() -> None:
+    class _Provider:
+        name = "fake_news"
+
+        def headlines(self, *, hours: int = 24, limit: int = 50) -> NewsResult:
+            return NewsResult(
+                items=tuple(
+                    merge_news_items(
+                        (
+                            _item(
+                                "Gold rises as Fed signals rate cut",
+                                "https://example.com/gold",
+                                "BLS CPI",
+                            ),
+                            _item(
+                                "Gold rises as Fed signals rate cut",
+                                "https://example.com/gold-copy",
+                                "Forexlive",
+                            ),
+                        )
+                    )
+                ),
+                provider=self.name,
+            )
+
+    result = NewsTool(provider=_Provider()).execute(action="headlines")
+
+    assert result.success is True
+    assert result.metadata["sources"] == ["BLS CPI", "Forexlive"]
+    assert result.metadata["source_count"] == 2
+    assert result.metadata["multi_source_items"] == 1
+    assert result.metadata["official_source"] is True
+    payload = json.loads(result.content)
+    assert payload["items"][0]["sources"] == ["BLS CPI", "Forexlive"]

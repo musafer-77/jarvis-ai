@@ -320,6 +320,7 @@ class NewsCategoryCoverage:
     category: NewsCategory
     headline_count: int
     sources: tuple[str, ...]
+    multi_source: bool = False
     official_source: bool = False
 
     def __post_init__(self) -> None:
@@ -344,6 +345,14 @@ class NewsCategoryCoverage:
             )
         if len(set(self.sources)) != len(self.sources):
             raise ValueError("news coverage sources must be unique.")
+        if not isinstance(self.multi_source, bool):
+            raise ValueError(
+                "news coverage multi_source must be a boolean."
+            )
+        if self.multi_source != (len(self.sources) >= 2):
+            raise ValueError(
+                "news coverage multi_source must match the source count."
+            )
         if not isinstance(self.official_source, bool):
             raise ValueError(
                 "news coverage official_source must be a boolean."
@@ -410,6 +419,18 @@ class NewsContext:
             raise ValueError(
                 "unavailable news context cannot contain category coverage."
             )
+
+    @property
+    def multi_source_categories(self) -> int:
+        return sum(
+            coverage.multi_source for coverage in self.category_coverage
+        )
+
+    @property
+    def official_source(self) -> bool:
+        return any(
+            coverage.official_source for coverage in self.category_coverage
+        )
 
 
 @dataclass(frozen=True, slots=True)

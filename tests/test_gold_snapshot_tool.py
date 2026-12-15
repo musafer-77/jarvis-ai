@@ -348,6 +348,9 @@ def test_tool_builds_snapshot_and_returns_json() -> None:
     assert result.metadata["news_multi_source_categories"] == 0
     assert result.metadata["news_official_source"] is False
     assert payload["news_context"]["category_coverage"][0][
+        "multi_source"
+    ] is False
+    assert payload["news_context"]["category_coverage"][0][
         "official_source"
     ] is False
     assert result.metadata["surprises_available"] is True
@@ -382,6 +385,9 @@ def test_tool_metadata_merges_duplicate_news_sources() -> None:
     items = payload["news_context"]["items"]
     assert len(items) == 1
     assert items[0]["sources"] == ["Fake News", "Federal Reserve"]
+    assert payload["news_context"]["category_coverage"][0][
+        "multi_source"
+    ] is True
     assert result.metadata["news_items"] == 1
     assert result.metadata["news_multi_source_categories"] == 3
     assert result.metadata["news_official_source"] is True

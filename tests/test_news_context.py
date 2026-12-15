@@ -87,14 +87,17 @@ def test_build_news_context_filters_scores_and_dedupes() -> None:
             coverage.category,
             coverage.headline_count,
             coverage.source_count,
+            coverage.multi_source,
         )
         for coverage in context.category_coverage
     ] == [
-        ("gold", 1, 2),
-        ("monetary_policy", 1, 2),
-        ("inflation", 1, 1),
-        ("dollar", 1, 2),
+        ("gold", 1, 2, True),
+        ("monetary_policy", 1, 2, True),
+        ("inflation", 1, 1, False),
+        ("dollar", 1, 2, True),
     ]
+    assert context.multi_source_categories == 3
+    assert context.official_source is False
     assert "2 relevant headline(s)" in context.summary
     assert "3 of 4 categories from 2+ sources" in context.summary
     assert "not truth" in context.summary
@@ -124,7 +127,10 @@ def test_build_news_context_flags_official_sources() -> None:
     }
     assert coverage["inflation"].headline_count == 2
     assert coverage["inflation"].sources == ("BLS CPI", "Forexlive")
+    assert coverage["inflation"].multi_source is True
     assert coverage["inflation"].official_source is True
+    assert context.multi_source_categories == 1
+    assert context.official_source is True
     assert "official source present: yes" in context.summary
 
 
@@ -139,6 +145,7 @@ def test_build_news_context_keeps_empty_news_available() -> None:
     assert context.categories == ()
     assert context.category_coverage == ()
     assert "No relevant headlines" in context.summary
+    assert "not truth" in context.summary
 
 
 def test_build_news_context_not_requested_is_not_a_warning() -> None:
@@ -200,4 +207,20 @@ def test_news_context_rejects_coverage_when_unavailable() -> None:
                     sources=("Example",),
                 ),
             ),
+        )
+
+
+def test_news_coverage_rejects_mismatched_multi_source_flag() -> None:
+    with pytest.raises(ValueError, match="multi_source"):
+        NewsCategoryCoverage(
+            category="gold",
+            headline_count=1,
+            sources=("Example", "Other"),
+        )
+    with pytest.raises(ValueError, match="multi_source"):
+        NewsCategoryCoverage(
+            category="gold",
+            headline_count=1,
+            sources=("Example",),
+            multi_source=True,
         )
