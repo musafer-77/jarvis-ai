@@ -9,6 +9,7 @@ from pathlib import Path
 import pytest
 
 from jarvis_ext import db
+from jarvis_ext.alerts import Alert, AlertError, AlertStateStore
 from jarvis_ext.history import HistoryError, SnapshotHistoryRecord, SnapshotStore
 from jarvis_ext.monitor.errors import MonitorError
 from jarvis_ext.monitor.state import MonitorStateStore
@@ -191,3 +192,74 @@ def test_monitor_write_reports_busy_after_retries(
             )
     finally:
         holder.release()
+
+def _alert() -> Alert:
+    return Alert(
+        fingerprint="fingerprint",
+        severity="high",
+        title="Gold Snapshot HIGH alert: BUY BIAS",
+        body="body",
+        record_id=1,
+        generated_at="2026-12-15T00:00:00+00:00",
+    )
+
+
+def test_alert_delivery_waits_for_short_lock(tmp_path) -> None:
+    path = tmp_path / "alerts.sqlite3"
+    store = AlertStateStore(path)
+    store.ensure_schema()
+    holder, timer = _hold_for(path, 0.8)
+    now = datetime(2026, 12, 15, 4, 0, tzinfo=timezone.utc)
+
+    try:
+        started = time.monotonic()
+        store.mark_sent(_alert(), "log", now)
+        elapsed = time.monotonic() - started
+    finally:
+        timer.join()
+        holder.release()
+
+    assert elapsed >= 0.5
+    assert store.pending_count() == 0
+    assert store.latest_sent_at() == now
+
+
+def test_alert_condition_write_fails_cleanly_when_lock_outlasts_retries(
+    tmp_path, monkeypatch
+) -> None:
+    monkeypatch.setattr(db, "BUSY_TIMEOUT_MS", 100)
+    monkeypatch.setattr(db, "WRITE_ATTEMPTS", 3)
+    monkeypatch.setattr(db, "RETRY_BASE_SECONDS", 0.05)
+    path = tmp_path / "alerts.sqlite3"
+    store = AlertStateStore(path)
+    store.ensure_schema()
+    holder = _LockHolder(path)
+    now = datetime(2026, 12, 15, 4, 0, tzinfo=timezone.utc)
+
+    try:
+        with pytest.raises(AlertError, match="locked"):
+            store.record_sent(_alert(), "high", now)
+    finally:
+        holder.release()
+
+    assert store.condition_count() == 0
+    store.record_sent(_alert(), "high", now)
+    assert store.condition_count() == 1
+
+
+def test_alert_ensure_schema_waits_for_short_lock(tmp_path) -> None:
+    path = tmp_path / "alerts.sqlite3"
+    store = AlertStateStore(path)
+    store.ensure_schema()
+    holder, timer = _hold_for(path, 0.8)
+
+    try:
+        started = time.monotonic()
+        store.ensure_schema()
+        elapsed = time.monotonic() - started
+    finally:
+        timer.join()
+        holder.release()
+
+    assert elapsed >= 0.5
+    assert store.condition_count() == 0

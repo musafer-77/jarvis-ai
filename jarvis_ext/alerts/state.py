@@ -4,12 +4,12 @@ from __future__ import annotations
 
 import json
 import sqlite3
-from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Iterator
+from typing import Callable, TypeVar
 
+from jarvis_ext import db
 from jarvis_ext.alerts.types import (
     PRIORITY_RANK,
     Alert,
@@ -19,34 +19,38 @@ from jarvis_ext.alerts.types import (
 )
 
 SCHEMA_VERSION = 2
-_SCHEMA = """
-CREATE TABLE IF NOT EXISTS alert_deliveries (
-    fingerprint     TEXT NOT NULL,
-    sink            TEXT NOT NULL,
-    record_id       INTEGER,
-    severity        TEXT NOT NULL,
-    priority        TEXT NOT NULL,
-    first_seen_at   TEXT NOT NULL,
-    last_attempt_at TEXT NOT NULL,
-    sent_at         TEXT,
-    error           TEXT,
-    payload_json    TEXT NOT NULL,
-    PRIMARY KEY (fingerprint, sink, priority)
-);
-
-CREATE TABLE IF NOT EXISTS alert_conditions (
-    fingerprint         TEXT PRIMARY KEY,
-    first_seen_at       TEXT NOT NULL,
-    last_seen_at        TEXT NOT NULL,
-    last_sent_at        TEXT,
-    last_priority       TEXT NOT NULL,
-    suppressed_count    INTEGER NOT NULL DEFAULT 0,
-    last_escalated_at   TEXT,
-    record_id           INTEGER,
-    severity            TEXT NOT NULL,
-    payload_json        TEXT NOT NULL
+_T = TypeVar("_T")
+_SCHEMA_STATEMENTS = (
+    """
+    CREATE TABLE IF NOT EXISTS alert_deliveries (
+        fingerprint     TEXT NOT NULL,
+        sink            TEXT NOT NULL,
+        record_id       INTEGER,
+        severity        TEXT NOT NULL,
+        priority        TEXT NOT NULL,
+        first_seen_at   TEXT NOT NULL,
+        last_attempt_at TEXT NOT NULL,
+        sent_at         TEXT,
+        error           TEXT,
+        payload_json    TEXT NOT NULL,
+        PRIMARY KEY (fingerprint, sink, priority)
+    )
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS alert_conditions (
+        fingerprint         TEXT PRIMARY KEY,
+        first_seen_at       TEXT NOT NULL,
+        last_seen_at        TEXT NOT NULL,
+        last_sent_at        TEXT,
+        last_priority       TEXT NOT NULL,
+        suppressed_count    INTEGER NOT NULL DEFAULT 0,
+        last_escalated_at   TEXT,
+        record_id           INTEGER,
+        severity            TEXT NOT NULL,
+        payload_json        TEXT NOT NULL
+    )
+    """,
 )
-"""
 
 
 @dataclass(frozen=True, slots=True)
@@ -266,43 +270,43 @@ class AlertStateStore:
             sort_keys=True,
             default=str,
         )
-        try:
-            with self._connection(write=True) as conn:
-                conn.execute(
-                    """
-                    INSERT INTO alert_deliveries (
-                        fingerprint, sink, record_id, severity, priority,
-                        first_seen_at, last_attempt_at, sent_at, error,
-                        payload_json
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                    ON CONFLICT(fingerprint, sink, priority) DO UPDATE SET
-                        record_id = excluded.record_id,
-                        severity = excluded.severity,
-                        last_attempt_at = excluded.last_attempt_at,
-                        sent_at = COALESCE(
-                            excluded.sent_at,
-                            alert_deliveries.sent_at
-                        ),
-                        error = excluded.error,
-                        payload_json = excluded.payload_json
-                    """,
-                    (
-                        alert.fingerprint,
-                        sink,
-                        alert.record_id,
-                        alert.severity,
-                        alert.priority,
-                        timestamp,
-                        timestamp,
-                        timestamp if sent else None,
-                        error,
-                        payload_json,
+        def operation(conn: sqlite3.Connection) -> None:
+            conn.execute(
+                """
+                INSERT INTO alert_deliveries (
+                    fingerprint, sink, record_id, severity, priority,
+                    first_seen_at, last_attempt_at, sent_at, error,
+                    payload_json
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT(fingerprint, sink, priority) DO UPDATE SET
+                    record_id = excluded.record_id,
+                    severity = excluded.severity,
+                    last_attempt_at = excluded.last_attempt_at,
+                    sent_at = COALESCE(
+                        excluded.sent_at,
+                        alert_deliveries.sent_at
                     ),
-                )
-        except sqlite3.Error as exc:
-            raise AlertError(
-                "alert state database could not save delivery state."
-            ) from exc
+                    error = excluded.error,
+                    payload_json = excluded.payload_json
+                """,
+                (
+                    alert.fingerprint,
+                    sink,
+                    alert.record_id,
+                    alert.severity,
+                    alert.priority,
+                    timestamp,
+                    timestamp,
+                    timestamp if sent else None,
+                    error,
+                    payload_json,
+                ),
+            )
+
+        self._write(
+            operation,
+            "alert state database could not save delivery state.",
+        )
 
     def _record_condition(
         self,
@@ -323,53 +327,55 @@ class AlertStateStore:
             sort_keys=True,
             default=str,
         )
-        try:
-            with self._connection(write=True) as conn:
-                conn.execute(
-                    """
-                    INSERT INTO alert_conditions (
-                        fingerprint, first_seen_at, last_seen_at,
-                        last_sent_at, last_priority, suppressed_count,
-                        last_escalated_at, record_id, severity,
-                        payload_json
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                    ON CONFLICT(fingerprint) DO UPDATE SET
-                        last_seen_at = excluded.last_seen_at,
-                        last_sent_at = COALESCE(
-                            excluded.last_sent_at,
-                            alert_conditions.last_sent_at
-                        ),
-                        last_priority = excluded.last_priority,
-                        suppressed_count = excluded.suppressed_count,
-                        last_escalated_at = COALESCE(
-                            excluded.last_escalated_at,
-                            alert_conditions.last_escalated_at
-                        ),
-                        record_id = excluded.record_id,
-                        severity = excluded.severity,
-                        payload_json = excluded.payload_json
-                    """,
-                    (
-                        alert.fingerprint,
-                        timestamp,
-                        timestamp,
-                        timestamp if sent else None,
-                        priority,
-                        suppressed_count,
-                        timestamp if escalated else None,
-                        alert.record_id,
-                        alert.severity,
-                        payload_json,
+        def operation(conn: sqlite3.Connection) -> None:
+            conn.execute(
+                """
+                INSERT INTO alert_conditions (
+                    fingerprint, first_seen_at, last_seen_at,
+                    last_sent_at, last_priority, suppressed_count,
+                    last_escalated_at, record_id, severity,
+                    payload_json
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT(fingerprint) DO UPDATE SET
+                    last_seen_at = excluded.last_seen_at,
+                    last_sent_at = COALESCE(
+                        excluded.last_sent_at,
+                        alert_conditions.last_sent_at
                     ),
-                )
-        except sqlite3.Error as exc:
-            raise AlertError(
-                "alert state database could not save condition state."
-            ) from exc
+                    last_priority = excluded.last_priority,
+                    suppressed_count = excluded.suppressed_count,
+                    last_escalated_at = COALESCE(
+                        excluded.last_escalated_at,
+                        alert_conditions.last_escalated_at
+                    ),
+                    record_id = excluded.record_id,
+                    severity = excluded.severity,
+                    payload_json = excluded.payload_json
+                """,
+                (
+                    alert.fingerprint,
+                    timestamp,
+                    timestamp,
+                    timestamp if sent else None,
+                    priority,
+                    suppressed_count,
+                    timestamp if escalated else None,
+                    alert.record_id,
+                    alert.severity,
+                    payload_json,
+                ),
+            )
+
+        self._write(
+            operation,
+            "alert state database could not save condition state.",
+        )
 
     def ensure_schema(self) -> None:
-        with self._connection(write=True):
-            pass
+        self._write(
+            lambda conn: None,
+            "alert state database could not initialize schema.",
+        )
 
     def _read_rows(
         self,
@@ -380,64 +386,67 @@ class AlertStateStore:
     ) -> list[sqlite3.Row]:
         if not self._has_table(table):
             return []
-        try:
-            with self._connection(write=False) as conn:
-                return conn.execute(query, params).fetchall()
-        except sqlite3.Error as exc:
-            raise AlertError(
-                "alert state database could not be read."
-            ) from exc
+        return self._read(
+            lambda conn: conn.execute(query, params).fetchall()
+        )
 
     def _has_table(self, table: str) -> bool:
         if str(self.path) == ":memory:" or not self.path.exists():
             return False
+        row = self._read_raw(
+            lambda conn: conn.execute(
+                "SELECT 1 FROM sqlite_master "
+                "WHERE type = 'table' AND name = ?",
+                (table,),
+            ).fetchone()
+        )
+        return row is not None
+
+    def _write(
+        self,
+        operation: Callable[[sqlite3.Connection], _T],
+        message: str,
+    ) -> _T:
         try:
-            conn = sqlite3.connect(str(self.path), timeout=5.0)
-            try:
-                row = conn.execute(
-                    "SELECT 1 FROM sqlite_master "
-                    "WHERE type = 'table' AND name = ?",
-                    (table,),
-                ).fetchone()
-            finally:
-                conn.close()
+            return db.run_write(
+                self.path,
+                operation,
+                prepare=lambda conn: self._ensure_schema(conn, write=True),
+            )
+        except db.DatabaseOpenError as exc:
+            raise AlertError(
+                "alert state database could not be opened."
+            ) from exc
+        except db.DatabaseBusy as exc:
+            raise AlertError(
+                "alert state database stayed locked after retries."
+            ) from exc
+        except sqlite3.Error as exc:
+            raise AlertError(message) from exc
+
+    def _read(
+        self, operation: Callable[[sqlite3.Connection], _T]
+    ) -> _T:
+        def run(conn: sqlite3.Connection) -> _T:
+            self._ensure_schema(conn, write=False)
+            return operation(conn)
+
+        return self._read_raw(run)
+
+    def _read_raw(
+        self, operation: Callable[[sqlite3.Connection], _T]
+    ) -> _T:
+        try:
+            with db.connection(self.path, write=False) as conn:
+                return operation(conn)
+        except db.DatabaseOpenError as exc:
+            raise AlertError(
+                "alert state database could not be opened."
+            ) from exc
         except sqlite3.Error as exc:
             raise AlertError(
                 "alert state database could not be read."
             ) from exc
-        return row is not None
-
-    @contextmanager
-    def _connection(self, *, write: bool) -> Iterator[sqlite3.Connection]:
-        if write and str(self.path) != ":memory:":
-            self.path.parent.mkdir(parents=True, exist_ok=True)
-        try:
-            conn = sqlite3.connect(str(self.path), timeout=5.0)
-        except sqlite3.Error as exc:
-            raise AlertError(
-                "alert state database could not be opened."
-            ) from exc
-        conn.row_factory = sqlite3.Row
-        try:
-            conn.execute("PRAGMA busy_timeout = 5000")
-            if write and str(self.path) != ":memory:":
-                conn.execute("PRAGMA journal_mode = WAL")
-            self._ensure_schema(conn, write=write)
-            yield conn
-            if write:
-                conn.commit()
-        except sqlite3.Error as exc:
-            if write:
-                conn.rollback()
-            raise AlertError(
-                "alert state database is unavailable."
-            ) from exc
-        except Exception:
-            if write:
-                conn.rollback()
-            raise
-        finally:
-            conn.close()
 
     def _ensure_schema(
         self,
@@ -463,7 +472,8 @@ class AlertStateStore:
                 "ALTER TABLE alert_deliveries "
                 "RENAME TO alert_deliveries_v1"
             )
-            conn.executescript(_SCHEMA)
+            for statement in _SCHEMA_STATEMENTS:
+                conn.execute(statement)
             conn.execute(
                 """
                 INSERT INTO alert_deliveries (
@@ -480,7 +490,8 @@ class AlertStateStore:
             )
             conn.execute("DROP TABLE alert_deliveries_v1")
         else:
-            conn.executescript(_SCHEMA)
+            for statement in _SCHEMA_STATEMENTS:
+                conn.execute(statement)
         conn.execute(
             "CREATE INDEX IF NOT EXISTS idx_alert_sent_at "
             "ON alert_deliveries(sent_at)"

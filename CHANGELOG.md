@@ -4,6 +4,12 @@ Append-only. Newest under "Unreleased".
 
 ## Unreleased
 
+### 2026-12-15 - Route alert delivery state through shared SQLite write retries (ADR-057)
+- `AlertStateStore` now uses `jarvis_ext/db.py` for delivery, condition, and schema writes: a 10-second `busy_timeout`, WAL, explicit `BEGIN IMMEDIATE`, and up to three whole-write retries. The remaining per-store five-second connection is gone.
+- Replay stays safe because delivery and condition rows are absolute-value upserts (`last_attempt_at` overwritten; `sent_at`/`last_escalated_at` preserved with `COALESCE`) and schema setup is `IF NOT EXISTS`. Exhaustion raises one clean `AlertError` naming the lock with no partial rows; reads and status checks stay read-only.
+- Replaced `executescript(_SCHEMA)` with individual statements because `executescript` implicitly commits and would break the explicit transaction; the v1 migration still runs atomically. Schema, fingerprints, cooldowns, routing, escalation, and Telegram behavior are unchanged.
+- Added 3 alert concurrency tests (delivery waits out a short lock, condition exhaustion leaves no rows, schema waits); 587 tests pass.
+
 ### 2026-12-15 - Accept Yahoo chart endpoint as a documented risk (ADR-056)
 - Recorded the decision to keep the undocumented `query1.finance.yahoo.com/v8/finance/chart` endpoint for the internal DXY proxy and the FRED yield fallback. DXY is a required macro input, no free licensed DXY exists (FRED offers only the broad `DTWEXBGS`), and removing Yahoo would put every snapshot on the `missing-macro` blocker path.
 - Constraints: FRED stays primary for yields; no new Yahoo-dependent features, no higher polling, no external display or redistribution; output stays labeled as a proxy (`source=yahoo_macro` in text/JSON, "DXY proxy" in evidence). Reopen if Yahoo blocks the endpoint, changes its terms, or a licensed free DXY appears.

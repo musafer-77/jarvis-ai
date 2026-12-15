@@ -75,7 +75,7 @@ jarvis_ext/
   review/format.py       # text/JSON outcome-review, analytics, diagnostics, and sensitivity rendering
   alerts/types.py        # Alert/AlertReport/DeliveryResult + severity/priority ranking
   alerts/policy.py       # priority mapping + fingerprint + per-tier cooldowns
-  alerts/state.py        # SQLite delivery + condition state (schema v2) + retries
+  alerts/state.py        # SQLite delivery + condition state (schema v2, shared db seam, ADR-057)
   alerts/sinks.py        # JSONL log sink + optional Telegram sink
   alerts/paths.py        # default state/log paths + env overrides + repo guard
   alerts/service.py      # routing, escalation, delivery, and retries
@@ -330,7 +330,9 @@ escalate once, and does not block later episodes. A successful fetch after a bre
 `info` recovery notice (local log only by default). `[health]` configures enablement, stale hours,
 the consecutive-error threshold, and recovery notices. Delivery state is local SQLite schema v2
 with per-sink, per-priority pending/sent rows and `alert_conditions`; v1 migrates on the next
-write, and read-only status can still inspect v1. Monitor-state v1 is readable and migrates to v2
+write, and read-only status can still inspect v1. Delivery, condition, and schema writes use the
+shared `jarvis_ext/db.py` seam (10-second `busy_timeout`, `BEGIN IMMEDIATE`, bounded whole-write
+retries, ADR-057); the operations are idempotent upserts or `IF NOT EXISTS` DDL. Monitor-state v1 is readable and migrates to v2
 on the next write. A failed delivery never blocks the local log or changes a snapshot decision.
 Alerts are notification-only: they never change bias, confidence, `missing`, or WAIT behavior,
 and they never imply causality or execute trades.
