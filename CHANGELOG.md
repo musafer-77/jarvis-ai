@@ -4,6 +4,11 @@ Append-only. Newest under "Unreleased".
 
 ## Unreleased
 
+### 2026-12-15 - Accept repair-only citation compliance (ADR-054)
+- Recorded the decision to treat `citation_compliance=ok` and `citation_compliance=repaired` as compliant. The one bounded repair from ADR-050 is the accepted compliance path; no extra repair rounds, lower minimum, post-processing, or fallback gating will be added.
+- Evidence: the 2026-12-15 freshness pass generated #99, whose first pass was valid prose with no unknown IDs but below the `min(2, sources)` target; the repair reached 15 citations across 9 source IDs and was accepted. Live #90 and #98 also needed the repair, so first-pass reliability is not assumed.
+- Documentation only. No code, configuration, prompt, dependency, decision-path, alert, or trade behavior changed; `.\scripts\check.ps1` passes with 577 tests.
+
 ### 2026-12-15 - Freshness pass (caches + read-only verification)
 - Refreshed stored outcomes with `review outcomes --limit 500 --horizons 1,5,10,20 --save`: 396 rows across 99 snapshots (86 complete `+1d`, 13 pending; 58 complete `+5d`, 41 pending; all `+10d`/`+20d` pending; 0 unavailable). The monotonic guard preserved existing rows, so `+5d` completes rose 38 → 58 with no downgrades.
 - Regenerated the master explanation with `jarvis explain --save`: snapshot #99, `fresh=True` on the dashboard, `fallback=False`, 15 citations across 9 source IDs against a target of 2, no unknown citations, one repair attempted and accepted (`citation_compliance=repaired`). This closes the earlier "#87 cited no `[S#]` sources" follow-up: compliance now depends on the repair pass rather than a single generation.
