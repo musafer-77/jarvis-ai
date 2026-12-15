@@ -4,6 +4,12 @@ Append-only. Newest under "Unreleased".
 
 ## Unreleased
 
+### 2026-12-15 - End LFM3 thinking with a zero reasoning budget (ADR-059)
+- Fixed the explanation fallback: `scripts/start-llama-server.ps1` now passes `--reasoning-budget 0` when thinking is disabled (`-1` when `-EnableThinking`), so LFM3 reaches prose instead of exhausting `max_tokens=1024` inside an unterminated `<think>` block.
+- Ruled out per-request control on llama.cpp b12900: `chat_template_kwargs` (object and JSON string) is ignored and `reasoning_effort: none` fell back into `<think>` at 1024 tokens; the server budget was deterministic (2/2 prose).
+- Added a launcher contract test in `tests/test_task_launcher.py` asserting the flag and the off/0 mapping. Live verification via the launcher: `explain --save` on snapshot #105 returned `fallback=False`, no `<think>`, 24 cited ids, `citation_compliance=repaired`.
+- No agent, prompt, `max_tokens`, output-guard, decision, alert, data-source, or trade change. `OPEN_QUESTIONS` #22 resolved; 588 tests pass.
+
 ### 2026-12-15 - Refresh outcomes, COT, and explanation; diagnose review failure
 - `review outcomes --limit 500 --horizons 1,5,10,20 --save` now stores 416 rows across 104 snapshots: `+1d` 86 complete/18 pending, `+5d` 58 complete/46 pending, `+10d`/`+20d` 0/104 pending, 0 unavailable, directional 0/104. The monotonic upsert prevented downgrades.
 - Re-cached the unchanged 2026-12-08 CFTC COT report (lag 7d) and reran analytics/diagnostics/sensitivity (technical-neutral 75, macro-inverse 19, event-blackout 8).

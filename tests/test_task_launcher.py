@@ -7,6 +7,14 @@ from pathlib import Path
 
 _ROOT = Path(__file__).resolve().parents[1]
 _LAUNCHER = _ROOT / "scripts" / "run-jarvis-task.pyw"
+_START_SERVER = _ROOT / "scripts" / "start-llama-server.ps1"
+
+
+def test_start_server_ends_thinking_when_disabled() -> None:
+    text = _START_SERVER.read_text(encoding="utf-8")
+
+    assert "--reasoning-budget $reasoningBudget" in text
+    assert '$reasoningBudget = if ($EnableThinking) { "-1" } else { "0" }' in text
 
 
 def test_task_launcher_runs_cli_and_logs(tmp_path: Path) -> None:

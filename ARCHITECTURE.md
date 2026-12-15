@@ -357,6 +357,14 @@ deterministic fallback as an empty/failed response and sets `invalid_output=True
 `scripts/bench_explanations.py` reports the flag. The guard is model-agnostic and decision-neutral:
 it never changes the snapshot, bias, confidence, consensus, alerts, monitoring, or citations.
 
+**Reasoning budget at the server (IMPLEMENTED, ADR-059):** LFM3 ignores `-rea off` and can spend
+the whole explanation `max_tokens` inside an unterminated `<think>` block, which the guard then
+rejects. Per-request control does not work on llama.cpp b12900 (`chat_template_kwargs` is ignored;
+`reasoning_effort: none` is unreliable), so `scripts/start-llama-server.ps1` passes
+`--reasoning-budget 0` when thinking is disabled (`-1` only with `-EnableThinking`). This ends
+thinking immediately at the template level; the resulting empty `<think></think>` is stripped by
+the existing think-tag stripper. The guard, prompts, `max_tokens`, and agent code are unchanged.
+
 **One-pass citation repair (IMPLEMENTED):** after a valid prose explanation, `GoldAgent` audits
 `[S#]` citations against the evidence manifest. The minimum is `min(2, len(manifest.sources))`.
 If known citations are below the minimum or unknown IDs are present, exactly one repair request is

@@ -16,9 +16,10 @@ if (-not (Test-Path -LiteralPath $server)) { throw "llama-server not found: $ser
 if (-not (Test-Path -LiteralPath $ModelPath)) { throw "Model not found: $ModelPath" }
 
 $reasoning = if ($EnableThinking) { "on" } else { "off" }
+$reasoningBudget = if ($EnableThinking) { "-1" } else { "0" }
 
 Write-Host "Starting llama-server (ctx=$ContextSize ngl=$Ngl alias=$Alias) on http://${HostAddress}:${Port}" -ForegroundColor Cyan
 Write-Host "OpenAI endpoint: http://${HostAddress}:${Port}/v1" -ForegroundColor Cyan
-Write-Host "Reasoning: $reasoning (pass -EnableThinking to turn it on)" -ForegroundColor DarkGray
+Write-Host "Reasoning: $reasoning (budget $reasoningBudget; pass -EnableThinking for unrestricted thinking)" -ForegroundColor DarkGray
 
-& $server -m $ModelPath -c $ContextSize -ngl $Ngl --jinja -a $Alias -rea $reasoning --host $HostAddress --port $Port
+& $server -m $ModelPath -c $ContextSize -ngl $Ngl --jinja -a $Alias -rea $reasoning --reasoning-budget $reasoningBudget --host $HostAddress --port $Port
