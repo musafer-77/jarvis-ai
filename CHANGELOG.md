@@ -4,6 +4,12 @@ Append-only. Newest under "Unreleased".
 
 ## Unreleased
 
+### 2026-12-15 - Refresh outcomes, COT, and explanation; diagnose review failure
+- `review outcomes --limit 500 --horizons 1,5,10,20 --save` now stores 416 rows across 104 snapshots: `+1d` 86 complete/18 pending, `+5d` 58 complete/46 pending, `+10d`/`+20d` 0/104 pending, 0 unavailable, directional 0/104. The monotonic upsert prevented downgrades.
+- Re-cached the unchanged 2026-12-08 CFTC COT report (lag 7d) and reran analytics/diagnostics/sensitivity (technical-neutral 75, macro-inverse 19, event-blackout 8).
+- The #104 explanation is the deterministic fallback: raw generation shows LFM3 continues reasoning despite `-rea off`, emits an unterminated `<think>` block, and hits `max_tokens=1024` before prose on four attempts, so the output guard correctly rejects it. Follow-up decision tracked in TODO; no prompt/config change in this pass.
+- The 09:06 local review run returned `LastTaskResult=1` with no launcher log header; a manual `Start-ScheduledTask` run exited 0 and logged the saved rows, so the failure was not reproducible. No code changes; 587 tests pass.
+
 ### 2026-12-15 - Accept remaining unverified source terms as context-only risks (ADR-058)
 - Recorded the decision to keep FXMacroData (USD-calendar fallback), BLS (CPI/Employment headlines), CNBC (RSS headlines), and ForexLive (headlines) while their terms remain unverifiable, because each is context-only or a fallback, nothing is displayed externally or redistributed, and no paid legal review is available.
 - Constraints: headline/calendar-only, attributed where applicable, no article bodies or archive/backfill, no credentials, no added polling, no new endpoints, and no source may become load-bearing without a new decision. Drop rules cover each source; removing FXMacroData falls back to ShowMyTrades with a visible coverage caveat.
