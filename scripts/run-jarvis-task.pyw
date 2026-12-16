@@ -21,6 +21,11 @@ except OSError:
 sys.stdout = log
 sys.stderr = log
 
+print(
+    f"--- {datetime.now(timezone.utc).isoformat()} {' '.join(sys.argv[1:])} ---",
+    file=log,
+)
+
 openjarvis_src = ROOT / "openjarvis" / "src"
 if not openjarvis_src.is_dir():
     openjarvis_src = ROOT / "ref" / "openjarvis" / "src"
@@ -36,8 +41,4 @@ sys.path[:0] = [str(openjarvis_src), str(ROOT)]
 
 main = importlib.import_module("jarvis_ext.__main__").main
 
-print(
-    f"--- {datetime.now(timezone.utc).isoformat()} {' '.join(sys.argv[1:])} ---",
-    file=log,
-)
 raise SystemExit(main(sys.argv[1:]))

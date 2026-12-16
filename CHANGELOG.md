@@ -4,6 +4,10 @@ Append-only. Newest under "Unreleased".
 
 ## Unreleased
 
+### 2026-12-16 - Timestamp launcher failures before import; close review-task failure
+- `scripts/run-jarvis-task.pyw` now prints its `--- <timestamp> <args> ---` run marker immediately after redirecting stdout/stderr, before resolving `openjarvis/src`/`ref/openjarvis/src` and importing `jarvis_ext.__main__`, so pre-import failures are timestamped instead of bare tracebacks.
+- Root-caused the 2026-12-15 09:06 local `JARVIS Gold Outcome Review` failure (`LastTaskResult=1`): the pre-`3414b1e` launcher imported `openjarvis` from the then-missing `openjarvis/src` (`ModuleNotFoundError` tracebacks at log lines 8494–8793, no run header because it printed after import). `3414b1e` added the `ref/openjarvis/src` fallback; a same-day manual run and the 2026-12-16 14:00 local `StartWhenAvailable` catch-up review succeeded (`LastTaskResult=0`, 424 outcome rows across 106 snapshots). No task registration, trigger, decision, alert, or trade change; 588 tests pass.
+
 ### 2026-12-15 - End LFM3 thinking with a zero reasoning budget (ADR-059)
 - Fixed the explanation fallback: `scripts/start-llama-server.ps1` now passes `--reasoning-budget 0` when thinking is disabled (`-1` when `-EnableThinking`), so LFM3 reaches prose instead of exhausting `max_tokens=1024` inside an unterminated `<think>` block.
 - Ruled out per-request control on llama.cpp b12900: `chat_template_kwargs` (object and JSON string) is ignored and `reasoning_effort: none` fell back into `<think>` at 1024 tokens; the server budget was deterministic (2/2 prose).
