@@ -1,0 +1,233 @@
+# FEATURES - Reference Inventory and JARVIS Adoption Matrix
+
+Status: **research deliverable (PROPOSAL)**. No item here is implemented in JARVIS
+unless it is explicitly marked `IMPLEMENTED` and backed by this repository's code.
+Snapshots reviewed: local `ref/OpenUltron-main` and `ref/worldmonitor-main`
+(World Monitor `package.json` v2.11.11), date 2026-12-16.
+
+Companion documents:
+
+- `REFERENCE_ANALYSIS.md` - architecture, licensing, security and deep per-repo analysis.
+- `DESIGN.md` - proposed integration design, module interfaces and phased roadmap.
+
+---
+
+## 1. How to read this document
+
+Claims use the project labels: `VERIFIED FACT`, `RESEARCH FINDING`, `ASSUMPTION`,
+`PROPOSAL`, `UNRESOLVED QUESTION`.
+
+Verdicts:
+
+| Verdict | Meaning |
+|---|---|
+| `ADOPT` | Fits JARVIS constraints and should be scheduled. |
+| `ADAPT` | Useful idea, but must be reimplemented to fit Python/local/zero-cost. |
+| `REFERENCE` | Keep as a methodology or UX reference; do not port code. |
+| `DEFER` | Interesting, but blocked by cost, hardware, terms or scope. |
+| `REJECT` | Conflicts with JARVIS constraints or is unsafe/irrelevant. |
+
+Path convention:
+
+- `ref/...` paths are relative to the JARVIS repository root.
+- OpenUltron paths beginning `src/ultron/` are repo-root-relative. Bare module
+  paths such as `server/app.py`, `tools/approval_store.py`, `security/*.py`,
+  `voice_id.py` and `ultron_desktop.py` resolve under
+  `ref/OpenUltron-main/src/ultron/`; `README.md`, `pyproject.toml` and `NOTICE`
+  resolve under `ref/OpenUltron-main/`.
+- WorldMonitor paths resolve under `ref/worldmonitor-main/`.
+- JARVIS paths are repo-root-relative.
+
+Reference repositories are untracked (`ref/` is gitignored); they are local
+snapshots, not vendored code.
+
+---
+
+## 2. Source snapshots and licenses
+
+| Source | License | Stack | Snapshot facts | JARVIS boundary |
+|---|---|---|---|---|
+| `ref/OpenUltron-main` | Apache-2.0 (`LICENSE`); `NOTICE` requires retention of OpenJarvis and third-party notices | Python 3.11-3.13, FastAPI/uvicorn, React/Tauri/Rust desktop, optional audio/ML extras | OpenJarvis derivative; custom voice/desktop/safety layer | Code reuse allowed with Apache notices on copied files and a NOTICE update. Do not inherit cloud keys, heavy UI or telemetry. |
+| `ref/worldmonitor-main` | **AGPL-3.0-only** for platform source; client SDKs MIT; hosted service under separate EULA | TypeScript/Vite, Vercel Edge, Railway workers, Redis/Upstash, Convex, Tauri 2 | 49 runtime deps, 38 dev deps; 40 server domains; large docs/panel catalog | **Clean-room only.** Do not copy source, prose or generated data into JARVIS. Use public methodologies, facts, primary data sources and independent code. |
+| JARVIS | No root `LICENSE` file yet | Python 3.11, stdlib-first, llama.cpp, SQLite | Analysis-only, zero-cost, local-first, 2 GB VRAM | Does not trade, does not make WorldMonitor a core dependency. |
+
+`VERIFIED FACT`: OpenUltron declares Apache-2.0 in `pyproject.toml` and carries
+`NOTICE`. `VERIFIED FACT`: WorldMonitor declares `AGPL-3.0-only` in
+`package.json`, `LICENSE` and `docs/license.mdx`. The MIT exception covers only
+the thin CLI/SDK clients, not the platform or server.
+
+---
+
+## 3. Feature inventory
+
+### 3.1 Gold and macro intelligence
+
+| Feature | What it does | Evidence | JARVIS value |
+|---|---|---|---|
+| Gold/metal quote panel | Gold, silver, platinum, palladium quotes; gold/silver ratio; gold/platinum premium | `ref/worldmonitor-main/server/worldmonitor/market/v1/get-gold-intelligence.ts:214-233` | `REFERENCE`; JARVIS already has a gold snapshot. Add only ratios if useful. |
+| Cross-currency gold | Converts XAU into EUR, GBP, JPY, CNY, INR, CHF using FX quotes | same file `:113-120`, `:235-244` | `ADAPT`; useful non-USD context, cheap to compute. |
+| COT positioning | Managed-money and producer/swap categories, net %, OI share, week-over-week delta, report date, next release | same file `:37-59`, `:160-199` | JARVIS COT is `IMPLEMENTED` for official CFTC legacy data; adopt only these presentation fields that are not already covered. |
+| Gold ETF flows | Tonnes, AUM, NAV, 1w/1m/1y changes, 90-day sparkline | same file `:98-111`, `:286-300`; seeder `ref/worldmonitor-main/scripts/seed-gold-etf-flows.mjs:22-24` uses the SPDR XLSX API | `ADAPT`; high-value context, but the SPDR API/XLSX terms and free-use posture need review. |
+| Central-bank gold reserves | IMF IRFCL monthly holdings, top holders, 12-month buyers/sellers, percent of reserves | same file `:85-96`, `:262-284`; seeder `scripts/seed-gold-cb-reserves.mjs:20-41` | `ADAPT`; keyless IMF SDMX 3.0 IRFCL is a strong zero-cost candidate. |
+| Physical premium / divergence | SGE physical gold and silver premium over COMEX; robust normalization; regimes; composite; transition signals | methodology `ref/worldmonitor-main/docs/methodology/physical-divergence-index.mdx:20-69`, `:82-165`; seeder `scripts/seed-physical-premiums.mjs:112-116` | `ADAPT` idea with strict terms review; hosted WorldMonitor treats this as Pro. SGE source terms and automated access remain unresolved. |
+| Drivers and correlations | 30-day correlations to named drivers with change percent | gold file `:70-76`, `:254-260` | `ADAPT`; deterministic, but requires a stable driver set and history. |
+| Session, returns, 52-week range | Day high/low/prev close, 1w/1m/YTD/1y returns, 52-week position | gold file `:61-68`, `:248-253` | `REFERENCE`; low implementation cost, mostly presentation. |
+| Forecast journal and scorecard | Rule-set probabilities, YES/NO/VOID resolution, evidence retention, Brier/Wilson scorecard, family minimums | `ref/worldmonitor-main/docs/panels/forecast.mdx:10-30`; methodology in the same document | `ADOPT` the discipline; JARVIS already has outcome review and calibration, so extend rather than duplicate. |
+| Capital flows, FSI, consumer prices, market implications | Additional macro/finance panels and methodologies | `ref/worldmonitor-main/docs/methodology/capital-flows.mdx`, `docs/panels/fsi.mdx`, `docs/panels/consumer-prices.mdx`, `docs/panels/market-implications.mdx` | `DEFER`; broad macro scope, not required for the gold-first milestone. |
+| Daily market brief | Stanced thematic brief with source chips, freshness and cached/live state | `ref/worldmonitor-main/docs/panels/daily-market-brief.mdx:10-35` | `REFERENCE`; JARVIS has explanations and evidence manifests already. |
+
+### 3.2 Geopolitics, supply chain and global risk
+
+| Feature | What it does | Evidence | JARVIS value |
+|---|---|---|---|
+| Country Instability Index (CII) | 0-100 triage score; unrest 25%, conflict 30%, security 20%, information 25%; baseline 40% + events 60%; situational boosts | `ref/worldmonitor-main/docs/methodology/cii-risk-scores.mdx:20-70` | `REFERENCE`; methodology is editorial, not empirical. A later "global intelligence" specialist could consume a small curated subset. |
+| Country resilience | Opposite question to CII: capacity to absorb a shock | CII doc `:73-80`; `docs/methodology/country-resilience-index.mdx` | `REFERENCE`; high data burden. |
+| Commodity supply vulnerability | Source concentration 0.45C + transit 0.25T + interaction 0.20(C*T) + buffer 0.10B; missing data neutral; explicit states | `ref/worldmonitor-main/docs/methodology/supply-vulnerability.mdx:10-90` | `ADAPT` later; useful for oil/energy context around gold. Requires HS/trade data. |
+| Chokepoints and route explorer | Chokepoint registry, live status, route impact | `docs/methodology/chokepoints.mdx`, `docs/route-explorer.mdx` | `DEFER`; data-heavy and map-heavy. |
+| Scenario engine | Pre-built disruption scenarios over a supply-chain graph, async job queue | `ref/worldmonitor-main/docs/scenario-engine.mdx:10-60` | `REJECT` for now; PRO-gated, Redis workers, not local. Keep as conceptual reference. |
+| Cross-stream signal convergence | 14 signal types, confidence, TTL dedupe, market-alert ledger and scorecard | `ref/worldmonitor-main/docs/signal-intelligence.mdx:15-95` | `ADAPT` a small deterministic subset; do not copy thresholds or 30-minute stream logic. |
+| Physical verification | Sensor-observability verdicts, fail-closed states, provenance | `ref/worldmonitor-main/docs/methodology/physical-verification.mdx` | `REFERENCE`; reinforces JARVIS's "missing is not zero" discipline. |
+| Maritime, aviation, conflict, displacement, sanctions, cyber, disasters | Large data-domain panels | `ref/worldmonitor-main/server/worldmonitor/*`, `docs/panels/*` | `DEFER`; outside the gold-first milestone. |
+
+### 3.3 News, OSINT and research
+
+| Feature | What it does | Evidence | JARVIS value |
+|---|---|---|---|
+| Curated feeds and briefs | Global/regional feeds, AI-synthesized briefs, source tiers | `ref/worldmonitor-main/README.md` "What It Does"; `docs/data-sources.mdx` | `REFERENCE`; JARVIS already has RSS/GDELT context-only news. |
+| Source credibility and tiering | Tiered sources, attribution, propaganda-risk indicators | `docs/data-sources.mdx`; `docs/signal-intelligence/sources-context-and-aggregation.mdx` | `ADAPT` attribution/cluster ideas; no new feeds without terms review. |
+| News credibility methodology | Grounding, bias controls, digest methodology | `docs/methodology/news-credibility.mdx`, `docs/methodology/news-digest-and-briefing.mdx` | `REFERENCE`; do not add LLM-generated news as decision input. |
+| MCP / REST / SDK access | MCP server, OpenAPI REST, MIT client SDKs | `ref/worldmonitor-main/README.md` "Programmatic Access"; `docs/license.mdx` | `REJECT` as a runtime dependency; optional manual reference only. Hosted API is under the EULA and not zero-cost. |
+
+### 3.4 Companion, voice and proactive assistance (OpenUltron)
+
+| Feature | What it does | Evidence | JARVIS value |
+|---|---|---|---|
+| Owner voice ID | Learns a local speaker embedding and rejects other voices | `ref/OpenUltron-main/src/ultron/voice_id.py:4-8`, `:25`, `:70`; WeSpeaker ResNet34, CC BY 4.0 | `DEFER`; attractive but adds model/runtime weight. Note attribution if adopted. |
+| Wake word + STT + TTS | Offline wake word, faster-whisper STT, Edge TTS or local TTS | `README.md` "Features"; `pyproject.toml:120-125`, `:179-206` | `DEFER`; optional companion track. Edge TTS is online, so local TTS must be the default for privacy. |
+| Instant local command path | ~0.1 s deterministic replies for time, volume, media, brightness, lock, app launch; no model call | `README.md` "Features"; `src/ultron/server/ultron_brain.py:828-840` | `ADOPT` the pattern for safe local commands; do not copy the OS-control actions wholesale. |
+| Approval gates and permission memory | Four tiers (trivial/low/medium/high), pending actions, always-approve/deny, expiry, audit | `src/ultron/tools/approval_store.py:28-42`, `:147`, `:188`; `tools/proactive_tools.py:132-135` | `ADOPT` for any future side-effecting companion tools. JARVIS is currently analysis-only, so no execution path should be enabled now. |
+| Secret redaction and action log | Regex + environment-value redaction before model/log; SQLite action log with 5,000-row cap | `src/ultron/server/ultron_safety.py:25-54`, `:86-100`, `:127-140` | `ADOPT`; directly useful for news/tool text and future companion logs. |
+| Host/Origin guard | Rejects foreign Origin and non-local Host on every route; DNS-rebinding/CSRF defense | `src/ultron/server/ultron_brain.py:1138-1166` | `ADOPT`; JARVIS dashboard currently lacks this. |
+| Constant-time API auth | Bearer key validation with `secrets.compare_digest`; loopback bind safety | `src/ultron/server/auth_middleware.py:20-27`, `:30`, `:104` | `ADAPT` only if the dashboard ever leaves loopback; keep read-only and loopback by default. |
+| Telegram voice and text | Locked to the owner chat; text/voice in, voice out | `README.md` "Features"; `src/ultron/channels/telegram.py` (589 lines) | `DEFER`; JARVIS already has Telegram alerts. Voice is optional and adds dependencies. |
+| Floating orb / HUD / WebGL | Always-on-top orb, full-screen HUD, live transcript | `README.md` "Features"; `src/ultron/ultron_desktop.py` (1,132 lines) | `REJECT` for now; heavy Tauri/WebGL/desktop surface. |
+| PC/browser control | App control, browser automation, screen reading | `src/ultron/server/pc_control.py` (432 lines), `browser_control.py` (512 lines), `desktop_control.py` | `REJECT`; conflicts with analysis-only and least-privilege posture. |
+| Cloud model router | Routes to OpenAI/Anthropic/Google/OpenRouter/Ollama with fallbacks | `src/ultron/server/cloud_router.py:76-101`, `:374-399` | `REJECT` for JARVIS runtime; violates local-first/zero-cost unless explicitly approved. |
+| Memory, reminders, digests, sentinel mode | Personal memory, proactive digest, proactive monitoring | `src/ultron/server/digest_routes.py`, `sentinel_mode.py`, `tools/memory_manage.py` | `REFERENCE`; JARVIS has its own history/review spine. |
+
+### 3.5 Platform, security and operations
+
+| Feature | What it does | Evidence | JARVIS value |
+|---|---|---|---|
+| Credential stripping | Regex redaction of common API keys/bearer tokens | `ref/OpenUltron-main/src/ultron/security/credential_stripper.py` | `ADOPT` ideas into a shared redactor; JARVIS has only monitor error redaction. |
+| Prompt-injection scanner | Pattern-based detection with threat levels and bounded matches | `src/ultron/security/injection_scanner.py` | `ADAPT`; treat news as untrusted, but avoid pretending a regex scanner is a security boundary. |
+| PII/secret scanners and boundary guard | Scans content at device exit; redact/warn/block modes | `security/scanner.py`, `security/boundary.py` | `ADAPT`; useful if any text leaves the device. JARVIS is local-only. |
+| Taint tracking | Labels PII/secret flows through tool chains | `security/taint.py` | `REFERENCE`; a full taint system is disproportionate for the current app. |
+| Audit log with hash chain | SQLite audit events with Merkle-style chaining | `security/audit.py` | `REFERENCE`; JARVIS has action/alert logs, but not a tamper-evident chain. |
+| RBAC capabilities | Glob-based capabilities for tool dispatch | `security/capabilities.py` | `ADAPT` a minimal allowlist if tools expand; do not build a policy engine now. |
+| SSRF guard | Blocks private IPs and cloud metadata endpoints | `security/ssrf.py` | `ADOPT` if JARVIS ever accepts user-supplied URLs; current feeds are fixed. |
+| Rate limiter | Token bucket per agent/tool | `security/rate_limiter.py` | `ADAPT`; useful for future provider keys and dashboard endpoints. |
+| Manifest signing | Ed25519 signatures for agent/skill manifests | `security/signing.py` | `REJECT` for now; no manifest distribution model. |
+| Sandboxed code/shell | WASM/Docker/subprocess sandbox | `security/subprocess_sandbox.py`, `pyproject.toml:194-195` | `REJECT`; JARVIS does not execute arbitrary code from users. |
+| Proactive approval UX | "yes/no/always" replies, pending list, expiry | `tools/proactive_tools.py:556-605` | `REFERENCE`; only relevant if companion side effects are ever enabled. |
+
+---
+
+## 4. JARVIS gold capability gap
+
+`VERIFIED FACT` from `ARCHITECTURE.md` and `jarvis_ext/`: the current JARVIS
+pipeline already implements price, macro, calendar, news context, release
+surprises, post-release moves, deterministic TA, Gold Snapshot v6, specialist
+panel, master synthesis, explanations, evidence/citation audit, analogs, COT,
+history, outcome review, alerts, monitor scheduling and a read-only dashboard.
+
+| Capability | JARVIS today | Reference source | Gap | Verdict |
+|---|---|---|---|---|
+| Gold OHLC / quote | Twelve Data primary; daily/weekly/4H verified | WorldMonitor quote panel | Ratios and cross-metal context only | `REFERENCE` |
+| COT positioning | Official CFTC legacy data, context-only | WorldMonitor managed-money/producer-swap presentation | OI share, WoW delta, next-release display | `ADAPT` small |
+| Cross-currency gold | Not implemented | WM FX conversion (`get-gold-intelligence.ts:113-120`) | Needs EUR/GBP/JPY/CNY/INR/CHF FX history | `ADAPT` |
+| ETF flows | Not implemented | SPDR XLSX archive via WM seeder | Source terms, XLSX parsing, storage | `ADAPT` after terms review |
+| Central-bank reserves | Not implemented | IMF IRFCL SDMX 3.0 | Monthly series, holder/mover ranking, lag/staleness | `ADAPT` high value |
+| Physical premium / divergence | Not implemented | SGE benchmark vs COMEX methodology | SGE automated-access terms; history window; robust normalization | `ADAPT` with gate |
+| Drivers / correlations | Not implemented | WM `drivers` array | Stable driver list + 30-day history | `ADAPT` |
+| Forecast journal | Outcome review exists; no published rule journal | WM forecast panel/methodology | Fixed rules, YES/NO/VOID, evidence retention, scorecard | `ADOPT` discipline |
+| Signal convergence | No cross-domain convergence layer | WM signal intelligence | A small deterministic subset; no streaming/Redis | `ADAPT` later |
+| Global risk (CII/supply) | Not implemented | WM CII and supply vulnerability | Data volume and editorial weights | `REFERENCE` / `DEFER` |
+| Dashboard host guard | Loopback bind only (`jarvis_ext/ui/server.py:29-47`) | Ultron `_check` (`ultron_brain.py:1148`) | Missing Host/Origin validation | `ADOPT` |
+| Shared redaction | Monitor error text only (`jarvis_ext/monitor/_redact.py`) | Ultron `redact()` | Unified redactor for logs/tool/news text | `ADOPT` |
+
+---
+
+## 5. Adoption shortlist
+
+### P0 - security hardening (small, high value)
+
+- Add a shared redactor and use it for dashboard/tool/error text.
+- Add a loopback Host/Origin guard to the dashboard, with tests.
+- Document the untrusted-input boundary for news and reference content.
+
+### P1 - gold context (zero-cost first)
+
+- Central-bank reserves via IMF SDMX IRFCL (keyless; optional key).
+- Cross-currency gold and drivers from existing FX/macro providers.
+- ETF flows only after SPDR terms review and a bounded parser.
+- Physical premium only after SGE terms review; do not ship a scraper by default.
+
+### P2 - discipline and synthesis
+
+- Extend the existing outcome review with a forecast journal and a fixed-rule
+  scorecard (YES/NO/VOID, no LLM probabilities).
+- Add a small deterministic convergence report over existing context; never let it
+  change the decision path.
+
+### P3 - companion (optional)
+
+- Approval store + permission memory, local redaction, and Telegram voice.
+- No PC/browser control, no cloud router, no orb/HUD in the first companion slice.
+
+---
+
+## 6. Do not port
+
+| Item | Reason |
+|---|---|
+| WorldMonitor source, prose or generated payloads | AGPL-3.0-only; clean-room boundary. |
+| WorldMonitor Redis/Convex/Railway stack | Heavy, hosted, not zero-cost. |
+| Tauri/Rust/React orb, HUD or desktop app | 2 GB VRAM laptop, scope, maintenance. |
+| OpenUltron cloud model router and cloud keys | Local-first and zero-cost constraints. |
+| PC/browser/desktop control | Analysis-only, least privilege. |
+| OpenWakeWord/faster-whisper/Kokoro/Edge TTS by default | Dependency and runtime weight; optional later. |
+| Any trading or brokerage surface | Hard safety constraint. |
+
+---
+
+## 7. Unresolved questions
+
+1. SGE automated-access and redistribution terms for physical premiums.
+2. SPDR Gold Shares XLSX endpoint terms and automated-access posture.
+3. IMF SDMX IRFCL rate limits, attribution and redistribution terms.
+4. Whether FRED/EIA free keys are acceptable for a future adapter (zero-cost is
+   fine; keys must stay local and optional).
+5. Whether companion voice is in scope for the next phase or remains a reference.
+6. Whether any OpenUltron Apache code will be copied (requires notice retention
+   and a NOTICE update) or only reimplemented as patterns.
+
+---
+
+## 8. Evidence index
+
+- OpenUltron: `README.md`, `pyproject.toml`, `NOTICE`, `src/ultron/tools/approval_store.py`,
+  `tools/proactive_tools.py`, `server/ultron_safety.py`, `server/ultron_brain.py`,
+  `server/auth_middleware.py`, `server/cloud_router.py`, `voice_id.py`,
+  `security/*.py`, `channels/telegram.py`.
+- WorldMonitor: `README.md`, `package.json`, `LICENSE`, `docs/license.mdx`,
+  `docs/data-sources.mdx`, `docs/methodology/physical-divergence-index.mdx`,
+  `docs/methodology/cii-risk-scores.mdx`, `docs/methodology/supply-vulnerability.mdx`,
+  `docs/signal-intelligence.mdx`, `docs/scenario-engine.mdx`,
+  `docs/panels/forecast.mdx`, `server/worldmonitor/market/v1/get-gold-intelligence.ts`,
+  `scripts/seed-gold-etf-flows.mjs`, `scripts/seed-gold-cb-reserves.mjs`,
+  `scripts/seed-physical-premiums.mjs`.
+- JARVIS: `PROJECT_MASTER.md`, `ARCHITECTURE.md`, `RESEARCH.md`, `AGENTS.md`,
+  `jarvis_ext/ui/server.py`, `jarvis_ext/monitor/_redact.py`,
+  `jarvis_ext/data/*`, `jarvis_ext/snapshot/*`, `jarvis_ext/review/*`,
+  `jarvis_ext/cot/*`.

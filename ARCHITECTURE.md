@@ -460,3 +460,13 @@ the snapshot plus its specialist synthesis, evidence sources, and analog context
 - JARVIS must not depend on WorldMonitor for core operation.
 - Model orchestrates; deterministic tools compute.
 - Analysis-only: no execution path exists by design.
+
+## 9. Reference-informed candidates (PLANNED - nothing implemented)
+
+`PROPOSAL`: `FEATURES.md`, `REFERENCE_ANALYSIS.md`, and `DESIGN.md` record ideas from `ref/OpenUltron-main` and `ref/worldmonitor-main`. This section is a pointer, not an implementation claim.
+
+- P0 dashboard security: loopback-only Host/Origin guard, constant-time optional token comparison, shared redaction, and safer headers. No LAN bind.
+- P1 gold intelligence: central-bank reserves (IMF IRFCL SDMX), ETF flows (SPDR GLD archive, terms pending), cross-currency gold context, and deterministic drivers. Context-only.
+- P2 forecast journal: fixed-rule forecasts saved for later outcome review, never fed back into bias or confidence automatically.
+- P3 signal convergence and optional companion seam: read-only explanatory convergence; voice/desktop remains out of scope.
+- WorldMonitor remains AGPL-3.0-only and clean-room only. OpenUltron reuse requires Apache-2.0 notices. See ADR-060.

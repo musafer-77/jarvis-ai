@@ -146,6 +146,9 @@ RESEARCH.md          # verified research findings
 TASKS.md             # phase-level backlog
 CHANGELOG.md         # append-only history
 OPEN_QUESTIONS.md    # unresolved questions
+FEATURES.md          # reference feature inventory + adoption matrix (PROPOSAL)
+REFERENCE_ANALYSIS.md # per-repo architecture, licensing, and reuse analysis
+DESIGN.md            # reference-informed integration design + phased roadmap
 TODO.md              # live actionable checklist
 PROGRESS.md          # current-state snapshot
 HANDOFF.md           # living session handoff

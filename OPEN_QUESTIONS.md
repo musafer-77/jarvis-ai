@@ -33,3 +33,11 @@ Unresolved items requiring research or user input.
 
 22. ~~**LFM3 reasoning truncation in explanations.**~~ **RESOLVED (2026-12-15):** LFM3 ignored `-rea off` and truncated `<think>` at `max_tokens=1024`. Per-request control does not work in this llama.cpp b12900 build (`chat_template_kwargs` ignored; `reasoning_effort: none` unreliable), so the fix is the server-level `--reasoning-budget 0` in `scripts/start-llama-server.ps1` when thinking is disabled (ADR-059). Live `explain --save` on #105 returned `fallback=False` with real prose. (Owner: user/engineering; reopen only if a build honors per-request thinking disable.)
 
+23. **SGE gold benchmark terms and machine-readable access.** The Shanghai Gold Exchange benchmark pages may support cross-currency gold context, but feed reuse, attribution, delayed-vs-live access, and automated-query permission are unverified. Do not scrape or add an adapter until terms and a stable public endpoint are confirmed. (Owner: future P1 gold-intel slice/user.)
+
+24. **SPDR GLD XLSX archive reuse.** The GLD archive is a candidate for ETF flow context, but redistribution, automated-download permission, retention, and attribution terms are unverified. Keep it out of code until confirmed; no scraping or archive mirroring. (Owner: future P1 gold-intel slice/user.)
+
+25. **IMF IRFCL SDMX reliability and terms.** The keyless IMF SDMX endpoint is the preferred central-bank reserves source, but field stability, update cadence, lag, country coverage, and reuse terms need verification against primary documentation. Context-only even if adopted. (Owner: future P1 gold-intel slice/engineering.)
+
+26. **Free physical-premium source.** WorldMonitor's physical-premium ideas rely on endpoints that appear Pro-gated under a separate EULA, so they are not usable. A zero-cost, licensed, machine-readable premium source has not been found. Leave physical premium `UNAVAILABLE UNDER CURRENT ZERO-COST CONSTRAINT` unless a primary free source appears. (Owner: future P1 gold-intel slice/user.)
+

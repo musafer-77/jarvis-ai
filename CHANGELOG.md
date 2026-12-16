@@ -4,6 +4,12 @@ Append-only. Newest under "Unreleased".
 
 ## Unreleased
 
+### 2026-12-16 - Add reference feature analysis and integration design (ADR-060)
+- Added `FEATURES.md`: a feature inventory for `ref/OpenUltron-main` and `ref/worldmonitor-main`, an adoption matrix, a gold-capability gap table, a P0-P3 shortlist, and explicit do-not-port items. Every recommendation is a `PROPOSAL`.
+- Added `REFERENCE_ANALYSIS.md`: licensing and reuse boundaries, per-repo architecture and security analysis, WorldMonitor methodologies, source universe, strengths/weaknesses, and risks. OpenUltron is Apache-2.0 and reusable with notices; WorldMonitor is AGPL-3.0-only and clean-room only.
+- Added `DESIGN.md`: proposed optional `jarvis_ext/security`, `jarvis_ext/intel/gold`, `jarvis_ext/forecast`, `jarvis_ext/signals`, and `jarvis_ext/companion` seams, with data contracts, config, licensing rules, tests, and a phased roadmap. No WorldMonitor code, prose, schema, or generated payload is to be copied.
+- Recorded ADR-060: new gold/signal/forecast outputs are context-only until separately approved; P0 is dashboard hardening, followed by gold intel, a forecast journal, and convergence. No code, dependency, data source, decision path, alert, or trade behavior changed; 588 tests pass.
+
 ### 2026-12-16 - Timestamp launcher failures before import; close review-task failure
 - `scripts/run-jarvis-task.pyw` now prints its `--- <timestamp> <args> ---` run marker immediately after redirecting stdout/stderr, before resolving `openjarvis/src`/`ref/openjarvis/src` and importing `jarvis_ext.__main__`, so pre-import failures are timestamped instead of bare tracebacks.
 - Root-caused the 2026-12-15 09:06 local `JARVIS Gold Outcome Review` failure (`LastTaskResult=1`): the pre-`3414b1e` launcher imported `openjarvis` from the then-missing `openjarvis/src` (`ModuleNotFoundError` tracebacks at log lines 8494–8793, no run header because it printed after import). `3414b1e` added the `ref/openjarvis/src` fallback; a same-day manual run and the 2026-12-16 14:00 local `StartWhenAvailable` catch-up review succeeded (`LastTaskResult=0`, 424 outcome rows across 106 snapshots). No task registration, trigger, decision, alert, or trade change; 588 tests pass.

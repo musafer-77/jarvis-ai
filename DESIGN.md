@@ -1,0 +1,711 @@
+# DESIGN - Reference-Informed Integration Design
+
+Status: **PROPOSAL**. This document designs what JARVIS could adopt from
+`ref/OpenUltron-main` and `ref/worldmonitor-main`. Nothing here is implemented
+unless marked `IMPLEMENTED`. The current code remains the source of truth.
+
+Companion documents: `FEATURES.md` (inventory/verdicts) and
+`REFERENCE_ANALYSIS.md` (architecture/licensing/evidence).
+
+---
+
+## 1. Purpose and non-goals
+
+### 1.1 Purpose
+
+- Harden the local dashboard and shared text handling with patterns proven in
+  OpenUltron.
+- Add gold context that JARVIS lacks: central-bank reserves, ETF flows,
+  cross-currency prices, drivers and (conditionally) physical premiums.
+- Add a disciplined fixed-rule forecast journal and a small deterministic
+  convergence report without weakening the existing decision path.
+- Leave a clean, optional seam for a future companion/voice slice.
+
+### 1.2 Non-goals
+
+- No WorldMonitor code, prose, schemas, Redis/Convex/Railway stack or hosted API.
+- No trading, brokerage, order execution or position management.
+- No cloud model router, telemetry, or paid data source.
+- No Tauri/React/Rust orb, HUD or desktop control.
+- No PC/browser automation, screen reading or file mutation.
+- No LLM-authored probabilities, news truth claims or causal claims.
+
+---
+
+## 2. Decisions and constraints
+
+`VERIFIED FACT` constraints:
+
+- Windows 11, i7-1165G7, 16 GB RAM, MX450 2 GB VRAM, Python 3.11.
+- Zero monetary cost, local-first, analysis-only, laptop not always on.
+- SQLite for durable local state; `jarvis_ext/db.py` is the shared write seam
+  (WAL, 10 s busy timeout, `BEGIN IMMEDIATE`, bounded retries).
+- Provider adapters are deterministic and live behind interfaces with health,
+  fallbacks and explicit data states.
+- News, releases, geopolitics and reference material are context only; they never
+  authorize tools and never override system instructions.
+
+Decisions for this design:
+
+1. **Clean-room WorldMonitor**: independent Python implementations of ideas; no
+   source/prose copying.
+2. **Apache-aware OpenUltron reuse**: prefer reimplementation; if code is copied,
+   retain Apache notices and add a `NOTICE` update.
+3. **Context, not decisions**: new gold/signal outputs do not change
+   `BUY BIAS`/`SELL BIAS`/`WAIT`/`NO CLEAR DIRECTION` or confidence.
+4. **Keyless first**: IMF SDMX and existing providers before any keyed source.
+   Keys stay in user environment variables, never in config or logs.
+5. **Ship small**: each phase is independently testable and reversible.
+
+---
+
+## 3. Target architecture
+
+```text
+                    +-------------------------------+
+                    |  Existing JARVIS gold spine   |
+                    |  price/macro/calendar/news    |
+                    |  TA -> snapshot -> review     |
+                    |  explanations / evidence      |
+                    +---------------+---------------+
+                                    |
+             +----------------------+----------------------+
+             |                                             |
+   +---------v----------+                       +----------v-----------+
+   | security/          |                       | intel/gold/          |
+   | redaction          |                       | cb_reserves          |
+   | host guard         |                       | etf_flows            |
+   | untrusted text     |                       | cross_currency       |
+   +---------+----------+                       | drivers              |
+             |                                  | physical_premium     |
+             |                                  +----------+-----------+
+             |                                             |
+   +---------v----------+                       +----------v-----------+
+   | ui/server.py       |                       | CLI / dashboard      |
+   | read-only panels   |<----------------------| context report       |
+   +--------------------+                       +----------+-----------+
+                                                           |
+   +--------------------+                       +----------v-----------+
+   | forecast/          |                       | signals/             |
+   | fixed-rule journal |                       | deterministic        |
+   | YES / NO / VOID    |                       | convergence report   |
+   +--------------------+                       +----------------------+
+
+   +--------------------+
+   | companion/         |  optional, default-off
+   | approvals + voice  |  no side effects without explicit approval
+   +--------------------+
+```
+
+Data flow rules:
+
+- `intel/gold` reads providers, normalizes, adds provenance, returns a report.
+- The report is rendered by CLI/dashboard and may be attached to a future
+  snapshot schema as context only.
+- `signals` reads existing snapshot/history/context outputs; it never fetches
+  new data and never changes the decision.
+- `forecast` writes its own SQLite journal; it does not write snapshot history.
+- `security` is shared by dashboard, logs and any model-facing text.
+
+---
+
+## 4. Module designs
+
+### 4.1 `jarvis_ext/security/`
+
+Purpose: one small, well-tested seam for secret redaction, untrusted text and
+loopback request validation.
+
+Proposed files:
+
+```text
+jarvis_ext/security/
+  __init__.py
+  redaction.py      # text/mapping redaction
+  untrusted.py      # bounded, labeled external text
+  hostguard.py      # dashboard Host/Origin validation
+```
+
+Public interface:
+
+```python
+# redaction.py
+def redact(text: str, *, limit: int | None = None) -> str: ...
+def redact_mapping(values: Mapping[str, object], *, limit: int = 500) -> dict[str, str]: ...
+def contains_secret(text: str) -> bool: ...
+
+# untrusted.py
+@dataclass(frozen=True)
+class UntrustedText:
+    text: str
+    source: str
+    retrieved_at: str
+    truncated: bool
+
+def wrap_untrusted(text: str, *, source: str, limit: int = 4000) -> UntrustedText: ...
+
+# hostguard.py
+class HostGuardError(ValueError): ...
+def validate_dashboard_request(
+    headers: Mapping[str, str],
+    *,
+    port: int,
+    allowed_hosts: tuple[str, ...] = ("127.0.0.1", "localhost", "[::1]"),
+) -> None: ...
+```
+
+`redaction.py` requirements:
+
+- Cover private keys, common API-key prefixes, bearer tokens, JWTs, Telegram bot
+  tokens, labelled passwords/PINs, OTPs and Luhn-valid cards.
+- Replace literal values of environment variables whose names contain
+  KEY/TOKEN/PASSWORD/SECRET.
+- Preserve harmless text; add false-positive tests.
+- Optional length cap for logs; never log the original.
+- This may reimplement the OpenUltron behavior or copy the small Apache module
+  with a notice; implementation review decides.
+
+`hostguard.py` requirements:
+
+- Parse `Host` defensively: strip port, handle IPv6 brackets.
+- Allow only loopback hostnames; require the configured bind port when present.
+- If `Origin` is present, allow only `http://127.0.0.1:<port>`,
+  `http://localhost:<port>` and `http://[::1]:<port>`; otherwise reject.
+- Reject foreign Host/Origin with 403 before reading data.
+- No CORS headers; no cross-origin support.
+- Keep the server read-only and bound to IPv4 loopback.
+
+Dashboard integration (`jarvis_ext/ui/server.py`):
+
+- Call `validate_dashboard_request` at the start of `do_GET`.
+- Keep `X-Content-Type-Options: nosniff`; add
+  `Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'`,
+  `Referrer-Policy: no-referrer`, and `X-Frame-Options: DENY`.
+- Do not add POST routes.
+
+Tests:
+
+- Redaction: each pattern, env-value replacement, harmless strings, card Luhn.
+- Host guard: valid host, host with port, IPv6 loopback, foreign host, foreign
+  origin, missing origin, wrong port.
+- Dashboard: 403 on bad headers; normal page still renders; all existing tests
+  unchanged.
+
+### 4.2 `jarvis_ext/intel/`
+
+Purpose: deterministic gold context providers with explicit provenance and
+states. This is a new package; it does not replace existing `data/` adapters.
+
+```text
+jarvis_ext/intel/
+  __init__.py
+  types.py              # Provenance, DataState, SourceRef, context dataclasses
+  gold/
+    __init__.py
+    service.py          # GoldContextService aggregator
+    cb_reserves.py      # IMF IRFCL SDMX provider
+    cross_currency.py   # daily XAU crosses
+    drivers.py          # 30-day correlations
+    etf_flows.py        # SPDR archive (gated)
+    physical_premium.py # SGE premium (gated)
+    format.py           # text/JSON rendering
+```
+
+#### Shared types
+
+```python
+class DataState(str, Enum):
+    OK = "ok"
+    MISSING = "missing"
+    STALE = "stale"
+    INSUFFICIENT_HISTORY = "insufficient_history"
+    ERROR = "error"
+
+@dataclass(frozen=True)
+class SourceRef:
+    name: str
+    url: str
+    as_of: str | None
+    retrieved_at: str
+    license_note: str
+
+@dataclass(frozen=True)
+class Provenance:
+    sources: tuple[SourceRef, ...]
+    state: DataState
+    warnings: tuple[str, ...] = ()
+
+@dataclass(frozen=True)
+class GoldContextReport:
+    as_of: str
+    methodology_version: str
+    cb_reserves: CbReserves | None
+    etf_flows: EtfFlows | None
+    cross_currency: tuple[CrossCurrencyGold, ...]
+    drivers: tuple[GoldDriver, ...]
+    physical_premium: PhysicalPremium | None
+    provenance: Provenance
+```
+
+Rules: non-ok sections omit numbers; never substitute zero; each section carries
+its own state/provenance; the report itself can be `ok` while individual
+sections are missing.
+
+#### `cb_reserves.py` - IMF IRFCL
+
+- Endpoint family: IMF SDMX 3.0 `IMF.STA/IRFCL` dataflow, monthly frequency.
+- Preferred indicator: `IRFCLDT1_IRFCL56_FTO` (fine troy ounces); fall back to
+  bullion-only/unallocated or USD only with an explicit warning.
+- Parse SDMX XML/JSON with stdlib (`xml.etree.ElementTree` or `json`), bounded
+  response size.
+- Convert troy ounces to tonnes with `32,150.7466 oz/t`; preserve the original
+  value and unit in provenance.
+- Normalize periods; reject invalid country/group codes; expose top holders,
+  12-month buyers/sellers and percent of reserves only when data supports it.
+- State: `stale` when the monthly print exceeds a configurable age (default 45
+  days); `insufficient_history` when fewer than 12 months are available.
+- Optional `IMF_API_KEY`; keyless is the default. No key in logs/config.
+- Cache under `%LOCALAPPDATA%\JARVIS\intel\` (or an env override); daily refresh.
+
+Interface:
+
+```python
+class CbReservesProvider(Protocol):
+    def fetch(self) -> CbReserves: ...
+```
+
+#### `cross_currency.py`
+
+- Convert XAU/USD into EUR, GBP, JPY, CNY, INR, CHF.
+- Prefer daily official/reference FX or existing FRED/yahoo series; do not spend
+  6 extra Twelve Data credits per 15-minute run.
+- Cache daily; refresh in the daily review pass, not the monitor heartbeat.
+- State `stale` when the FX date is older than 3 calendar days.
+- Formula: multiply for USD/XXX pairs and divide for XXX/USD, as appropriate;
+  validate positive finite values.
+
+#### `drivers.py`
+
+- Deterministic 30-observation correlations from existing daily series:
+  DXY proxy, US10Y, oil, S&P proxy, silver (only if available).
+- Report symbol, label, value, change percent and correlation; no causal claim.
+- State `insufficient_history` below 30 paired observations.
+- No new provider dependency; reuse `jarvis_ext/data` series.
+
+#### `etf_flows.py` (gated)
+
+- Source: SPDR Gold Shares historical archive (new XLSX API), daily.
+- Gate: terms/automated-access review must complete before enabling.
+- Parser: stdlib `zipfile` + `xml.etree` for one sheet; cap compressed and
+  uncompressed bytes; reject macros/extra sheets; parse only date, NAV, tonnes,
+  AUM.
+- Cache daily; retain a bounded history (for example 90 days) for changes and
+  sparkline.
+- State `missing` if the provider is disabled; `stale` if the last date is older
+  than 4 calendar days.
+- Default `enabled = false` until the gate is cleared.
+
+#### `physical_premium.py` (gated)
+
+- Source: Shanghai Gold Exchange benchmark page vs COMEX; daily.
+- Gate: SGE terms/automated-access review must complete before enabling.
+- Parser: bounded HTML parser; accept only the documented benchmark table; keep
+  source URL, print date and contract.
+- Normalization: trailing window of 250 points, minimum 60; median/MAD robust
+  z-score; absolute + relative regime with magnitude floor; explicit states;
+  composite 70/30 gold/silver; trend by observation count; optional transition
+  report.
+- Default `enabled = false`; no retries that could look abusive.
+- If the gate is not cleared, the design supports manual CSV import instead of
+  scraping.
+
+#### `service.py`
+
+```python
+class GoldContextService:
+    def __init__(self, providers: GoldContextProviders, *, cache: ContextCache): ...
+    def build(self, *, refresh: bool = False) -> GoldContextReport: ...
+```
+
+- Run independent providers with bounded timeouts; a failure degrades one section,
+  never the whole report.
+- Merge provenance and warnings; deterministic ordering.
+- Never raise provider exceptions to the CLI; return `error` state with a safe
+  message.
+- `refresh=False` reads cache; `refresh=True` is used by a daily command/review.
+
+#### CLI and dashboard
+
+- Add `jarvis intel gold [--refresh] [--format text|json] [--save]`.
+- Render a compact context panel; no new decision fields.
+- Optional: attach `context` to a future `gold_snapshot_v7` only after review.
+  Do not silently change `gold_snapshot_v6`.
+
+Tests:
+
+- Fixture-based SDMX/SPDR/SGE parsers; malformed/oversized payloads.
+- Unit conversions and state transitions.
+- Missing/stale/error behavior; no zero substitution.
+- Deterministic report ordering and JSON schema.
+- CLI read-only behavior; dashboard escaping.
+
+### 4.3 `jarvis_ext/forecast/`
+
+Purpose: a small, auditable fixed-rule forecast journal. It is not an LLM
+oracle and not a trading signal.
+
+```text
+jarvis_ext/forecast/
+  __init__.py
+  types.py       # Forecast, Rule, Resolution, Scorecard
+  rules.py       # fixed rule definitions and validation
+  store.py       # SQLite journal (shared db seam)
+  resolve.py     # YES/NO/VOID resolution from stored evidence
+  scorecard.py   # Brier/Wilson, minimum samples
+  format.py      # text/JSON
+```
+
+Core rules:
+
+- A forecast has a question, rule id, fixed probability, deadline/horizon,
+  domain, evidence snapshot and methodology version.
+- The probability is set by the rule author, not an LLM.
+- Resolution is YES/NO/VOID; VOID is never counted as a hit or miss.
+- The original rule is retained even if corrected later.
+- Evidence is stored with the forecast and resolution.
+- Scorecard uses family-level counts, not repeated runs; require minimum samples
+  before publishing a score (for example >= 30 families with >= 5 YES and >= 5
+  NO).
+- No prediction-market blending; no streaming; no paid data.
+- SQLite table is append-only for forecasts/resolutions; edits create a new row.
+
+This deliberately mirrors the *discipline* of WorldMonitor's forecast panel
+without copying its code, thresholds or infrastructure.
+
+### 4.4 `jarvis_ext/signals/`
+
+Purpose: a deterministic report that summarizes agreement/conflict across
+existing context. It is **not** a new decision engine.
+
+```text
+jarvis_ext/signals/
+  __init__.py
+  types.py
+  convergence.py
+  format.py
+```
+
+Inputs: current snapshot, history changes, TA regime, macro alignment, COT,
+news category coverage, release surprises, gold context sections, price change.
+
+Outputs: observations, conflicts, missing context, and a plain-language summary.
+No score that looks like a probability; no BUY/SELL language; no confidence
+change. The report is explicitly labeled "context only".
+
+Rules:
+
+- Only deterministic, documented rules; no LLM.
+- Missing context is reported as missing, never neutral-by-default.
+- Conflicts are surfaced, not averaged away.
+- Deduplicate by a stable key; do not alert on every run.
+- The dashboard may show a card; it must not become a decision input without a
+  new ADR.
+
+### 4.5 `jarvis_ext/companion/` (optional, default-off)
+
+Purpose: a safe seam for a future companion slice. Do not enable side effects
+without explicit user approval.
+
+```text
+jarvis_ext/companion/
+  __init__.py
+  approvals.py   # SQLite pending actions + permission memory
+  policy.py      # tiers and allowlist
+  voice.py       # optional STT/TTS adapters (feature-gated)
+```
+
+- Approval tiers: trivial/low/medium/high; high always asks.
+- Any side effect requires an explicit allowlist entry and a policy check.
+- Telegram voice is optional; local TTS is the default if voice is enabled.
+- No PC/browser control, no cloud router, no file mutation.
+- Dependencies are optional extras; the default install stays lean.
+- If OpenUltron code is copied, retain Apache notices and update `NOTICE`.
+
+### 4.6 Dashboard
+
+- Add the Host/Origin guard and security headers from 4.1.
+- Add read-only panels for the gold context report and forecast scorecard.
+- Keep the dashboard loopback-only, GET-only and action-free.
+- Escape all provider text; do not render raw HTML from sources.
+- Add a stale/missing badge per section; no fake freshness.
+
+---
+
+## 5. Data contracts
+
+### 5.1 Central-bank reserves
+
+| Field | Type | Notes |
+|---|---|---|
+| `as_of_month` | `YYYY-MM` | IMF period |
+| `indicator` | string | SDMX indicator id |
+| `value_is_ounces` | bool | Conversion provenance |
+| `total_tonnes` | float or null | Only when ounces are valid |
+| `top_holders` | list | `iso3`, `name`, `tonnes`, `pct_of_reserves` |
+| `top_buyers_12m` | list | `iso3`, `name`, `delta_tonnes_12m` |
+| `top_sellers_12m` | list | same |
+| `state` | enum | `ok/missing/stale/insufficient_history/error` |
+
+### 5.2 ETF flows
+
+| Field | Type | Notes |
+|---|---|---|
+| `as_of_date` | date | Last archive date |
+| `tonnes` | float | Positive |
+| `aum_usd` | float | USD |
+| `nav` | float | Per-share NAV |
+| `change_w1/m1/y1_tonnes` | float or null | Bounded history |
+| `change_w1/m1/y1_pct` | float or null | Derived |
+| `sparkline_90d` | list[float] | Bounded |
+| `state` | enum | explicit |
+
+### 5.3 Physical premium
+
+Per metal: `premium_pct`, `regime`, `stress_index`, `percentile`, `robust_z`,
+`trend_5`, `trend_20`, `state`, `print_date`, `methodology_version`.
+Composite only when both metals are `ok`.
+
+### 5.4 Forecast
+
+| Field | Type | Notes |
+|---|---|---|
+| `id` | string | Stable |
+| `question` | string | Human-readable |
+| `rule_id` | string | Fixed rule |
+| `probability` | float | Author-set, not LLM |
+| `deadline` | ISO date | Resolution time |
+| `status` | enum | `pending/yes/no/void` |
+| `evidence` | JSON | Bounded, redacted |
+| `methodology_version` | string | Audit trail |
+
+---
+
+## 6. Configuration and keys
+
+Proposed `config/jarvis.toml` additions (all default-off or safe defaults):
+
+```toml
+[intel.gold]
+enabled = true
+cache_dir = ""                 # empty -> %LOCALAPPDATA%/JARVIS/intel
+cb_reserves = true
+cross_currency = true
+drivers = true
+etf_flows = false              # enable only after terms review
+physical_premium = false       # enable only after terms review
+timeout_seconds = 20
+max_response_bytes = 2000000
+
+[security]
+redact_external_text = true
+dashboard_host_guard = true
+
+[forecast]
+enabled = true
+db_path = ""                   # empty -> %LOCALAPPDATA%/JARVIS/forecast.sqlite3
+
+[companion]
+enabled = false
+voice = false
+```
+
+Environment variables:
+
+- `IMF_API_KEY` (optional; keyless default).
+- `FRED_API_KEY` / `EIA_API_KEY` only if a future adapter requires them.
+- No secrets in `config/jarvis.toml`, logs, dashboards or commits.
+
+Zero-cost policy:
+
+- Prefer keyless/public data.
+- Cache daily data; do not poll providers every 15 minutes.
+- Respect provider limits; stop on 429 and surface a stale/missing state.
+- If a source becomes paid or terms conflict, disable it and keep the last state
+  honest; do not silently substitute.
+
+---
+
+## 7. Licensing and attribution
+
+### OpenUltron
+
+- Default: reimplement patterns; do not copy heavy modules.
+- If code is copied: retain Apache-2.0 notices, mark modified files, add
+  `NOTICE`/`THIRD_PARTY_NOTICES` entries, and record the source path/version.
+- Voice ID model attribution (WeSpeaker, CC BY 4.0) applies only if that model is
+  adopted.
+
+### WorldMonitor
+
+- Clean-room only. No source/prose/schema copying.
+- Cite public methodology concepts and primary data sources.
+- Never vendor or call the hosted API as a dependency.
+- Add a review checklist item: "Does this diff contain AGPL-derived code or text?"
+
+### Data sources
+
+- Each adapter records source URL, retrieval time, license/terms note and a drop
+  rule.
+- Unverified terms remain `UNRESOLVED QUESTION` and the adapter stays disabled.
+
+---
+
+## 8. Phased roadmap
+
+### P0 - Security hardening
+
+Scope: `jarvis_ext/security/`, dashboard integration, tests, docs.
+
+Acceptance:
+
+- Redaction patterns and env values removed; harmless text unchanged.
+- Dashboard rejects foreign Host/Origin with 403; loopback works.
+- CSP/referrer/frame headers present.
+- Existing dashboard tests plus new security tests pass.
+- No new dependency.
+
+### P1a - Central-bank reserves
+
+Scope: IMF IRFCL provider, cache, CLI, dashboard section.
+
+Acceptance:
+
+- Fixture parser handles valid/malformed/oversized SDMX.
+- Troy-ounce conversion verified.
+- `ok/stale/missing/insufficient_history/error` states tested.
+- Keyless run works; optional key does not leak.
+- No decision-path change.
+
+### P1b - Cross-currency and drivers
+
+Scope: daily cached crosses, 30-day correlations.
+
+Acceptance:
+
+- Formula tests for multiply/divide pairs; non-positive values rejected.
+- Daily refresh does not increase monitor credit use.
+- Insufficient history is explicit.
+- No decision-path change.
+
+### P1c - ETF flows (gated)
+
+Scope: SPDR archive parser and cache, disabled by default.
+
+Acceptance:
+
+- Terms review recorded before enabling.
+- Bounded XLSX parser; zip-bomb/size tests.
+- 90-day change/sparkline deterministic.
+- Stale/missing states; no retries that could be abusive.
+
+### P1d - Physical premium (gated)
+
+Scope: SGE provider and divergence methodology, disabled by default.
+
+Acceptance:
+
+- Terms review recorded before enabling.
+- Bounded parser; print-date/source provenance.
+- Robust z/percentile/regime/state tests with synthetic fixtures.
+- Composite fails closed if either metal is not `ok`.
+- Manual-import fallback exists.
+
+### P2 - Forecast journal and convergence
+
+Scope: `forecast/`, `signals/`, CLI, dashboard cards.
+
+Acceptance:
+
+- Forecast rules are fixed and tested; no LLM probability.
+- YES/NO/VOID resolution with retained evidence.
+- Minimum-sample scorecard; VOID excluded.
+- Convergence report is deterministic, context-only and does not alter decisions.
+- Alerts are deduplicated and bounded.
+
+### P3 - Companion (optional)
+
+Scope: approval store, policy, optional voice.
+
+Acceptance:
+
+- Default disabled; no side effects without approval.
+- High tier always asks; permission memory tested.
+- Local TTS default; online TTS opt-in.
+- Dependency/licensing review complete.
+- No PC/browser/file mutation or cloud router.
+
+---
+
+## 9. Testing and verification
+
+- Unit tests per provider with fixtures; no live network in tests.
+- Parser fuzz/size tests for XLSX/HTML/SDMX.
+- State-machine tests for missing/stale/error/ok.
+- Determinism tests: same inputs -> same JSON and ordering.
+- Dashboard tests: 403/headers/escaping; no POST.
+- Integration tests: CLI `intel gold`, `forecast`, `signals` read-only paths.
+- Security tests: redaction false positives, env values, host/origin edge cases.
+- Run `scripts/check.ps1` (compileall, ruff, pytest) before declaring done.
+- Live smoke tests only when a source gate is cleared; record what was tested and
+  what was not.
+
+---
+
+## 10. Rejected alternatives
+
+| Alternative | Why rejected |
+|---|---|
+| Embed WorldMonitor or call its API | AGPL/cost/EULA, heavy, not local-first. |
+| Port the OpenUltron desktop/orb | Too heavy; no user value for gold-first. |
+| Add cloud LLM routing for summaries | Violates local-first/zero-cost. |
+| Use LLM-generated probabilities | Not auditable; conflicts with deterministic rules. |
+| Scrape SGE/SPDR without terms review | Legal/operational risk. |
+| Add Redis/Convex/workers | Overkill for a single laptop. |
+| Add PC/browser control | Analysis-only/least privilege. |
+| Add trading execution | Hard safety constraint. |
+
+---
+
+## 11. Open questions and ADRs to write
+
+Open questions:
+
+1. SGE and SPDR terms/automated access.
+2. IMF SDMX rate limits/attribution.
+3. Whether JARVIS needs a root `LICENSE`/`NOTICE` before Apache reuse.
+4. Whether companion voice is in scope after P2.
+5. Whether gold context should ever join the snapshot payload (and if so, as a
+   new schema version with explicit context-only fields).
+
+ADRs:
+
+- **ADR-060** (this slice): reference reuse boundary - OpenUltron Apache with
+  notices; WorldMonitor clean-room only.
+- Future ADR: dashboard Host/Origin/CSP policy.
+- Future ADR: gold context provider and provenance contract.
+- Future ADR: forecast journal and resolution rules.
+- Future ADR: companion approval/voice scope.
+
+---
+
+## 12. Implementation checklist
+
+- [ ] P0 security package + dashboard guard + tests.
+- [ ] P1a IMF IRFCL provider + cache + CLI + dashboard.
+- [ ] P1b cross-currency + drivers.
+- [ ] P1c ETF flows after terms gate.
+- [ ] P1d physical premium after terms gate.
+- [ ] P2 forecast journal + convergence.
+- [ ] P3 companion approvals/voice (optional).
+- [ ] Update `PROGRESS.md`, `TODO.md`, `HANDOFF.md`, `CHANGELOG.md`,
+  `ARCHITECTURE.md` and `DECISIONS.md` after each slice.
