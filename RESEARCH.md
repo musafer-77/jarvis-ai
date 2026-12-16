@@ -87,7 +87,7 @@ Cloned to `openjarvis/` (shallow). Evidence:
 - **Installed runtime (VERIFIED 2026-12-02):** official CUDA 12.4 build **b12900** (`llama-b12900-bin-win-cuda-12.4-x64.zip` + `cudart-…-12.4-x64.zip`) extracted to `C:\Users\rmjaw\tools\llama.cpp-cuda`; `--list-devices` → `CUDA0: NVIDIA GeForce MX450 (2047 MiB)`.
 - **Benchmark (`llama-bench`, t=6, pp256/tg32):** ngl 0 → 15.8 t/s; ngl 24 → 41.8 t/s; **ngl 99 → 53.8 t/s**. Partial offload (ngl 8–16) is *worse* (5–14 t/s) from split-layer overhead → **use full offload `-ngl 99`**.
 - **Context fit (ngl 99):** 4096 / 8192 / 16384 / 32768 all load and run (~50 t/s generation); at 32K VRAM = **1861 / 2048 MiB** (tight). **Default `-c 16384`** for headroom; 32K works if nothing else uses the GPU.
-- **Thinking:** LFM3 reasons by default; pass `chat_template_kwargs {"enable_thinking": false}` for direct output/tool calls (verified reply `JARVIS online` in 6 tokens).
+- **Thinking:** LFM3 reasons by default. **VERIFIED 2026-12-15 on b12900 (ADR-059):** per-request `chat_template_kwargs {"enable_thinking": false}` (object or JSON string) is ignored and `reasoning_effort: none` is unreliable (fell back into ` thinking` at 1024 tokens); an earlier probe saw a 6-token `JARVIS online` reply, but the control does not hold on the real prompt. Use the server-level `--reasoning-budget 0` in `scripts/start-llama-server.ps1` when thinking is disabled (`-1` when enabled) — deterministic 2/2 prose.
 - **Scripts:** `scripts/start-llama-server.ps1` (default ctx 16384, ngl 99, `:8080`) and `scripts/stop-llama-server.ps1`.
 
 ## 10. Macro data sources (VERIFIED 2026-12-02)
