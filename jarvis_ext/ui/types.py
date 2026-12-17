@@ -10,6 +10,7 @@ from jarvis_ext.analogs.types import AnalogReport
 from jarvis_ext.cot.types import CotContext
 from jarvis_ext.evidence.types import EvidenceManifest
 from jarvis_ext.explanations.types import ExplanationRecord
+from jarvis_ext.forecast.types import Scorecard
 from jarvis_ext.history.types import (
     SnapshotChange,
     SnapshotHistoryRecord,
@@ -26,6 +27,7 @@ from jarvis_ext.monitor.schedule import ScheduleDecision
 from jarvis_ext.monitor.state import MonitorState
 from jarvis_ext.review.diagnostics import DecisionDiagnosticsReport
 from jarvis_ext.review.types import OutcomeAnalytics, OutcomeStats
+from jarvis_ext.signals.types import ConvergenceReport
 from jarvis_ext.specialists.types import MasterSynthesis
 
 
@@ -129,6 +131,8 @@ class DashboardData:
     drivers: tuple[GoldDriver, ...] = ()
     master_explanation: ExplanationRecord | None = None
     master_explanation_fresh: bool = False
+    forecast_scorecard: Scorecard | None = None
+    convergence: ConvergenceReport | None = None
     tasks: tuple[TaskHealth, ...] = ()
     activity: tuple[ActivityEntry, ...] = ()
     warnings: tuple[str, ...] = ()
@@ -204,6 +208,16 @@ class DashboardData:
                     "fresh": self.master_explanation_fresh,
                 }
                 if self.master_explanation is not None
+                else None
+            ),
+            "forecast_scorecard": (
+                self.forecast_scorecard.to_dict()
+                if self.forecast_scorecard is not None
+                else None
+            ),
+            "convergence": (
+                self.convergence.to_dict()
+                if self.convergence is not None
                 else None
             ),
             "alerts": self.alerts.to_dict(),

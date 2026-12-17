@@ -630,6 +630,265 @@ def _cmd_history(args: argparse.Namespace) -> int:
     return 0
 
 
+def _forecast_store():
+    from jarvis_ext.forecast import (
+        ForecastStore,
+        default_forecast_path,
+        load_forecast_config,
+    )
+
+    config = load_forecast_config(_config_path())
+    if not config.enabled:
+        raise ValueError("[forecast] is disabled in configuration.")
+    return ForecastStore(default_forecast_path(config.db_path))
+
+
+def _cmd_forecast_issue(args: argparse.Namespace) -> int:
+    from jarvis_ext.forecast import (
+        ForecastError,
+        issue_forecasts,
+        render_forecast_list,
+    )
+    from jarvis_ext.history import (
+        HistoryError,
+        SnapshotStore,
+        default_history_path,
+    )
+
+    if getattr(args, "json", False):
+        args.format = "json"
+    try:
+        store = _forecast_store()
+        history_store = SnapshotStore(default_history_path())
+        record = history_store.latest()
+    except (HistoryError, ForecastError, ValueError) as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
+    try:
+        report = issue_forecasts(
+            record,
+            store,
+            rule_ids=args.rule,
+            persist=args.save,
+        )
+    except (ForecastError, ValueError) as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
+    if args.save:
+        print(
+            f"forecast journal: {report.created} created, "
+            f"{report.existing} existing",
+            file=sys.stderr,
+        )
+    elif report.forecasts:
+        print("Dry run; use --save to append to the journal.", file=sys.stderr)
+    for warning in report.warnings:
+        print(f"warning: {warning}", file=sys.stderr)
+    if args.format == "json":
+        print(json.dumps(report.to_dict(), ensure_ascii=True, indent=2))
+    else:
+        print(render_forecast_list(report.forecasts))
+    return 0
+
+
+def _cmd_forecast_list(args: argparse.Namespace) -> int:
+    from jarvis_ext.forecast import (
+        ForecastError,
+        forecast_list_json,
+        render_forecast_list,
+    )
+
+    if getattr(args, "json", False):
+        args.format = "json"
+    try:
+        store = _forecast_store()
+        forecasts = store.list(limit=args.limit, rule_id=args.rule)
+    except (ForecastError, ValueError) as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
+    if args.format == "json":
+        print(
+            json.dumps(
+                forecast_list_json(forecasts),
+                ensure_ascii=True,
+                indent=2,
+            )
+        )
+    else:
+        print(render_forecast_list(forecasts))
+    return 0
+
+
+def _cmd_forecast_resolve(args: argparse.Namespace) -> int:
+    from jarvis_ext.data import get_price_provider
+    from jarvis_ext.forecast import (
+        ForecastError,
+        ForecastResolver,
+        render_resolution_report,
+    )
+
+    if getattr(args, "json", False):
+        args.format = "json"
+    try:
+        store = _forecast_store()
+        pending = store.pending(limit=args.limit)
+    except (ForecastError, ValueError) as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
+    if not pending:
+        report = None
+    else:
+        try:
+            provider = get_price_provider()
+        except Exception as exc:
+            print(f"error: {exc}", file=sys.stderr)
+            return 1
+        report = ForecastResolver(provider).resolve(pending)
+    from jarvis_ext.forecast import ForecastResolutionReport
+
+    if report is None:
+        report = ForecastResolutionReport()
+    saved = 0
+    if args.save and report.resolutions:
+        try:
+            for resolution in report.resolutions:
+                _, created = store.save_resolution(resolution)
+                if created:
+                    saved += 1
+        except (ForecastError, ValueError) as exc:
+            print(f"error: {exc}", file=sys.stderr)
+            return 1
+        print(
+            f"forecast journal: saved {saved} resolution(s)",
+            file=sys.stderr,
+        )
+    for warning in report.warnings:
+        print(f"warning: {warning}", file=sys.stderr)
+    if args.format == "json":
+        print(
+            json.dumps(
+                report.to_dict(),
+                ensure_ascii=True,
+                indent=2,
+            )
+        )
+    else:
+        print(render_resolution_report(report))
+    return 0
+
+
+def _cmd_forecast_scorecard(args: argparse.Namespace) -> int:
+    from jarvis_ext.forecast import (
+        ForecastError,
+        load_scorecard,
+        render_scorecard,
+        scorecard_json,
+    )
+
+    if getattr(args, "json", False):
+        args.format = "json"
+    try:
+        store = _forecast_store()
+        card = load_scorecard(
+            store,
+            min_families=args.min_families,
+            min_yes=args.min_yes,
+            min_no=args.min_no,
+        )
+    except (ForecastError, ValueError) as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
+    if args.format == "json":
+        print(
+            json.dumps(
+                scorecard_json(card),
+                ensure_ascii=True,
+                indent=2,
+            )
+        )
+    else:
+        print(render_scorecard(card))
+    return 0
+
+
+def _cmd_signals(args: argparse.Namespace) -> int:
+    from jarvis_ext.alerts import (
+        AlertError,
+        AlertPolicy,
+        AlertService,
+        AlertStateStore,
+        build_sinks,
+        default_alert_state_path,
+    )
+    from jarvis_ext.signals import (
+        build_convergence_alert,
+        convergence_json,
+        render_convergence,
+    )
+    from jarvis_ext.ui.data import load_dashboard
+    from jarvis_ext.ui.types import DashboardError
+
+    if getattr(args, "json", False):
+        args.format = "json"
+    try:
+        data = load_dashboard()
+    except (DashboardError, ValueError) as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
+    report = data.convergence
+    if report is None:
+        print("error: convergence report is unavailable.", file=sys.stderr)
+        return 1
+    alert_payload: dict[str, object] | None = None
+    if args.alert:
+        alert = build_convergence_alert(report)
+        if alert is None:
+            alert_payload = {
+                "sent": False,
+                "reason": "No convergence conflict was detected.",
+                "deliveries": [],
+            }
+            print(
+                "No convergence conflict alert was sent.",
+                file=sys.stderr,
+            )
+        else:
+            try:
+                service = AlertService(
+                    AlertPolicy(data.config.alerts.alert_parameters()),
+                    AlertStateStore(default_alert_state_path()),
+                    build_sinks(
+                        telegram_enabled=data.config.alerts.telegram_enabled
+                    ),
+                )
+                result = service.send_system_alert(alert)
+            except (AlertError, ValueError) as exc:
+                print(f"error: {exc}", file=sys.stderr)
+                return 1
+            alert_payload = result.to_dict()
+            outcome = (
+                f"sent to {len(result.delivered)} sink(s)"
+                if result.delivered
+                else (
+                    "suppressed"
+                    if result.suppressed
+                    else "not delivered"
+                )
+            )
+            print(f"convergence alert: {outcome}", file=sys.stderr)
+    if args.format == "json":
+        payload = convergence_json(report)
+        if args.alert:
+            payload["alert"] = alert_payload
+        print(json.dumps(payload, ensure_ascii=True, indent=2))
+    else:
+        print(render_convergence(report))
+        if args.alert and alert_payload is not None:
+            print("")
+            print(f"Alert: {alert_payload}")
+    return 0
+
+
 def _cmd_review(args: argparse.Namespace) -> int:
     from jarvis_ext.data import get_price_provider
     from jarvis_ext.history import (
@@ -1473,6 +1732,105 @@ def main(argv: list[str] | None = None) -> int:
         help="Alias for --format json.",
     )
     history.set_defaults(func=_cmd_history)
+
+    forecast = sub.add_parser(
+        "forecast", help="Fixed-rule forecast journal and scorecard"
+    )
+    forecast_sub = forecast.add_subparsers(
+        dest="forecast_command", required=True
+    )
+    forecast_issue = forecast_sub.add_parser(
+        "issue", help="Issue pending forecasts from the latest saved snapshot"
+    )
+    forecast_issue.add_argument(
+        "--rule",
+        action="append",
+        default=None,
+        help="Rule id to apply; repeat to select multiple rules.",
+    )
+    forecast_issue.add_argument(
+        "--save",
+        action="store_true",
+        help="Append issued forecasts to the forecast journal.",
+    )
+    forecast_issue.add_argument(
+        "--format", choices=["text", "json"], default="text"
+    )
+    forecast_issue.add_argument(
+        "--json",
+        action="store_true",
+        help="Alias for --format json.",
+    )
+    forecast_issue.set_defaults(func=_cmd_forecast_issue)
+
+    forecast_list = forecast_sub.add_parser(
+        "list", help="List forecast journal families"
+    )
+    forecast_list.add_argument("--limit", type=int, default=200)
+    forecast_list.add_argument("--rule", default=None)
+    forecast_list.add_argument(
+        "--format", choices=["text", "json"], default="text"
+    )
+    forecast_list.add_argument(
+        "--json",
+        action="store_true",
+        help="Alias for --format json.",
+    )
+    forecast_list.set_defaults(func=_cmd_forecast_list)
+
+    forecast_resolve = forecast_sub.add_parser(
+        "resolve", help="Resolve matured forecasts YES/NO/VOID"
+    )
+    forecast_resolve.add_argument("--limit", type=int, default=500)
+    forecast_resolve.add_argument(
+        "--save",
+        action="store_true",
+        help="Append resolutions to the forecast journal.",
+    )
+    forecast_resolve.add_argument(
+        "--format", choices=["text", "json"], default="text"
+    )
+    forecast_resolve.add_argument(
+        "--json",
+        action="store_true",
+        help="Alias for --format json.",
+    )
+    forecast_resolve.set_defaults(func=_cmd_forecast_resolve)
+
+    forecast_scorecard = forecast_sub.add_parser(
+        "scorecard",
+        help="Show family-level Brier/Wilson scorecard",
+    )
+    forecast_scorecard.add_argument("--min-families", type=int, default=30)
+    forecast_scorecard.add_argument("--min-yes", type=int, default=5)
+    forecast_scorecard.add_argument("--min-no", type=int, default=5)
+    forecast_scorecard.add_argument(
+        "--format", choices=["text", "json"], default="text"
+    )
+    forecast_scorecard.add_argument(
+        "--json",
+        action="store_true",
+        help="Alias for --format json.",
+    )
+    forecast_scorecard.set_defaults(func=_cmd_forecast_scorecard)
+
+    signals = sub.add_parser(
+        "signals", help="Show deterministic context-only convergence"
+    )
+    signals.add_argument(
+        "--alert",
+        action="store_true",
+        help="Send one bounded conflict alert when context conflicts.",
+    )
+    signals.add_argument(
+        "--format", choices=["text", "json"], default="text"
+    )
+    signals.add_argument(
+        "--json",
+        action="store_true",
+        help="Alias for --format json.",
+    )
+    signals.set_defaults(func=_cmd_signals)
 
     review = sub.add_parser(
         "review", help="Review saved Gold Snapshot outcomes"

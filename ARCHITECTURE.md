@@ -5,7 +5,7 @@
 guard**, the **read-only decision diagnostics and dashboard panel**, the **one-pass citation repair**, the **read-only sensitivity gate report**, the **deterministic evidence manifest + citation audit**,
 **historical +1d analog matching**, **official CFTC COT positioning context**, **hidden scheduled-task execution**,
 **daily outcome refresh**, the **read-only local dashboard with an interactive saved-close chart, evidence-source
-panel, analog panel, and COT panel**, and **P1a central-bank gold reserves** (`jarvis_ext/intel/`, ADR-062) are **IMPLEMENTED** (the
+panel, analog panel, and COT panel**, **P1a/P1b gold intelligence** (`jarvis_ext/intel/`, ADR-062/ADR-063), and **P2 forecast journal + context-only convergence** (`jarvis_ext/forecast/`, `jarvis_ext/signals/`, ADR-065/ADR-066) are **IMPLEMENTED** (the
 registered monitor task keeps its 15-minute heartbeat; both scheduled tasks run through `pythonw.exe`; re-registered
 elevated on 2026-12-08); every item marked **PLANNED** is not built.
 
@@ -127,16 +127,30 @@ jarvis_ext/
   intel/paths.py         # JARVIS_INTEL_CACHE_DIR + cache path + repo guard
   intel/store.py         # atomic versioned intel cache save/load
   intel/gold/cb_reserves.py # keyless IMF IRFCL SDMX provider, parser, states, staleness
+  intel/gold/cross_currency.py # keyless ECB EXR crosses on latest common gold/FX date
+  intel/gold/drivers.py  # deterministic 30-return Pearson correlations
   intel/gold/service.py  # GoldContextService build/cache/refresh composition
   intel/gold/format.py   # gold context text renderer
   intel/__init__.py      # public intel API
+  forecast/types.py      # Forecast/Rule/Resolution/Scorecard validators
+  forecast/config.py     # [forecast] config loading
+  forecast/rules.py      # fixed gold_direction_5d v1 rule + deterministic IDs
+  forecast/store.py      # append-only SQLite journal on shared db seam
+  forecast/resolve.py    # deterministic YES/NO/VOID resolution
+  forecast/scorecard.py  # minimum-sample Brier/Wilson scorecard
+  forecast/service.py    # saved-snapshot issuance/resolution composition
+  forecast/format.py     # text/JSON renderers
+  signals/types.py       # ConvergenceInput/Report + context-only notice
+  signals/convergence.py # deterministic mappings, conflicts, bounds, stable key
+  signals/format.py      # text/JSON renderers
+  signals/alerts.py      # bounded conflict alert builder
   tools/market_price.py  # BaseTool -> ToolRegistry "market_price" (injected PriceProvider)
   tools/macro.py         # BaseTool -> ToolRegistry "macro" (injected MacroProvider)
   tools/calendar.py      # BaseTool -> ToolRegistry "economic_calendar" (injected CalendarProvider)
   tools/news.py          # BaseTool -> ToolRegistry "news" (injected NewsProvider)
   tools/technical.py     # BaseTool -> ToolRegistry "technical_analysis" (injected PriceProvider)
   tools/gold_snapshot.py # BaseTool -> ToolRegistry "gold_snapshot" (fetch + build + JSON)
-  __main__.py            # doctor / price / macro / calendar / news / surprises / cot / intel gold / ta / snapshot / synthesize / explain / route / history / review outcomes / review analytics / review diagnostics / review sensitivity / monitor / dashboard / ask launcher (ask --agent gold|master|technical|usd_rates|events|risk|auto)
+  __main__.py            # doctor / price / macro / calendar / news / surprises / cot / intel gold / forecast / signals / ta / snapshot / synthesize / explain / route / history / review outcomes / review analytics / review diagnostics / review sensitivity / monitor / dashboard / ask launcher (ask --agent gold|master|technical|usd_rates|events|risk|auto)
 ```
 
 Planned:
@@ -472,14 +486,15 @@ the snapshot plus its specialist synthesis, evidence sources, and analog context
 - Model orchestrates; deterministic tools compute.
 - Analysis-only: no execution path exists by design.
 
-## 9. Reference-informed candidates (P0 and P1 IMPLEMENTED; P2-P3 PLANNED)
+## 9. Reference-informed candidates (P0-P2 IMPLEMENTED; P3 PLANNED)
 
-`PROPOSAL`: `FEATURES.md`, `REFERENCE_ANALYSIS.md`, and `DESIGN.md` record ideas from `ref/OpenUltron-main` and `ref/worldmonitor-main`. P0 and P1 are implemented; P2-P3 remain proposals.
+`PROPOSAL`: `FEATURES.md`, `REFERENCE_ANALYSIS.md`, and `DESIGN.md` record ideas from `ref/OpenUltron-main` and `ref/worldmonitor-main`. P0-P2 are implemented; P3 remains a proposal.
 
 - P0 dashboard security (IMPLEMENTED, ADR-061): shared redaction (`jarvis_ext/security/redaction.py`), loopback-only Host/Origin validation (`hostguard.py`), `403` before routing, and existing CSP/nosniff/frame/referrer headers. No token auth, CORS, LAN bind, or new dependency.
 - P1a central-bank reserves (IMPLEMENTED, ADR-062): keyless IMF IRFCL SDMX provider, explicit provenance/states, atomic local cache, `jarvis intel gold`, and read-only dashboard panel. Context-only.
 - P1b cross-currency and drivers (IMPLEMENTED, ADR-063): keyless ECB EXR daily crosses on the latest common gold/FX date, deterministic 30-return driver correlations, atomic section caches, `jarvis intel gold`, read-only dashboard panels, and the daily-review refresh hook. Context-only; monitor credits and decision path unchanged.
-- P1b+ gold intelligence (PLANNED): ETF flows (SPDR GLD archive, terms pending) and physical premium (SGE terms pending). Context-only.
-- P2 forecast journal: fixed-rule forecasts saved for later outcome review, never fed back into bias or confidence automatically.
-- P3 signal convergence and optional companion seam: read-only explanatory convergence; voice/desktop remains out of scope.
+- P1c/P1d gold intelligence (BLOCKED/UNAVAILABLE, ADR-064): ETF flows pending written SPDR authorization; physical premium unavailable under the zero-cost constraint. Context-only.
+- P2 forecast journal (IMPLEMENTED, ADR-065): fixed `gold_direction_5d` / `v1` rule with author-set probabilities, deterministic IDs, append-only SQLite journal, YES/NO/VOID resolution with retained evidence, and minimum-sample Brier/Wilson scorecard excluding VOID. Never fed back into bias or confidence.
+- P2 convergence and alerts (IMPLEMENTED, ADR-066): deterministic context-only report over existing context, bounded observations/conflicts/missing, stable dedupe key over directions only, explicit `jarvis signals --alert` through the existing alert service, and read-only dashboard panels. No monitor integration or decision input.
+- P3 companion seam (PLANNED): approval store and optional voice; voice/desktop remains out of scope.
 - WorldMonitor remains AGPL-3.0-only and clean-room only. OpenUltron reuse requires Apache-2.0 notices. See ADR-060.

@@ -370,7 +370,7 @@ Tests:
 - Deterministic report ordering and JSON schema.
 - CLI read-only behavior; dashboard escaping.
 
-### 4.3 `jarvis_ext/forecast/`
+### 4.3 `jarvis_ext/forecast/` (IMPLEMENTED, ADR-065)
 
 Purpose: a small, auditable fixed-rule forecast journal. It is not an LLM
 oracle and not a trading signal.
@@ -378,11 +378,13 @@ oracle and not a trading signal.
 ```text
 jarvis_ext/forecast/
   __init__.py
+  config.py      # [forecast] config loader
   types.py       # Forecast, Rule, Resolution, Scorecard
   rules.py       # fixed rule definitions and validation
   store.py       # SQLite journal (shared db seam)
   resolve.py     # YES/NO/VOID resolution from stored evidence
   scorecard.py   # Brier/Wilson, minimum samples
+  service.py     # saved-snapshot issuance/resolution composition
   format.py      # text/JSON
 ```
 
@@ -403,7 +405,7 @@ Core rules:
 This deliberately mirrors the *discipline* of WorldMonitor's forecast panel
 without copying its code, thresholds or infrastructure.
 
-### 4.4 `jarvis_ext/signals/`
+### 4.4 `jarvis_ext/signals/` (IMPLEMENTED, ADR-066)
 
 Purpose: a deterministic report that summarizes agreement/conflict across
 existing context. It is **not** a new decision engine.
@@ -414,6 +416,7 @@ jarvis_ext/signals/
   types.py
   convergence.py
   format.py
+  alerts.py      # bounded conflict alert builder
 ```
 
 Inputs: current snapshot, history changes, TA regime, macro alignment, COT,
@@ -500,14 +503,18 @@ Composite only when both metals are `ok`.
 
 | Field | Type | Notes |
 |---|---|---|
-| `id` | string | Stable |
+| `forecast_id` | string | Stable hash of rule/version/symbol/baseline/horizon |
 | `question` | string | Human-readable |
-| `rule_id` | string | Fixed rule |
-| `probability` | float | Author-set, not LLM |
-| `deadline` | ISO date | Resolution time |
+| `rule_id` / `rule_version` | string | Fixed rule and version |
+| `probability` | float | Author-set, not LLM (`0 < p < 1`) |
+| `baseline_date` / `baseline_close` | date/float | Saved snapshot baseline |
+| `deadline` | ISO date | Resolution time (first completed daily bar on/after) |
+| `horizon_days` | int | Bounded (1-365; initial rule 5) |
 | `status` | enum | `pending/yes/no/void` |
-| `evidence` | JSON | Bounded, redacted |
+| `evidence` | JSON | Bounded (32 KiB), JSON-serializable |
 | `methodology_version` | string | Audit trail |
+| `revision` / `supersedes_id` | int | Append-only revision lineage |
+| `issued_at` | ISO datetime | Issuance time |
 
 ---
 
@@ -530,6 +537,15 @@ stale_after_days = 45
 # cache_dir is optional; unset -> %LOCALAPPDATA%/JARVIS/intel
 ```
 
+Implemented for P2 (`[forecast]` in `config/jarvis.toml` and
+`config/jarvis.bonsai.toml`):
+
+```toml
+[forecast]
+enabled = true
+db_path = ""                   # empty -> %LOCALAPPDATA%/JARVIS/forecast.sqlite3
+```
+
 Remaining proposed additions (not implemented):
 
 ```toml
@@ -541,10 +557,6 @@ physical_premium = false       # enable only after terms review
 redact_external_text = true
 dashboard_host_guard = true
 
-[forecast]
-enabled = true
-db_path = ""                   # empty -> %LOCALAPPDATA%/JARVIS/forecast.sqlite3
-
 [companion]
 enabled = false
 voice = false
@@ -554,6 +566,7 @@ Environment variables:
 
 - `IMF_API_KEY` (optional; keyless default).
 - `FRED_API_KEY` / `EIA_API_KEY` only if a future adapter requires them.
+- `JARVIS_FORECAST_DB` overrides the local forecast journal path.
 - No secrets in `config/jarvis.toml`, logs, dashboards or commits.
 
 Zero-cost policy:
@@ -663,17 +676,17 @@ Acceptance:
 - Composite fails closed if either metal is not `ok`.
 - Manual-import fallback requires its own terms decision.
 
-### P2 - Forecast journal and convergence
+### P2 - Forecast journal and convergence (IMPLEMENTED, ADR-065/ADR-066)
 
-Scope: `forecast/`, `signals/`, CLI, dashboard cards.
+Scope: `forecast/`, `signals/`, CLI, dashboard cards. Implemented: `jarvis forecast issue|list|resolve|scorecard`, `jarvis signals [--alert] [--format text|json] [--json]`, read-only dashboard convergence and forecast-scorecard panels, and config defaults in both profiles.
 
 Acceptance:
 
-- Forecast rules are fixed and tested; no LLM probability.
-- YES/NO/VOID resolution with retained evidence.
-- Minimum-sample scorecard; VOID excluded.
-- Convergence report is deterministic, context-only and does not alter decisions.
-- Alerts are deduplicated and bounded.
+- [x] Forecast rules are fixed and tested; no LLM probability (`gold_direction_5d` / `v1`, fixed `buy_bias -> 0.55`, `sell_bias -> 0.45`, `wait`/`no_clear_direction` emit nothing).
+- [x] YES/NO/VOID resolution with retained evidence (append-only journal; provider errors/future bars stay pending).
+- [x] Minimum-sample scorecard; VOID excluded (30 resolved families, 5 YES, 5 NO; Brier/Wilson; VOID reported separately).
+- [x] Convergence report is deterministic, context-only and does not alter decisions (stable key over directions keys only; bounded observations/conflicts/missing; conflicts surfaced, not averaged).
+- [x] Alerts are deduplicated and bounded (explicit `signals --alert` only; one medium/normal alert, first 3 conflicts, existing fingerprint/cooldown service; no monitor integration).
 
 ### P3 - Companion (optional)
 
@@ -746,7 +759,8 @@ ADRs:
 - **ADR-064** (docs-only gate): SPDR ETF flows blocked pending written
   authorization; SGE physical premium unavailable under the zero-cost
   constraint.
-- Future ADR: forecast journal and resolution rules.
+- **ADR-065** (implemented): fixed-rule forecast journal, deterministic IDs, YES/NO/VOID resolution, and minimum-sample scorecard; no decision input.
+- **ADR-066** (implemented): deterministic context-only convergence, bounded conflict output, and explicit deduplicated alerts; no monitor integration or decision input.
 - Future ADR: companion approval/voice scope.
 
 ---
@@ -758,7 +772,7 @@ ADRs:
 - [x] P1b cross-currency + drivers (ADR-063).
 - [ ] P1c ETF flows after terms gate (BLOCKED pending written SPDR authorization, ADR-064).
 - [ ] P1d physical premium after terms gate (UNAVAILABLE UNDER CURRENT ZERO-COST CONSTRAINT, ADR-064).
-- [ ] P2 forecast journal + convergence.
+- [x] P2 forecast journal + convergence (ADR-065/ADR-066).
 - [ ] P3 companion approvals/voice (optional).
 - [ ] Update `PROGRESS.md`, `TODO.md`, `HANDOFF.md`, `CHANGELOG.md`,
   `ARCHITECTURE.md` and `DECISIONS.md` after each slice.

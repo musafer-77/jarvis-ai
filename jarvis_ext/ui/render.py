@@ -12,6 +12,7 @@ from jarvis_ext.analogs.types import ANALOG_FIELD_LABELS, AnalogReport
 from jarvis_ext.cot.types import CotContext
 from jarvis_ext.evidence.types import EvidenceManifest
 from jarvis_ext.explanations.types import ExplanationRecord
+from jarvis_ext.forecast.types import Scorecard
 from jarvis_ext.history.types import SnapshotHistoryRecord, SnapshotOutcome
 from jarvis_ext.intel.types import (
     CbMover,
@@ -28,6 +29,7 @@ from jarvis_ext.review.diagnostics import (
     GateStat,
 )
 from jarvis_ext.review.types import OutcomeAnalytics, OutcomeStats
+from jarvis_ext.signals.types import ConvergenceReport
 from jarvis_ext.specialists.types import (
     CONSENSUS_LABELS,
     MasterSynthesis,
@@ -202,6 +204,16 @@ def render_dashboard(
     )
     parts.append(
         '<div class="columns columns-wide">'
+        + _forecast_scorecard_panel(data.forecast_scorecard)
+        + "</div>"
+    )
+    parts.append(
+        '<div class="columns columns-wide">'
+        + _convergence_panel(data.convergence)
+        + "</div>"
+    )
+    parts.append(
+        '<div class="columns">'
         + _diagnostics_panel(data.diagnostics)
         + "</div>"
     )
@@ -1532,6 +1544,136 @@ def _ci_text(low: float | None, high: float | None) -> str:
     if low is None or high is None:
         return "n/a"
     return f"{low * 100.0:.1f}%-{high * 100.0:.1f}%"
+
+
+def _forecast_scorecard_panel(card: Scorecard | None) -> str:
+    subtitle = "Fixed-rule calibration; not a decision input."
+    if card is None:
+        return _panel(
+            "Forecast journal scorecard",
+            '<p class="empty">No forecast scorecard is available. Run '
+            "<code>jarvis forecast issue --save</code> to start the "
+            "journal.</p>",
+            subtitle,
+        )
+    if not card.slices:
+        return _panel(
+            "Forecast journal scorecard",
+            '<p class="empty">No forecasts have been recorded yet.</p>',
+            subtitle,
+        )
+    blocks: list[str] = []
+    for item in card.slices:
+        status = (
+            '<span class="badge positive">measurable</span>'
+            if item.measurable
+            else '<span class="badge warning">not measurable</span>'
+        )
+        metrics = (
+            '<div class="metric-row">'
+            f"<div><span>Families</span><strong>{item.families}</strong></div>"
+            f"<div><span>Resolved</span><strong>{item.resolvable}</strong></div>"
+            f"<div><span>Pending</span><strong>{item.pending}</strong></div>"
+            f"<div><span>YES / NO</span><strong>{item.yes} / {item.no}</strong></div>"
+            f"<div><span>VOID</span><strong>{item.void}</strong></div>"
+            f"<div><span>VOID rate</span><strong>{_e(_rate(item.void_rate))}</strong></div>"
+            "</div>"
+        )
+        if item.measurable:
+            metrics += (
+                '<p class="panel-copy"><strong>Brier:</strong> '
+                + _e(f"{item.brier:.4f}" if item.brier is not None else "n/a")
+                + " - <strong>YES rate Wilson 95%:</strong> "
+                + _e(_ci_text(item.wilson_low, item.wilson_high))
+                + "</p>"
+            )
+        else:
+            metrics += (
+                '<p class="panel-copy">Not yet measurable: need at least '
+                f"{item.min_families} resolved families, {item.min_yes} YES, "
+                f"and {item.min_no} NO.</p>"
+            )
+        blocks.append(
+            '<div class="data-table"><p class="panel-copy"><strong>'
+            + _e(f"{item.rule_id}/{item.rule_version}")
+            + "</strong> "
+            + _e(item.methodology_version)
+            + " "
+            + status
+            + "</p>"
+            + metrics
+            + "</div>"
+        )
+    if card.warnings:
+        blocks.append(
+            '<ul class="warning-list">'
+            + "".join(f"<li>{_e(warning)}</li>" for warning in card.warnings)
+            + "</ul>"
+        )
+    return _panel(
+        "Forecast journal scorecard",
+        "".join(blocks),
+        subtitle,
+    )
+
+
+def _convergence_panel(report: ConvergenceReport | None) -> str:
+    subtitle = "Deterministic context only; never a decision input."
+    if report is None:
+        return _panel(
+            "Context convergence",
+            '<p class="empty">No convergence report is available.</p>',
+            subtitle,
+        )
+    classes = {
+        "upward": "positive",
+        "downward": "negative",
+        "neutral": "neutral",
+        "missing": "muted",
+    }
+    body = ['<p class="panel-copy">' + _e(report.summary) + "</p>"]
+    if report.observations:
+        items = "".join(
+            '<li><span class="badge '
+            + classes.get(item.direction, "muted")
+            + '">'
+            + _e(item.direction)
+            + "</span> <strong>"
+            + _e(item.label)
+            + "</strong> - "
+            + _e(item.detail)
+            + "</li>"
+            for item in report.observations
+        )
+        body.append('<h3 class="subhead">Observations</h3><ul class="watch-list">' + items + "</ul>")
+    if report.conflicts:
+        items = "".join(
+            "<li><strong>"
+            + _e(item.title)
+            + "</strong> - "
+            + _e(item.detail)
+            + "</li>"
+            for item in report.conflicts
+        )
+        body.append('<h3 class="subhead">Conflicts</h3><ul class="warning-list">' + items + "</ul>")
+    if report.missing:
+        items = "".join(
+            "<li><strong>"
+            + _e(item.label)
+            + "</strong> - "
+            + _e(item.detail)
+            + "</li>"
+            for item in report.missing
+        )
+        body.append('<h3 class="subhead">Missing context</h3><ul class="watch-list">' + items + "</ul>")
+    if report.warnings:
+        body.append(
+            '<ul class="warning-list">'
+            + "".join(f"<li>{_e(item)}</li>" for item in report.warnings)
+            + "</ul>"
+        )
+    body.append('<p class="micro">' + _e(report.notice) + "</p>")
+    return _panel("Context convergence", "".join(body), subtitle)
 
 
 def _diagnostics_panel(report: DecisionDiagnosticsReport | None) -> str:

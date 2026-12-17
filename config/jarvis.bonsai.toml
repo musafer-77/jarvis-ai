@@ -66,3 +66,7 @@ drivers = true
 timeout_seconds = 20
 max_response_bytes = 2000000
 stale_after_days = 45
+
+[forecast]
+enabled = true
+db_path = ""

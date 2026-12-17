@@ -150,8 +150,8 @@ history, outcome review, alerts, monitor scheduling and a read-only dashboard.
 | Central-bank reserves | IMPLEMENTED (ADR-062, context-only) | IMF IRFCL SDMX 3.0 | Monthly series, holder/mover ranking, lag/staleness | `ADAPT` high value |
 | Physical premium / divergence | Not implemented; UNAVAILABLE (ADR-064) | SGE benchmark vs COMEX methodology | SGE historical/delayed data requires a license | `UNAVAILABLE` |
 | Drivers / correlations | IMPLEMENTED (ADR-063, context-only) | Deterministic 30-return Pearson (`drivers` array) | DXY/US10Y/WTI/S&P + optional silver, explicit insufficient history | `ADAPT` done |
-| Forecast journal | Outcome review exists; no published rule journal | WM forecast panel/methodology | Fixed rules, YES/NO/VOID, evidence retention, scorecard | `ADOPT` discipline |
-| Signal convergence | No cross-domain convergence layer | WM signal intelligence | A small deterministic subset; no streaming/Redis | `ADAPT` later |
+| Forecast journal | Implemented fixed-rule journal and scorecard (`jarvis_ext/forecast/`, ADR-065) | WM forecast panel/methodology | Fixed rules, YES/NO/VOID, evidence retention, scorecard | `ADOPT` (P2 done) |
+| Signal convergence | Implemented deterministic context-only report (`jarvis_ext/signals/`, ADR-066) | WM signal intelligence | A small deterministic subset; no streaming/Redis | `ADAPT` (P2 done) |
 | Global risk (CII/supply) | Not implemented | WM CII and supply vulnerability | Data volume and editorial weights | `REFERENCE` / `DEFER` |
 | Dashboard host guard | Loopback bind + Host/Origin guard (`jarvis_ext/security/hostguard.py`) | Ultron `_check` (`ultron_brain.py:1148`) | Foreign Host/Origin returns 403 before routing | `ADOPT` (P0 done) |
 | Shared redaction | Shared `jarvis_ext/security/redaction.py` (monitor + dashboard + tool errors) | Ultron `redact()` | Unified redactor for logs/tool/news text | `ADOPT` (P0 done) |
@@ -174,12 +174,10 @@ history, outcome review, alerts, monitor scheduling and a read-only dashboard.
 - ETF flows only after SPDR terms review and a bounded parser (BLOCKED: written authorization not obtained, ADR-064).
 - Physical premium only after SGE terms review; do not ship a scraper by default (UNAVAILABLE under current zero-cost constraint, ADR-064).
 
-### P2 - discipline and synthesis
+### P2 - discipline and synthesis (IMPLEMENTED, ADR-065/ADR-066)
 
-- Extend the existing outcome review with a forecast journal and a fixed-rule
-  scorecard (YES/NO/VOID, no LLM probabilities).
-- Add a small deterministic convergence report over existing context; never let it
-  change the decision path.
+- [x] Fixed-rule forecast journal and scorecard (YES/NO/VOID, no LLM probabilities, minimum samples, VOID excluded).
+- [x] Deterministic context-only convergence report over existing context; never changes the decision path; explicit bounded/deduplicated `signals --alert`; read-only dashboard panels.
 
 ### P3 - companion (optional)
 

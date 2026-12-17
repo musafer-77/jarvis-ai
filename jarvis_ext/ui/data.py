@@ -25,6 +25,14 @@ from jarvis_ext.explanations import (
     ExplanationRecord,
     load_explanation,
 )
+from jarvis_ext.forecast import (
+    ForecastError,
+    ForecastStore,
+    Scorecard,
+    default_forecast_path,
+    load_forecast_config,
+    load_scorecard,
+)
 from jarvis_ext.history import (
     HistoryError,
     SnapshotHistoryRecord,
@@ -69,6 +77,11 @@ from jarvis_ext.review.diagnostics import (
 )
 from jarvis_ext.review.engine import summarize_outcomes
 from jarvis_ext.review.types import OutcomeAnalytics
+from jarvis_ext.signals import (
+    ConvergenceInput,
+    ConvergenceReport,
+    evaluate_convergence,
+)
 from jarvis_ext.specialists import SynthesisError, analyze_snapshot
 from jarvis_ext.specialists.types import MasterSynthesis
 from jarvis_ext.ui.health import (
@@ -110,6 +123,9 @@ def load_dashboard(
     ) = None,
     drivers_loader: (
         Callable[[], tuple[GoldDriver, ...] | None] | None
+    ) = None,
+    forecast_scorecard_loader: (
+        Callable[[], Scorecard | None] | None
     ) = None,
 ) -> DashboardData:
     warnings: list[str] = []
@@ -242,6 +258,20 @@ def load_dashboard(
     else:
         drivers = _load_drivers(intel_config, warnings)
 
+    forecast_scorecard = _load_forecast_scorecard(
+        config_path,
+        forecast_scorecard_loader,
+        warnings,
+    )
+    convergence = _build_convergence(
+        records[0] if records else None,
+        latest_payload,
+        cot_context,
+        cb_reserves,
+        cross_currency,
+        drivers,
+    )
+
     alerts = _build_alerts(
         alert_store or _build_alert_store(warnings),
         warnings,
@@ -292,6 +322,8 @@ def load_dashboard(
         drivers=drivers,
         master_explanation=cached_explanation,
         master_explanation_fresh=cached_fresh,
+        forecast_scorecard=forecast_scorecard,
+        convergence=convergence,
         alerts=alerts,
         monitor_state=monitor,
         decision=decision,
@@ -352,6 +384,166 @@ def _load_drivers(
     except (IntelCacheError, ValueError) as exc:
         warnings.append(f"Gold market drivers are unavailable: {exc}")
         return ()
+
+
+def _load_forecast_scorecard(
+    config_path: str | Path,
+    loader: Callable[[], Scorecard | None] | None,
+    warnings: list[str],
+) -> Scorecard | None:
+    if loader is not None:
+        try:
+            return loader()
+        except (ForecastError, ValueError) as exc:
+            warnings.append(f"Forecast scorecard is unavailable: {exc}")
+            return None
+    try:
+        forecast_config = load_forecast_config(config_path)
+        if not forecast_config.enabled:
+            return None
+        path = default_forecast_path(forecast_config.db_path)
+        return load_scorecard(ForecastStore(path))
+    except (ForecastError, ValueError) as exc:
+        warnings.append(f"Forecast scorecard is unavailable: {exc}")
+        return None
+
+
+def _build_convergence(
+    record: SnapshotHistoryRecord | None,
+    latest_payload: dict[str, Any] | None,
+    cot_context: CotContext | None,
+    cb_reserves: CbReserves | None,
+    cross_currency: tuple[CrossCurrencyGold, ...],
+    drivers: tuple[GoldDriver, ...],
+) -> ConvergenceReport:
+    payload = latest_payload or {}
+    technical = _dict(payload.get("technical"))
+    macro = {
+        str(item.get("key")): item
+        for item in payload.get("macro", [])
+        if isinstance(item, dict) and item.get("key")
+    } if isinstance(payload.get("macro"), list) else {}
+    weekly = _dict(payload.get("weekly_context"))
+    four_hour = _dict(payload.get("four_hour_context"))
+    news = _dict(payload.get("news_context"))
+    surprise = _dict(payload.get("surprise_context"))
+    dxy = macro.get("DXY", {})
+    us10y = macro.get("US10Y", {})
+    us2y = macro.get("US2Y", {})
+
+    news_categories = _news_categories(news.get("category_coverage"))
+    surprise_directions = _surprise_directions(surprise.get("events"))
+    news_available = _context_available(
+        news,
+        bool(news.get("items") or news_categories),
+    )
+    surprise_available = _context_available(
+        surprise,
+        bool(surprise_directions),
+    )
+    cb_state = (
+        cb_reserves.state.value if cb_reserves is not None else None
+    )
+    cross_available, cross_state = _aggregate_context_state(
+        tuple(entry.state.value for entry in cross_currency)
+    )
+    driver_available, driver_state = _aggregate_context_state(
+        tuple(driver.state.value for driver in drivers)
+    )
+    price_change = _number_or_none(technical.get("change_pct"))
+    if price_change is None and record is not None:
+        price_change = _number_or_none(record.change_pct)
+    regime = technical.get("regime")
+    if not isinstance(regime, str) or not regime.strip():
+        regime = record.regime if record is not None else None
+    as_of = technical.get("as_of")
+    if not isinstance(as_of, str) or not as_of.strip():
+        as_of = record.generated_at if record is not None else None
+
+    return evaluate_convergence(
+        ConvergenceInput(
+            symbol=record.symbol if record is not None else "XAU/USD",
+            as_of=as_of,
+            price_change_pct=price_change,
+            technical_regime=regime,
+            weekly_alignment=_string_or_none(weekly.get("alignment")),
+            four_hour_alignment=_string_or_none(four_hour.get("alignment")),
+            dxy_percent_change=_number_or_none(dxy.get("percent_change")),
+            us10y_change_bps=_number_or_none(us10y.get("change_bps")),
+            us2y_change_bps=_number_or_none(us2y.get("change_bps")),
+            cot_available=cot_context is not None,
+            cot_net_change=(
+                _number_or_none(cot_context.noncommercial_net_change)
+                if cot_context is not None
+                else None
+            ),
+            news_available=news_available,
+            news_categories=news_categories,
+            surprise_available=surprise_available,
+            surprise_directions=surprise_directions,
+            cb_reserves_available=cb_state in ("ok", "stale"),
+            cb_reserves_state=cb_state,
+            cross_currency_available=cross_available,
+            cross_currency_state=cross_state,
+            drivers_available=driver_available,
+            drivers_state=driver_state,
+        )
+    )
+
+
+def _dict(value: object) -> dict[str, Any]:
+    return value if isinstance(value, dict) else {}
+
+
+def _string_or_none(value: object) -> str | None:
+    return value if isinstance(value, str) else None
+
+
+def _number_or_none(value: object) -> float | None:
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return None
+    return float(value)
+
+
+def _context_available(
+    section: dict[str, Any],
+    fallback: bool,
+) -> bool:
+    flag = section.get("available")
+    return flag if isinstance(flag, bool) else fallback
+
+
+def _news_categories(value: object) -> tuple[str, ...]:
+    if not isinstance(value, list):
+        return ()
+    categories = []
+    for entry in value:
+        if isinstance(entry, dict):
+            category = entry.get("category")
+            if isinstance(category, str) and category.strip():
+                categories.append(category.strip())
+    return tuple(categories)
+
+
+def _surprise_directions(value: object) -> tuple[str, ...]:
+    if not isinstance(value, list):
+        return ()
+    directions = []
+    for entry in value:
+        if isinstance(entry, dict):
+            direction = entry.get("direction")
+            if isinstance(direction, str) and direction.strip():
+                directions.append(direction.strip())
+    return tuple(directions)
+
+
+def _aggregate_context_state(
+    states: tuple[str, ...],
+) -> tuple[bool, str | None]:
+    usable = tuple(state for state in states if state in ("ok", "stale"))
+    if not usable:
+        return False, None
+    return True, "stale" if all(state == "stale" for state in usable) else "ok"
 
 
 def _build_history_store(warnings: list[str]) -> SnapshotStore | None:

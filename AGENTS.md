@@ -152,7 +152,7 @@ DESIGN.md            # reference-informed integration design + phased roadmap
 TODO.md              # live actionable checklist
 PROGRESS.md          # current-state snapshot
 HANDOFF.md           # living session handoff
-jarvis_ext/          # adapters, TA, snapshot, history, review, alerts, monitor, agents, ui
+jarvis_ext/          # adapters, TA, snapshot, history, review, alerts, monitor, forecast, signals, intel, agents, ui
 scripts/             # check, launchers, task installers, llama.cpp start/stop
 tests/               # pytest suite for jarvis_ext
 config/              # jarvis.toml runtime configuration
