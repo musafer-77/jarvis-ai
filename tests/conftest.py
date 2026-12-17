@@ -22,3 +22,14 @@ def _isolate_forecast_journal(
         "JARVIS_FORECAST_DB",
         str(tmp_path / "test-forecast.sqlite3"),
     )
+
+
+@pytest.fixture(autouse=True)
+def _isolate_companion_store(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    monkeypatch.setenv(
+        "JARVIS_COMPANION_DB",
+        str(tmp_path / "test-companion.sqlite3"),
+    )

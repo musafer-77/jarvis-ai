@@ -1,0 +1,185 @@
+"""Load [companion] settings from the local runtime configuration."""
+
+from __future__ import annotations
+
+import os
+import re
+from dataclasses import dataclass
+from pathlib import Path
+
+try:
+    import tomllib
+except ModuleNotFoundError:
+    import tomli as tomllib  # type: ignore[no-redef]
+
+from jarvis_ext.companion.policy import (
+    APPROVAL_TIERS,
+    validate_action_type,
+)
+
+_CONFIG_PATH = Path(__file__).resolve().parents[2] / "config" / "jarvis.toml"
+_ALLOWED_KEYS = {
+    "enabled",
+    "voice",
+    "db_path",
+    "tts_voice",
+    "tts_rate",
+    "allowlist",
+}
+_TIER_PATTERN = re.compile(r"^[a-z]+$")
+
+
+@dataclass(frozen=True, slots=True)
+class CompanionConfig:
+    enabled: bool = False
+    voice: bool = False
+    db_path: str | None = None
+    tts_voice: str = ""
+    tts_rate: int = 0
+    allowlist: tuple[tuple[str, str], ...] = ()
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.enabled, bool):
+            raise ValueError("[companion] enabled must be a boolean.")
+        if not isinstance(self.voice, bool):
+            raise ValueError("[companion] voice must be a boolean.")
+        if self.db_path is not None:
+            if not isinstance(self.db_path, str) or not self.db_path.strip():
+                raise ValueError(
+                    "[companion] db_path must be a non-empty string or null."
+                )
+        if not isinstance(self.tts_voice, str):
+            raise ValueError("[companion] tts_voice must be a string.")
+        if (
+            isinstance(self.tts_rate, bool)
+            or not isinstance(self.tts_rate, int)
+            or not -10 <= self.tts_rate <= 10
+        ):
+            raise ValueError(
+                "[companion] tts_rate must be an integer between -10 and 10."
+            )
+        seen: set[str] = set()
+        for item in self.allowlist:
+            if not isinstance(item, tuple) or len(item) != 2:
+                raise ValueError(
+                    "[companion.allowlist] entries must be action/tier pairs."
+                )
+            action_type, tier = item
+            validate_action_type(action_type)
+            if action_type in seen:
+                raise ValueError(
+                    f"[companion.allowlist] duplicate action: {action_type}."
+                )
+            seen.add(action_type)
+            if (
+                not isinstance(tier, str)
+                or not _TIER_PATTERN.match(tier)
+                or tier not in APPROVAL_TIERS
+            ):
+                raise ValueError(
+                    f"[companion.allowlist] tier for {action_type} must be "
+                    "trivial, low, medium or high."
+                )
+
+    def allowlist_items(self) -> tuple[tuple[str, str], ...]:
+        return self.allowlist
+
+    def to_dict(self) -> dict[str, object]:
+        return {
+            "enabled": self.enabled,
+            "voice": self.voice,
+            "db_path": self.db_path,
+            "tts_voice": self.tts_voice,
+            "tts_rate": self.tts_rate,
+            "allowlist": {
+                action_type: tier
+                for action_type, tier in self.allowlist
+            },
+        }
+
+
+def load_companion_config(
+    path: str | Path | None = None,
+) -> CompanionConfig:
+    target = _resolve_path(path)
+    if not target.exists():
+        return CompanionConfig()
+    try:
+        with target.open("rb") as handle:
+            data = tomllib.load(handle)
+    except (OSError, tomllib.TOMLDecodeError) as exc:
+        raise ValueError(
+            f"companion configuration could not be read: {exc}"
+        ) from exc
+    section = data.get("companion")
+    if section is None:
+        return CompanionConfig()
+    if not isinstance(section, dict):
+        raise ValueError("[companion] must be a table.")
+    unknown = sorted(set(section) - _ALLOWED_KEYS)
+    if unknown:
+        raise ValueError(
+            f"unknown [companion] key: {', '.join(unknown)}."
+        )
+    defaults = CompanionConfig()
+    enabled = section.get("enabled", defaults.enabled)
+    if not isinstance(enabled, bool):
+        raise ValueError("[companion] enabled must be a boolean.")
+    voice = section.get("voice", defaults.voice)
+    if not isinstance(voice, bool):
+        raise ValueError("[companion] voice must be a boolean.")
+    db_path = section.get("db_path", defaults.db_path)
+    if db_path is not None:
+        if not isinstance(db_path, str):
+            raise ValueError(
+                "[companion] db_path must be a non-empty string or null."
+            )
+        db_path = db_path.strip() or None
+    tts_voice = section.get("tts_voice", defaults.tts_voice)
+    if not isinstance(tts_voice, str):
+        raise ValueError("[companion] tts_voice must be a string.")
+    tts_voice = tts_voice.strip()
+    tts_rate = section.get("tts_rate", defaults.tts_rate)
+    if isinstance(tts_rate, bool) or not isinstance(tts_rate, int):
+        raise ValueError(
+            "[companion] tts_rate must be an integer between -10 and 10."
+        )
+    allowlist_raw = section.get("allowlist", {})
+    if not isinstance(allowlist_raw, dict):
+        raise ValueError("[companion.allowlist] must be a table.")
+    allowlist: list[tuple[str, str]] = []
+    for raw_type in sorted(allowlist_raw):
+        action_type = str(raw_type).strip()
+        try:
+            validate_action_type(action_type)
+        except ValueError as exc:
+            raise ValueError(
+                f"[companion.allowlist] invalid action type: {raw_type}."
+            ) from exc
+        tier = allowlist_raw[raw_type]
+        if not isinstance(tier, str):
+            raise ValueError(
+                f"[companion.allowlist] tier for {action_type} must be "
+                "trivial, low, medium or high."
+            )
+        allowlist.append((action_type, tier.strip()))
+    return CompanionConfig(
+        enabled=enabled,
+        voice=voice,
+        db_path=db_path,
+        tts_voice=tts_voice,
+        tts_rate=tts_rate,
+        allowlist=tuple(allowlist),
+    )
+
+
+def _resolve_path(path: str | Path | None) -> Path:
+    if path is not None:
+        return Path(path).expanduser()
+    override = os.environ.get("JARVIS_CONFIG_PATH", "").strip()
+    if override:
+        return Path(override).expanduser()
+    return _CONFIG_PATH
+
+
+__all__ = ["CompanionConfig", "load_companion_config"]

@@ -815,6 +815,171 @@ def _cmd_forecast_scorecard(args: argparse.Namespace) -> int:
     return 0
 
 
+def _companion_service():
+    from jarvis_ext.companion import (
+        CompanionService,
+        load_companion_config,
+    )
+
+    config = load_companion_config(_config_path())
+    return CompanionService(config)
+
+
+def _cmd_companion_status(args: argparse.Namespace) -> int:
+    from jarvis_ext.companion import (
+        CompanionError,
+        render_status,
+        status_json,
+    )
+    from jarvis_ext.security.redaction import redact_text
+
+    if getattr(args, "json", False):
+        args.format = "json"
+    try:
+        status = _companion_service().status()
+    except (CompanionError, ValueError) as exc:
+        print(f"error: {redact_text(str(exc))}", file=sys.stderr)
+        return 1
+    if args.format == "json":
+        print(
+            json.dumps(
+                status_json(status),
+                ensure_ascii=True,
+                indent=2,
+            )
+        )
+    else:
+        print(render_status(status))
+    return 0
+
+
+def _cmd_companion_pending(args: argparse.Namespace) -> int:
+    from jarvis_ext.companion import (
+        CompanionError,
+        pending_json,
+        render_pending,
+    )
+    from jarvis_ext.security.redaction import redact_text
+
+    if getattr(args, "json", False):
+        args.format = "json"
+    try:
+        actions = _companion_service().pending(limit=args.limit)
+    except (CompanionError, ValueError) as exc:
+        print(f"error: {redact_text(str(exc))}", file=sys.stderr)
+        return 1
+    if args.format == "json":
+        print(
+            json.dumps(
+                pending_json(actions),
+                ensure_ascii=True,
+                indent=2,
+            )
+        )
+    else:
+        print(render_pending(actions))
+    return 0
+
+
+def _cmd_companion_approve(args: argparse.Namespace) -> int:
+    from jarvis_ext.companion import CompanionError, render_action
+    from jarvis_ext.security.redaction import redact_text
+
+    try:
+        action = _companion_service().approve(
+            args.action_id,
+            remember=args.remember,
+        )
+    except (CompanionError, ValueError) as exc:
+        print(f"error: {redact_text(str(exc))}", file=sys.stderr)
+        return 1
+    print(render_action(action))
+    return 0
+
+
+def _cmd_companion_deny(args: argparse.Namespace) -> int:
+    from jarvis_ext.companion import CompanionError, render_action
+    from jarvis_ext.security.redaction import redact_text
+
+    try:
+        action = _companion_service().deny(
+            args.action_id,
+            remember=args.remember,
+        )
+    except (CompanionError, ValueError) as exc:
+        print(f"error: {redact_text(str(exc))}", file=sys.stderr)
+        return 1
+    print(render_action(action))
+    return 0
+
+
+def _cmd_companion_permissions(args: argparse.Namespace) -> int:
+    from jarvis_ext.companion import (
+        CompanionError,
+        permissions_json,
+        render_permissions,
+    )
+    from jarvis_ext.security.redaction import redact_text
+
+    if getattr(args, "json", False):
+        args.format = "json"
+    try:
+        permissions = _companion_service().permissions()
+    except (CompanionError, ValueError) as exc:
+        print(f"error: {redact_text(str(exc))}", file=sys.stderr)
+        return 1
+    if args.format == "json":
+        print(
+            json.dumps(
+                permissions_json(permissions),
+                ensure_ascii=True,
+                indent=2,
+            )
+        )
+    else:
+        print(render_permissions(permissions))
+    return 0
+
+
+def _cmd_companion_revoke(args: argparse.Namespace) -> int:
+    from jarvis_ext.companion import CompanionError
+    from jarvis_ext.security.redaction import redact_text
+
+    try:
+        removed = _companion_service().revoke_permission(
+            args.permission_key
+        )
+    except (CompanionError, ValueError) as exc:
+        print(f"error: {redact_text(str(exc))}", file=sys.stderr)
+        return 1
+    if removed:
+        print(
+            "Revoked permission: "
+            f"{redact_text(args.permission_key)}"
+        )
+    else:
+        print("Permission not found.")
+    return 0
+
+
+def _cmd_companion_speak(args: argparse.Namespace) -> int:
+    from jarvis_ext.companion import (
+        LocalVoice,
+        VoiceError,
+        load_companion_config,
+    )
+    from jarvis_ext.security.redaction import redact_text
+
+    try:
+        config = load_companion_config(_config_path())
+        LocalVoice(config).speak(" ".join(args.text))
+    except (VoiceError, ValueError) as exc:
+        print(f"error: {redact_text(str(exc))}", file=sys.stderr)
+        return 1
+    print("Spoke local companion message.")
+    return 0
+
+
 def _cmd_signals(args: argparse.Namespace) -> int:
     from jarvis_ext.alerts import (
         AlertError,
@@ -1818,6 +1983,87 @@ def main(argv: list[str] | None = None) -> int:
         help="Alias for --format json.",
     )
     forecast_scorecard.set_defaults(func=_cmd_forecast_scorecard)
+
+    companion = sub.add_parser(
+        "companion",
+        help="Default-off companion approvals, policy and local voice",
+    )
+    companion_sub = companion.add_subparsers(
+        dest="companion_command", required=True
+    )
+    companion_status = companion_sub.add_parser(
+        "status", help="Show companion configuration and approval counts"
+    )
+    companion_status.add_argument(
+        "--format", choices=["text", "json"], default="text"
+    )
+    companion_status.add_argument(
+        "--json",
+        action="store_true",
+        help="Alias for --format json.",
+    )
+    companion_status.set_defaults(func=_cmd_companion_status)
+
+    companion_pending = companion_sub.add_parser(
+        "pending", help="List pending companion approval requests"
+    )
+    companion_pending.add_argument("--limit", type=int, default=100)
+    companion_pending.add_argument(
+        "--format", choices=["text", "json"], default="text"
+    )
+    companion_pending.add_argument(
+        "--json",
+        action="store_true",
+        help="Alias for --format json.",
+    )
+    companion_pending.set_defaults(func=_cmd_companion_pending)
+
+    companion_approve = companion_sub.add_parser(
+        "approve", help="Approve one pending companion action"
+    )
+    companion_approve.add_argument("action_id", type=int)
+    companion_approve.add_argument(
+        "--remember",
+        action="store_true",
+        help="Remember approval for this low/medium tier permission key.",
+    )
+    companion_approve.set_defaults(func=_cmd_companion_approve)
+
+    companion_deny = companion_sub.add_parser(
+        "deny", help="Deny one pending companion action"
+    )
+    companion_deny.add_argument("action_id", type=int)
+    companion_deny.add_argument(
+        "--remember",
+        action="store_true",
+        help="Remember denial for this low/medium tier permission key.",
+    )
+    companion_deny.set_defaults(func=_cmd_companion_deny)
+
+    companion_permissions = companion_sub.add_parser(
+        "permissions", help="List remembered companion permissions"
+    )
+    companion_permissions.add_argument(
+        "--format", choices=["text", "json"], default="text"
+    )
+    companion_permissions.add_argument(
+        "--json",
+        action="store_true",
+        help="Alias for --format json.",
+    )
+    companion_permissions.set_defaults(func=_cmd_companion_permissions)
+
+    companion_revoke = companion_sub.add_parser(
+        "revoke", help="Revoke one remembered companion permission"
+    )
+    companion_revoke.add_argument("permission_key")
+    companion_revoke.set_defaults(func=_cmd_companion_revoke)
+
+    companion_speak = companion_sub.add_parser(
+        "speak", help="Speak redacted text through local Windows SAPI"
+    )
+    companion_speak.add_argument("text", nargs="+")
+    companion_speak.set_defaults(func=_cmd_companion_speak)
 
     signals = sub.add_parser(
         "signals", help="Show deterministic context-only convergence"

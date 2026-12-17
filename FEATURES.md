@@ -103,9 +103,9 @@ the thin CLI/SDK clients, not the platform or server.
 | Feature | What it does | Evidence | JARVIS value |
 |---|---|---|---|
 | Owner voice ID | Learns a local speaker embedding and rejects other voices | `ref/OpenUltron-main/src/ultron/voice_id.py:4-8`, `:25`, `:70`; WeSpeaker ResNet34, CC BY 4.0 | `DEFER`; attractive but adds model/runtime weight. Note attribution if adopted. |
-| Wake word + STT + TTS | Offline wake word, faster-whisper STT, Edge TTS or local TTS | `README.md` "Features"; `pyproject.toml:120-125`, `:179-206` | `DEFER`; optional companion track. Edge TTS is online, so local TTS must be the default for privacy. |
+| Wake word + STT + TTS | Offline wake word, faster-whisper STT, Edge TTS or local TTS | `README.md` "Features"; `pyproject.toml:120-125`, `:179-206` | `ADAPT` local Windows SAPI TTS IMPLEMENTED (ADR-067, offline, no dependency, default-off); wake word, STT, and online/Edge TTS remain `DEFER`. |
 | Instant local command path | ~0.1 s deterministic replies for time, volume, media, brightness, lock, app launch; no model call | `README.md` "Features"; `src/ultron/server/ultron_brain.py:828-840` | `ADOPT` the pattern for safe local commands; do not copy the OS-control actions wholesale. |
-| Approval gates and permission memory | Four tiers (trivial/low/medium/high), pending actions, always-approve/deny, expiry, audit | `src/ultron/tools/approval_store.py:28-42`, `:147`, `:188`; `tools/proactive_tools.py:132-135` | `ADOPT` for any future side-effecting companion tools. JARVIS is currently analysis-only, so no execution path should be enabled now. |
+| Approval gates and permission memory | Four tiers (trivial/low/medium/high), pending actions, always-approve/deny, expiry, audit | `src/ultron/tools/approval_store.py:28-42`, `:147`, `:188`; `tools/proactive_tools.py:132-135` | `ADOPT` IMPLEMENTED (ADR-067): default-off policy/store/permission memory with 24h expiry, atomic claim, audit, and redaction. JARVIS remains analysis-only; no action executor exists. |
 | Secret redaction and action log | Regex + environment-value redaction before model/log; SQLite action log with 5,000-row cap | `src/ultron/server/ultron_safety.py:25-54`, `:86-100`, `:127-140` | `ADOPT`; directly useful for news/tool text and future companion logs. |
 | Host/Origin guard | Rejects foreign Origin and non-local Host on every route; DNS-rebinding/CSRF defense | `src/ultron/server/ultron_brain.py:1138-1166` | `ADOPT`; JARVIS dashboard currently lacks this. |
 | Constant-time API auth | Bearer key validation with `secrets.compare_digest`; loopback bind safety | `src/ultron/server/auth_middleware.py:20-27`, `:30`, `:104` | `ADAPT` only if the dashboard ever leaves loopback; keep read-only and loopback by default. |
@@ -179,10 +179,11 @@ history, outcome review, alerts, monitor scheduling and a read-only dashboard.
 - [x] Fixed-rule forecast journal and scorecard (YES/NO/VOID, no LLM probabilities, minimum samples, VOID excluded).
 - [x] Deterministic context-only convergence report over existing context; never changes the decision path; explicit bounded/deduplicated `signals --alert`; read-only dashboard panels.
 
-### P3 - companion (optional)
+### P3 - companion approvals/policy + local TTS (IMPLEMENTED, ADR-067; executors/STT/online voice deferred)
 
-- Approval store + permission memory, local redaction, and Telegram voice.
-- No PC/browser control, no cloud router, no orb/HUD in the first companion slice.
+- [x] Default-off approval store, four-tier policy, allowlist, permission memory, lazy expiry, single-use atomic claims, append-only audit, and recursive redaction (`jarvis_ext/companion/`).
+- [x] Offline local Windows SAPI TTS behind `enabled + voice`, no new dependency; `jarvis companion` CLI.
+- [ ] STT, online/Edge TTS, Telegram voice, any executor, PC/browser control, cloud router, or orb/HUD remain deferred/out of scope.
 
 ---
 

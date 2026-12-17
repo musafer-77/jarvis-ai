@@ -5,7 +5,7 @@
 guard**, the **read-only decision diagnostics and dashboard panel**, the **one-pass citation repair**, the **read-only sensitivity gate report**, the **deterministic evidence manifest + citation audit**,
 **historical +1d analog matching**, **official CFTC COT positioning context**, **hidden scheduled-task execution**,
 **daily outcome refresh**, the **read-only local dashboard with an interactive saved-close chart, evidence-source
-panel, analog panel, and COT panel**, **P1a/P1b gold intelligence** (`jarvis_ext/intel/`, ADR-062/ADR-063), and **P2 forecast journal + context-only convergence** (`jarvis_ext/forecast/`, `jarvis_ext/signals/`, ADR-065/ADR-066) are **IMPLEMENTED** (the
+panel, analog panel, and COT panel**, **P1a/P1b gold intelligence** (`jarvis_ext/intel/`, ADR-062/ADR-063), **P2 forecast journal + context-only convergence** (`jarvis_ext/forecast/`, `jarvis_ext/signals/`, ADR-065/ADR-066), and the **default-off P3 companion approvals/policy + offline Windows SAPI TTS** (`jarvis_ext/companion/`, ADR-067) are **IMPLEMENTED** (the
 registered monitor task keeps its 15-minute heartbeat; both scheduled tasks run through `pythonw.exe`; re-registered
 elevated on 2026-12-08); every item marked **PLANNED** is not built.
 
@@ -144,13 +144,18 @@ jarvis_ext/
   signals/convergence.py # deterministic mappings, conflicts, bounds, stable key
   signals/format.py      # text/JSON renderers
   signals/alerts.py      # bounded conflict alert builder
+  companion/config.py    # [companion] config loading/validation
+  companion/policy.py    # tiers, allowlist, permission-memory decisions
+  companion/approvals.py # SQLite approvals/permissions/audit + redaction + service
+  companion/voice.py     # fixed PowerShell Windows SAPI local TTS (no STT/online)
+  companion/format.py    # text/JSON companion renderers
   tools/market_price.py  # BaseTool -> ToolRegistry "market_price" (injected PriceProvider)
   tools/macro.py         # BaseTool -> ToolRegistry "macro" (injected MacroProvider)
   tools/calendar.py      # BaseTool -> ToolRegistry "economic_calendar" (injected CalendarProvider)
   tools/news.py          # BaseTool -> ToolRegistry "news" (injected NewsProvider)
   tools/technical.py     # BaseTool -> ToolRegistry "technical_analysis" (injected PriceProvider)
   tools/gold_snapshot.py # BaseTool -> ToolRegistry "gold_snapshot" (fetch + build + JSON)
-  __main__.py            # doctor / price / macro / calendar / news / surprises / cot / intel gold / forecast / signals / ta / snapshot / synthesize / explain / route / history / review outcomes / review analytics / review diagnostics / review sensitivity / monitor / dashboard / ask launcher (ask --agent gold|master|technical|usd_rates|events|risk|auto)
+  __main__.py            # doctor / price / macro / calendar / news / surprises / cot / intel gold / forecast / signals / companion / ta / snapshot / synthesize / explain / route / history / review outcomes / review analytics / review diagnostics / review sensitivity / monitor / dashboard / ask launcher (ask --agent gold|master|technical|usd_rates|events|risk|auto)
 ```
 
 Planned:
@@ -486,9 +491,9 @@ the snapshot plus its specialist synthesis, evidence sources, and analog context
 - Model orchestrates; deterministic tools compute.
 - Analysis-only: no execution path exists by design.
 
-## 9. Reference-informed candidates (P0-P2 IMPLEMENTED; P3 PLANNED)
+## 9. Reference-informed candidates (P0-P3 IMPLEMENTED; executors/STT/online voice deferred)
 
-`PROPOSAL`: `FEATURES.md`, `REFERENCE_ANALYSIS.md`, and `DESIGN.md` record ideas from `ref/OpenUltron-main` and `ref/worldmonitor-main`. P0-P2 are implemented; P3 remains a proposal.
+`PROPOSAL`: `FEATURES.md`, `REFERENCE_ANALYSIS.md`, and `DESIGN.md` record ideas from `ref/OpenUltron-main` and `ref/worldmonitor-main`. P0-P2 and the approved P3 approvals/policy + local-TTS slice are implemented; deferred companion surfaces remain proposals only.
 
 - P0 dashboard security (IMPLEMENTED, ADR-061): shared redaction (`jarvis_ext/security/redaction.py`), loopback-only Host/Origin validation (`hostguard.py`), `403` before routing, and existing CSP/nosniff/frame/referrer headers. No token auth, CORS, LAN bind, or new dependency.
 - P1a central-bank reserves (IMPLEMENTED, ADR-062): keyless IMF IRFCL SDMX provider, explicit provenance/states, atomic local cache, `jarvis intel gold`, and read-only dashboard panel. Context-only.
@@ -496,5 +501,5 @@ the snapshot plus its specialist synthesis, evidence sources, and analog context
 - P1c/P1d gold intelligence (BLOCKED/UNAVAILABLE, ADR-064): ETF flows pending written SPDR authorization; physical premium unavailable under the zero-cost constraint. Context-only.
 - P2 forecast journal (IMPLEMENTED, ADR-065): fixed `gold_direction_5d` / `v1` rule with author-set probabilities, deterministic IDs, append-only SQLite journal, YES/NO/VOID resolution with retained evidence, and minimum-sample Brier/Wilson scorecard excluding VOID. Never fed back into bias or confidence.
 - P2 convergence and alerts (IMPLEMENTED, ADR-066): deterministic context-only report over existing context, bounded observations/conflicts/missing, stable dedupe key over directions only, explicit `jarvis signals --alert` through the existing alert service, and read-only dashboard panels. No monitor integration or decision input.
-- P3 companion seam (PLANNED): approval store and optional voice; voice/desktop remains out of scope.
+- P3 companion approvals/policy + local TTS (IMPLEMENTED, ADR-067): default-off four-tier policy with allowlist, remembered permissions, pending approvals, lazy 24h expiry, single-use atomic claims, append-only audit, and redaction in `jarvis_ext/companion/`; offline Windows SAPI TTS via a fixed PowerShell script and `jarvis companion status|pending|approve|deny|permissions|revoke|speak`. No executor, PC/browser/file mutation, cloud router, STT, online/Telegram voice, dashboard action, decision input, or new dependency.
 - WorldMonitor remains AGPL-3.0-only and clean-room only. OpenUltron reuse requires Apache-2.0 notices. See ADR-060.

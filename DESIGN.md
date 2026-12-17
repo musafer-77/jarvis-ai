@@ -1,8 +1,9 @@
 # DESIGN - Reference-Informed Integration Design
 
 Status: **PROPOSAL**, except P0 (security hardening), P1a (central-bank
-reserves), and P1b (cross-currency and drivers), which are **IMPLEMENTED**
-(ADR-061, ADR-062, ADR-063). This document designs
+reserves), P1b (cross-currency and drivers), P2 (forecast journal and
+convergence), and the P3 companion approval/local-TTS slice, which are
+**IMPLEMENTED** (ADR-061, ADR-062, ADR-063, ADR-065, ADR-066, ADR-067). This document designs
 what JARVIS could adopt from `ref/OpenUltron-main` and `ref/worldmonitor-main`.
 Nothing else here is implemented unless marked `IMPLEMENTED`. The current code
 remains the source of truth.
@@ -435,25 +436,28 @@ Rules:
 - The dashboard may show a card; it must not become a decision input without a
   new ADR.
 
-### 4.5 `jarvis_ext/companion/` (optional, default-off)
+### 4.5 `jarvis_ext/companion/` (IMPLEMENTED, ADR-067; opt-in, default-off)
 
-Purpose: a safe seam for a future companion slice. Do not enable side effects
-without explicit user approval.
+Purpose: a safe, default-off approval seam plus offline local voice. No action
+executor exists and no side effect can run without explicit user approval.
 
 ```text
 jarvis_ext/companion/
   __init__.py
-  approvals.py   # SQLite pending actions + permission memory
-  policy.py      # tiers and allowlist
-  voice.py       # optional STT/TTS adapters (feature-gated)
+  config.py      # [companion] config loading + validation
+  approvals.py   # SQLite pending actions, permission memory, audit, redaction
+  policy.py      # tiers, allowlist, permission-memory decisions
+  voice.py       # fixed PowerShell Windows SAPI local TTS
+  format.py      # text/JSON companion renderers
 ```
 
-- Approval tiers: trivial/low/medium/high; high always asks.
-- Any side effect requires an explicit allowlist entry and a policy check.
-- Telegram voice is optional; local TTS is the default if voice is enabled.
-- No PC/browser control, no cloud router, no file mutation.
-- Dependencies are optional extras; the default install stays lean.
-- If OpenUltron code is copied, retain Apache notices and update `NOTICE`.
+- Approval tiers: trivial/low/medium/high; high always asks and ignores memory.
+- Any action requires companion enabled + an explicit allowlist entry and a policy check.
+- Remembered allow/deny applies only to low/medium; approval claim is atomic and revalidates.
+- Pending actions expire after 24h; audit events are append-only; payloads/summaries are redacted and bounded.
+- Local offline TTS uses built-in Windows SAPI (`System.Speech`) and is the only voice path; STT, online TTS, and Telegram voice are deferred.
+- No PC/browser control, no cloud router, no file mutation, no executor.
+- No new dependencies; no OpenUltron code was copied for this slice.
 
 ### 4.6 Dashboard
 
@@ -546,6 +550,19 @@ enabled = true
 db_path = ""                   # empty -> %LOCALAPPDATA%/JARVIS/forecast.sqlite3
 ```
 
+Implemented for P3 (`[companion]` in both profiles, default-disabled):
+
+```toml
+[companion]
+enabled = false                # explicit opt-in required
+voice = false                  # local SAPI TTS requires enabled + voice
+db_path = ""                   # empty -> %LOCALAPPDATA%/JARVIS/companion.sqlite3
+tts_voice = ""                 # empty -> system default; e.g. Microsoft David Desktop
+tts_rate = 0                   # bounded -10..10
+
+[companion.allowlist]
+```
+
 Remaining proposed additions (not implemented):
 
 ```toml
@@ -556,10 +573,6 @@ physical_premium = false       # enable only after terms review
 [security]
 redact_external_text = true
 dashboard_host_guard = true
-
-[companion]
-enabled = false
-voice = false
 ```
 
 Environment variables:
@@ -567,6 +580,8 @@ Environment variables:
 - `IMF_API_KEY` (optional; keyless default).
 - `FRED_API_KEY` / `EIA_API_KEY` only if a future adapter requires them.
 - `JARVIS_FORECAST_DB` overrides the local forecast journal path.
+- `JARVIS_COMPANION_DB` overrides the companion approval DB path.
+- `JARVIS_COMPANION_TTS_VOICE` / `JARVIS_COMPANION_TTS_RATE` override the local SAPI voice/rate.
 - No secrets in `config/jarvis.toml`, logs, dashboards or commits.
 
 Zero-cost policy:
@@ -688,17 +703,17 @@ Acceptance:
 - [x] Convergence report is deterministic, context-only and does not alter decisions (stable key over directions keys only; bounded observations/conflicts/missing; conflicts surfaced, not averaged).
 - [x] Alerts are deduplicated and bounded (explicit `signals --alert` only; one medium/normal alert, first 3 conflicts, existing fingerprint/cooldown service; no monitor integration).
 
-### P3 - Companion (optional)
+### P3 - Companion (IMPLEMENTED: approvals/policy + local TTS, ADR-067)
 
-Scope: approval store, policy, optional voice.
+Scope: default-off approval store, policy/permission memory, and offline local voice. STT, online TTS, Telegram voice, executors, and desktop surfaces are deferred/out of scope.
 
 Acceptance:
 
-- Default disabled; no side effects without approval.
-- High tier always asks; permission memory tested.
-- Local TTS default; online TTS opt-in.
-- Dependency/licensing review complete.
-- No PC/browser/file mutation or cloud router.
+- [x] Default disabled; no action executor and no side effects without approval.
+- [x] High tier always asks; low/medium permission memory and single-use approval claims are tested.
+- [x] Local Windows SAPI TTS is the only voice path; online TTS is not implemented and needs a new ADR.
+- [x] Dependency/licensing review complete: stdlib + built-in Windows SAPI, no new dependency, clean-room (no copied code).
+- [x] No PC/browser/file mutation or cloud router.
 
 ---
 
@@ -709,7 +724,7 @@ Acceptance:
 - State-machine tests for missing/stale/error/ok.
 - Determinism tests: same inputs -> same JSON and ordering.
 - Dashboard tests: 403/headers/escaping; no POST.
-- Integration tests: CLI `intel gold`, `forecast`, `signals` read-only paths.
+- Integration tests: CLI `intel gold`, `forecast`, `signals`, and `companion` read-only paths.
 - Security tests: redaction false positives, env values, host/origin edge cases.
 - Run `scripts/check.ps1` (compileall, ruff, pytest) before declaring done.
 - Live smoke tests only when a source gate is cleared; record what was tested and
@@ -742,7 +757,7 @@ Open questions:
 2. IMF SDMX rate limits/attribution (resolved in ADR-062: keyless, attributed,
    one bounded request, accepted context-only risk with a drop rule).
 3. Whether JARVIS needs a root `LICENSE`/`NOTICE` before Apache reuse.
-4. Whether companion voice is in scope after P2.
+4. Whether companion voice is in scope after P2 (resolved for approvals/policy + offline local TTS in ADR-067; STT, online TTS, and Telegram voice remain deferred).
 5. Whether gold context should ever join the snapshot payload (and if so, as a
    new schema version with explicit context-only fields).
 
@@ -761,7 +776,7 @@ ADRs:
   constraint.
 - **ADR-065** (implemented): fixed-rule forecast journal, deterministic IDs, YES/NO/VOID resolution, and minimum-sample scorecard; no decision input.
 - **ADR-066** (implemented): deterministic context-only convergence, bounded conflict output, and explicit deduplicated alerts; no monitor integration or decision input.
-- Future ADR: companion approval/voice scope.
+- **ADR-067** (implemented): default-off companion approval policy/store/permission memory and offline Windows SAPI TTS; no executor, STT, online TTS, or desktop control.
 
 ---
 
@@ -773,6 +788,6 @@ ADRs:
 - [ ] P1c ETF flows after terms gate (BLOCKED pending written SPDR authorization, ADR-064).
 - [ ] P1d physical premium after terms gate (UNAVAILABLE UNDER CURRENT ZERO-COST CONSTRAINT, ADR-064).
 - [x] P2 forecast journal + convergence (ADR-065/ADR-066).
-- [ ] P3 companion approvals/voice (optional).
-- [ ] Update `PROGRESS.md`, `TODO.md`, `HANDOFF.md`, `CHANGELOG.md`,
+- [x] P3 companion approvals/policy + local TTS (ADR-067); executors/STT/online voice deferred.
+- [x] Update `PROGRESS.md`, `TODO.md`, `HANDOFF.md`, `CHANGELOG.md`,
   `ARCHITECTURE.md` and `DECISIONS.md` after each slice.
