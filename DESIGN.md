@@ -181,7 +181,8 @@ Dashboard integration (`jarvis_ext/ui/server.py`):
 
 Tests:
 
-- Redaction: each pattern, env-value replacement, harmless strings, card Luhn.
+- Redaction: each pattern, quoted/prefixed labels, env-name substring
+  replacement, harmless strings, card Luhn.
 - Host guard: valid host, host with port, IPv6 loopback, foreign host, foreign
   origin, missing origin, wrong port.
 - Dashboard: 403 on bad headers; normal page still renders; all existing tests
@@ -560,7 +561,7 @@ Zero-cost policy:
 
 ### P0 - Security hardening (IMPLEMENTED, ADR-061)
 
-Scope: `jarvis_ext/security/`, dashboard integration, tests, docs.
+Scope: `jarvis_ext/security/`, dashboard/monitor/tool error integration, tests, docs.
 
 Acceptance:
 

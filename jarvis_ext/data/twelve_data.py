@@ -26,6 +26,7 @@ from jarvis_ext.data.price import (
     validate_quote,
     validate_series,
 )
+from jarvis_ext.security import redact_text
 
 _BASE_URL = "https://api.twelvedata.com"
 _API_KEY_ENV = "TWELVE_DATA_API_KEY"
@@ -136,7 +137,10 @@ class TwelveDataProvider:
         ):
             return
         code = payload.get("code")
-        message = str(payload.get("message") or "the request failed")
+        message = redact_text(
+            str(payload.get("message") or "the request failed"),
+            limit=None,
+        )
         if self._api_key:
             message = message.replace(self._api_key, "[REDACTED]")
         raise PriceError(f"Twelve Data error {code}: {message}")

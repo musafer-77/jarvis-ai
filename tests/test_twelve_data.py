@@ -192,7 +192,10 @@ def test_api_error_redacts_key() -> None:
                 200,
                 json={
                     "code": 401,
-                    "message": "invalid key secret-key",
+                    "message": (
+                        "invalid key secret-key; "
+                        "Authorization: Bearer abc.def.ghi"
+                    ),
                     "status": "error",
                 },
             )
@@ -201,7 +204,9 @@ def test_api_error_redacts_key() -> None:
     with pytest.raises(PriceError) as exc:
         provider.price("XAU/USD")
     assert "secret-key" not in str(exc.value)
+    assert "abc.def.ghi" not in str(exc.value)
     assert "[REDACTED]" in str(exc.value)
+    assert "Authorization=***" in str(exc.value)
 
 
 def test_http_429_is_raised() -> None:

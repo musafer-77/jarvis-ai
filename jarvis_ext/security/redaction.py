@@ -5,11 +5,21 @@ from __future__ import annotations
 import os
 import re
 
+_LABEL_BODY = (
+    r"[A-Za-z0-9_-]*"
+    r"(?:authorization|api[_-]?key|token|secret|password|passwd|passphrase|pin|otp)"
+    r"[A-Za-z0-9_-]*"
+    r"|(?:[A-Za-z0-9]+[_-])?key"
+)
 _LABELLED_SECRET = re.compile(
-    r"(?i)\b("
-    r"apikey|api[_-]?key|token|secret|client[_-]?secret|"
-    r"password|passwd|passphrase|pin|otp|key"
-    r")\b\s*[:=]\s*([^\s&,;]+)"
+    r"(?i)(?<![A-Za-z0-9])("
+    + _LABEL_BODY
+    + r")\s*[:=]\s*([^\s&,;]+)"
+)
+_QUOTED_LABEL_SECRET = re.compile(
+    r"(?i)([\"'])("
+    + _LABEL_BODY
+    + r")\1\s*:\s*([\"'])([^\"']*)\3"
 )
 _AUTHORIZATION = re.compile(
     r"(?i)\bAuthorization\b\s*[:=]\s*"
@@ -66,6 +76,10 @@ def redact_text(value: str, *, limit: int | None = 240) -> str:
 
     text = _PRIVATE_KEY.sub("[REDACTED PRIVATE KEY]", value)
     text = _AUTHORIZATION.sub("Authorization=***", text)
+    text = _QUOTED_LABEL_SECRET.sub(
+        r'\1\2\1: "[REDACTED]"',
+        text,
+    )
     text = _LABELLED_SECRET.sub(r"\1=***", text)
     text = _BEARER.sub("Bearer ***", text)
     for pattern, replacement in _TOKEN_PATTERNS:
@@ -97,12 +111,8 @@ def _secret_env_values() -> list[str]:
     for name, value in os.environ.items():
         if len(value) < _MIN_ENV_SECRET:
             continue
-        parts = {
-            part
-            for part in re.split(r"[^A-Z0-9]+", name.upper())
-            if part
-        }
-        if parts & _SECRET_ENV_TOKENS:
+        normalized = re.sub(r"[^A-Z0-9]", "", name.upper())
+        if any(token in normalized for token in _SECRET_ENV_TOKENS):
             values.add(value)
     return sorted(values, key=len, reverse=True)
 

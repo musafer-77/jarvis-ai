@@ -86,7 +86,7 @@ jarvis_ext/
   monitor/state.py       # SQLite monitor state schema v2 (runs/credits/errors/breach)
   monitor/paths.py       # default monitor-state DB path + env override + repo guard
   monitor/errors.py      # MonitorError
-  security/redaction.py  # shared secret redaction for logs/errors/HTTP responses
+  security/redaction.py  # shared secret redaction for logs/errors/tool/HTTP text
   security/hostguard.py  # loopback Host/Origin validation for the dashboard
   ui/types.py            # read-only DashboardData/AlertOverview/TaskHealth/ActivityEntry
   ui/data.py             # assemble history/outcomes/alerts/monitor/task/log state

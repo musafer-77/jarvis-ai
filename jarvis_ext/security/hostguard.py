@@ -73,7 +73,7 @@ def _allowed_origin(value: str, *, host: str, port: int) -> bool:
         return False
     if parts.username is not None or parts.password is not None:
         return False
-    if parts.path not in ("", "/"):
+    if parts.path:
         return False
     if parts.query or parts.fragment:
         return False
@@ -87,7 +87,7 @@ def _allowed_origin(value: str, *, host: str, port: int) -> bool:
 
 
 def _allowed_name(name: str, *, host: str) -> bool:
-    normalized = name.rstrip(".").lower()
+    normalized = name.lower()
     return (
         normalized in _LOCAL_NAMES
         or normalized in _LOOPBACK_ADDRESSES

@@ -119,7 +119,7 @@ the thin CLI/SDK clients, not the platform or server.
 
 | Feature | What it does | Evidence | JARVIS value |
 |---|---|---|---|
-| Credential stripping | Regex redaction of common API keys/bearer tokens | `ref/OpenUltron-main/src/ultron/security/credential_stripper.py` | `ADOPT` ideas into a shared redactor; JARVIS has only monitor error redaction. |
+| Credential stripping | Regex redaction of common API keys/bearer tokens | `ref/OpenUltron-main/src/ultron/security/credential_stripper.py` | `ADOPT` ideas into a shared redactor; JARVIS now shares redaction across monitor, dashboard, and tool error text. |
 | Prompt-injection scanner | Pattern-based detection with threat levels and bounded matches | `src/ultron/security/injection_scanner.py` | `ADAPT`; treat news as untrusted, but avoid pretending a regex scanner is a security boundary. |
 | PII/secret scanners and boundary guard | Scans content at device exit; redact/warn/block modes | `security/scanner.py`, `security/boundary.py` | `ADAPT`; useful if any text leaves the device. JARVIS is local-only. |
 | Taint tracking | Labels PII/secret flows through tool chains | `security/taint.py` | `REFERENCE`; a full taint system is disproportionate for the current app. |
@@ -154,7 +154,7 @@ history, outcome review, alerts, monitor scheduling and a read-only dashboard.
 | Signal convergence | No cross-domain convergence layer | WM signal intelligence | A small deterministic subset; no streaming/Redis | `ADAPT` later |
 | Global risk (CII/supply) | Not implemented | WM CII and supply vulnerability | Data volume and editorial weights | `REFERENCE` / `DEFER` |
 | Dashboard host guard | Loopback bind + Host/Origin guard (`jarvis_ext/security/hostguard.py`) | Ultron `_check` (`ultron_brain.py:1148`) | Foreign Host/Origin returns 403 before routing | `ADOPT` (P0 done) |
-| Shared redaction | Shared `jarvis_ext/security/redaction.py` (monitor + dashboard) | Ultron `redact()` | Unified redactor for logs/tool/news text | `ADOPT` (P0 done) |
+| Shared redaction | Shared `jarvis_ext/security/redaction.py` (monitor + dashboard + tool errors) | Ultron `redact()` | Unified redactor for logs/tool/news text | `ADOPT` (P0 done) |
 
 ---
 
@@ -162,7 +162,7 @@ history, outcome review, alerts, monitor scheduling and a read-only dashboard.
 
 ### P0 - security hardening (IMPLEMENTED, ADR-061)
 
-- Shared redactor used by monitor and dashboard error text.
+- Shared redactor used by monitor, dashboard, and tool error text.
 - Loopback Host/Origin guard rejects foreign requests with 403 before routing.
 - No token auth, CORS, LAN bind, or new dependency.
 - Document the untrusted-input boundary for news and reference content.

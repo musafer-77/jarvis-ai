@@ -5,10 +5,10 @@ Append-only. Newest under "Unreleased".
 ## Unreleased
 
 ### 2026-12-16 - Harden dashboard with shared redaction and Host/Origin checks (ADR-061)
-- Added `jarvis_ext/security/redaction.py`: a shared, clean-room redactor for labelled secrets, bearer tokens, private keys, common token prefixes, JWTs, Telegram bot tokens, secret-named environment values of at least 8 characters, and Luhn-valid cards. It keeps the existing whitespace collapse and 240-character cap.
-- Added `jarvis_ext/security/hostguard.py`: loopback `Host` validation with the configured port and same-port loopback `Origin` validation. `jarvis_ext/ui/server.py` now returns `403` before routing or reading dashboard data for foreign headers; `HEAD` inherits the check.
-- Moved monitor redaction to the shared seam and removed `jarvis_ext/monitor/_redact.py`; dashboard problem responses are redacted. Existing CSP, `nosniff`, frame, and referrer headers remain.
-- Added `tests/test_security.py` plus dashboard Host/Origin integration coverage. No token auth, CORS, LAN bind, POST route, dependency, data source, decision path, alert, or trade behavior was added. 635 tests pass.
+- Added `jarvis_ext/security/redaction.py`: a shared, clean-room redactor for labelled secrets (including quoted and prefixed labels), bearer tokens, private keys, common token prefixes, JWTs, Telegram bot tokens, secret-named environment values of at least 8 characters, and Luhn-valid cards. It keeps the existing whitespace collapse and 240-character cap.
+- Added `jarvis_ext/security/hostguard.py`: loopback `Host` validation with the configured port and exact same-port loopback `Origin` validation. `jarvis_ext/ui/server.py` now returns `403` before routing or reading dashboard data for foreign headers; `HEAD` inherits the check.
+- Moved monitor redaction to the shared seam and removed `jarvis_ext/monitor/_redact.py`; dashboard problem responses and Twelve Data tool error text use the shared redactor. Existing CSP, `nosniff`, frame, and referrer headers remain.
+- Added `tests/test_security.py` plus dashboard Host/Origin integration coverage and shared-redaction coverage in `tests/test_twelve_data.py`. No token auth, CORS, LAN bind, POST route, dependency, data source, decision path, alert, or trade behavior was added. 637 tests pass.
 
 ### 2026-12-16 - Add reference feature analysis and integration design (ADR-060)
 - Added `FEATURES.md`: a feature inventory for `ref/OpenUltron-main` and `ref/worldmonitor-main`, an adoption matrix, a gold-capability gap table, a P0-P3 shortlist, and explicit do-not-port items. Every recommendation is a `PROPOSAL`.

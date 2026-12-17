@@ -24,6 +24,22 @@ def test_redacts_labelled_secrets() -> None:
     assert redact_text("key=secret-value") == "key=***"
 
 
+def test_redacts_prefixed_and_quoted_labelled_secrets() -> None:
+    assert redact_text("MY_API_KEY=abc") == "MY_API_KEY=***"
+    assert redact_text("access_token=abc") == "access_token=***"
+    assert redact_text("MYPASSWORD=abc") == "MYPASSWORD=***"
+    assert redact_text("SECRETKEY=abc") == "SECRETKEY=***"
+    assert (
+        redact_text('{"api_key": "abc"}')
+        == '{"api_key": "[REDACTED]"}'
+    )
+    assert (
+        redact_text('{"Authorization": "Basic dXNlcjpwYXNz"}')
+        == '{"Authorization": "[REDACTED]"}'
+    )
+    assert redact_text("monkey=banana") == "monkey=banana"
+
+
 def test_redacts_bearer_tokens() -> None:
     assert redact_text("Bearer abc.def.ghi") == "Bearer ***"
     assert (
@@ -79,7 +95,13 @@ def test_redacts_private_key_blocks() -> None:
 def test_redacts_secret_environment_values(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setenv("JARVIS_TEST_API_KEY", "env-secret-value")
+    for name in (
+        "JARVIS_TEST_API_KEY",
+        "JARVIS_TEST_APIKEY",
+        "JARVIS_TEST_DBPASSWORD",
+        "JARVIS_TEST_SECRETKEY",
+    ):
+        monkeypatch.setenv(name, "env-secret-value")
 
     assert redact_text("x env-secret-value y") == "x [REDACTED] y"
 
@@ -134,7 +156,6 @@ def test_redact_error_text_preserves_none() -> None:
         "127.0.0.1:8765",
         "localhost:8765",
         "[::1]:8765",
-        "127.0.0.1.:8765",
     ],
 )
 def test_allows_loopback_hosts(host: str) -> None:
@@ -162,6 +183,7 @@ def test_allows_loopback_origins(origin: str) -> None:
         None,
         "evil.example:8765",
         "127.0.0.1.nip.io:8765",
+        "127.0.0.1.:8765",
         "127.0.0.2:8765",
         "10.0.0.1:8765",
         "127.0.0.1:9999",
@@ -184,6 +206,7 @@ def test_rejects_foreign_hosts(host: str | None) -> None:
         "http://evil.example:8765",
         "https://127.0.0.1:8765",
         "http://127.0.0.1:9999",
+        "http://127.0.0.1:8765/",
         "http://127.0.0.1:8765/path",
         "http://user@127.0.0.1:8765",
         "http://[::1",
