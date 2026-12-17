@@ -113,7 +113,7 @@ the thin CLI/SDK clients, not the platform or server.
 | Floating orb / HUD / WebGL | Always-on-top orb, full-screen HUD, live transcript | `README.md` "Features"; `src/ultron/ultron_desktop.py` (1,132 lines) | `REJECT` for now; heavy Tauri/WebGL/desktop surface. |
 | PC/browser control | App control, browser automation, screen reading | `src/ultron/server/pc_control.py` (432 lines), `browser_control.py` (512 lines), `desktop_control.py` | `REJECT`; conflicts with analysis-only and least-privilege posture. |
 | Cloud model router | Routes to OpenAI/Anthropic/Google/OpenRouter/Ollama with fallbacks | `src/ultron/server/cloud_router.py:76-101`, `:374-399` | `REJECT` for JARVIS runtime; violates local-first/zero-cost unless explicitly approved. |
-| Memory, reminders, digests, sentinel mode | Personal memory, proactive digest, proactive monitoring | `src/ultron/server/digest_routes.py`, `sentinel_mode.py`, `tools/memory_manage.py` | `REFERENCE`; JARVIS has its own history/review spine. |
+| Memory, reminders, digests, sentinel mode | Personal memory, proactive digest, proactive monitoring | `src/ultron/server/digest_routes.py`, `sentinel_mode.py`, `tools/memory_manage.py` | `ADAPT` explicit-only local fact/preference memory IMPLEMENTED (ADR-068, default-off, separate SQLite, CLI/API only); automatic extraction, reminders, digests, and sentinel remain `REFERENCE`/deferred. |
 
 ### 3.5 Platform, security and operations
 
@@ -179,10 +179,11 @@ history, outcome review, alerts, monitor scheduling and a read-only dashboard.
 - [x] Fixed-rule forecast journal and scorecard (YES/NO/VOID, no LLM probabilities, minimum samples, VOID excluded).
 - [x] Deterministic context-only convergence report over existing context; never changes the decision path; explicit bounded/deduplicated `signals --alert`; read-only dashboard panels.
 
-### P3 - companion approvals/policy + local TTS (IMPLEMENTED, ADR-067; executors/STT/online voice deferred)
+### P3 - companion approvals/policy + local TTS + explicit local memory (IMPLEMENTED, ADR-067/ADR-068; executors/STT/online voice deferred)
 
 - [x] Default-off approval store, four-tier policy, allowlist, permission memory, lazy expiry for pending/approved actions, `CompanionService.claim` revalidation before the internal atomic store claim, append-only audit, recursive redaction, and repo-path/`:memory:` guards (`jarvis_ext/companion/`).
 - [x] Offline local Windows SAPI TTS behind `enabled + voice`, no new dependency; `jarvis companion` CLI.
+- [x] Default-off explicit-only local companion memory (ADR-068): separate SQLite DB and fixed `companion` namespace, `fact`/`preference` entries, deterministic newest-first token substring search, redaction/bounds/entry cap, duplicate rejection, metadata-only audit, `enabled + memory` gate, absent-DB no-create behavior, and `jarvis companion memory add|list|search|delete|clear`; no automatic extraction or agent injection.
 - [ ] STT, online/Edge TTS, Telegram voice, any executor, PC/browser control, cloud router, or orb/HUD remain deferred/out of scope.
 
 ---

@@ -21,7 +21,9 @@ _CONFIG_PATH = Path(__file__).resolve().parents[2] / "config" / "jarvis.toml"
 _ALLOWED_KEYS = {
     "enabled",
     "voice",
+    "memory",
     "db_path",
+    "memory_db_path",
     "tts_voice",
     "tts_rate",
     "allowlist",
@@ -37,16 +39,29 @@ class CompanionConfig:
     tts_voice: str = ""
     tts_rate: int = 0
     allowlist: tuple[tuple[str, str], ...] = ()
+    memory: bool = False
+    memory_db_path: str | None = None
 
     def __post_init__(self) -> None:
         if not isinstance(self.enabled, bool):
             raise ValueError("[companion] enabled must be a boolean.")
         if not isinstance(self.voice, bool):
             raise ValueError("[companion] voice must be a boolean.")
+        if not isinstance(self.memory, bool):
+            raise ValueError("[companion] memory must be a boolean.")
         if self.db_path is not None:
             if not isinstance(self.db_path, str) or not self.db_path.strip():
                 raise ValueError(
                     "[companion] db_path must be a non-empty string or null."
+                )
+        if self.memory_db_path is not None:
+            if (
+                not isinstance(self.memory_db_path, str)
+                or not self.memory_db_path.strip()
+            ):
+                raise ValueError(
+                    "[companion] memory_db_path must be a non-empty "
+                    "string or null."
                 )
         if not isinstance(self.tts_voice, str):
             raise ValueError("[companion] tts_voice must be a string.")
@@ -88,7 +103,9 @@ class CompanionConfig:
         return {
             "enabled": self.enabled,
             "voice": self.voice,
+            "memory": self.memory,
             "db_path": self.db_path,
+            "memory_db_path": self.memory_db_path,
             "tts_voice": self.tts_voice,
             "tts_rate": self.tts_rate,
             "allowlist": {
@@ -128,6 +145,9 @@ def load_companion_config(
     voice = section.get("voice", defaults.voice)
     if not isinstance(voice, bool):
         raise ValueError("[companion] voice must be a boolean.")
+    memory = section.get("memory", defaults.memory)
+    if not isinstance(memory, bool):
+        raise ValueError("[companion] memory must be a boolean.")
     db_path = section.get("db_path", defaults.db_path)
     if db_path is not None:
         if not isinstance(db_path, str):
@@ -135,6 +155,14 @@ def load_companion_config(
                 "[companion] db_path must be a non-empty string or null."
             )
         db_path = db_path.strip() or None
+    memory_db_path = section.get("memory_db_path", defaults.memory_db_path)
+    if memory_db_path is not None:
+        if not isinstance(memory_db_path, str):
+            raise ValueError(
+                "[companion] memory_db_path must be a non-empty "
+                "string or null."
+            )
+        memory_db_path = memory_db_path.strip() or None
     tts_voice = section.get("tts_voice", defaults.tts_voice)
     if not isinstance(tts_voice, str):
         raise ValueError("[companion] tts_voice must be a string.")
@@ -170,6 +198,8 @@ def load_companion_config(
         tts_voice=tts_voice,
         tts_rate=tts_rate,
         allowlist=tuple(allowlist),
+        memory=memory,
+        memory_db_path=memory_db_path,
     )
 
 

@@ -33,3 +33,7 @@ def _isolate_companion_store(
         "JARVIS_COMPANION_DB",
         str(tmp_path / "test-companion.sqlite3"),
     )
+    monkeypatch.setenv(
+        "JARVIS_COMPANION_MEMORY_DB",
+        str(tmp_path / "test-companion-memory.sqlite3"),
+    )

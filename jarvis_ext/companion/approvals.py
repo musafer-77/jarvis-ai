@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import json
 import math
-import os
 import sqlite3
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
@@ -13,6 +12,11 @@ from typing import Callable, Literal, Mapping, TypeVar
 
 from jarvis_ext import db
 from jarvis_ext.companion.config import CompanionConfig
+from jarvis_ext.companion.errors import CompanionError
+from jarvis_ext.companion.paths import (
+    resolve_local_db_path,
+    validate_db_path,
+)
 from jarvis_ext.companion.policy import (
     APPROVAL_TIERS,
     ActionRequest,
@@ -32,7 +36,6 @@ MAX_PAYLOAD_BYTES = 32_768
 MAX_SUMMARY_CHARS = 500
 MAX_EVENT_BYTES = 8_192
 MAX_NESTING_DEPTH = 16
-_REPO_ROOT = Path(__file__).resolve().parents[2]
 _T = TypeVar("_T")
 
 ApprovalStatus = Literal[
@@ -94,10 +97,6 @@ _INDEXES = (
     "CREATE INDEX IF NOT EXISTS idx_approval_events_action "
     "ON approval_events(action_id, id)",
 )
-
-
-class CompanionError(RuntimeError):
-    """Companion approval or storage operation failed."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -164,6 +163,7 @@ class ApprovalSubmission:
 class CompanionStatus:
     enabled: bool
     voice: bool
+    memory: bool
     database_present: bool
     pending: int
     approved: int
@@ -177,6 +177,7 @@ class CompanionStatus:
         return {
             "enabled": self.enabled,
             "voice": self.voice,
+            "memory": self.memory,
             "database_present": self.database_present,
             "pending": self.pending,
             "approved": self.approved,
@@ -191,38 +192,17 @@ class CompanionStatus:
 def default_companion_path(
     configured: str | Path | None = None,
 ) -> Path:
-    if configured is not None:
-        text = str(configured).strip()
-        if not text:
-            raise CompanionError("companion db_path must not be empty.")
-        return _reject_repo_path(Path(text).expanduser())
-    override = os.environ.get(COMPANION_DB_ENV, "").strip()
-    if override:
-        return _reject_repo_path(Path(override).expanduser())
-    base = os.environ.get("LOCALAPPDATA", "").strip()
-    root = Path(base) if base else Path.home() / ".local" / "share"
-    return _reject_repo_path(root / "JARVIS" / COMPANION_DB_FILENAME)
-
-
-def _reject_repo_path(path: Path) -> Path:
-    resolved = path.resolve()
-    try:
-        resolved.relative_to(_REPO_ROOT)
-    except ValueError:
-        return resolved
-    raise CompanionError(
-        "companion database must not live inside the repository."
+    return resolve_local_db_path(
+        configured,
+        env_var=COMPANION_DB_ENV,
+        filename=COMPANION_DB_FILENAME,
+        empty_message="companion db_path must not be empty.",
     )
 
 
 class ApprovalStore:
     def __init__(self, path: str | Path) -> None:
-        raw = Path(path)
-        if str(raw) == ":memory:":
-            raise CompanionError(
-                "companion database must be a file path, not :memory:."
-            )
-        self.path = _reject_repo_path(raw)
+        self.path = validate_db_path(path)
 
     def create(
         self,
@@ -750,6 +730,7 @@ class CompanionService:
         return CompanionStatus(
             enabled=self.config.enabled,
             voice=bool(self.config.enabled and self.config.voice),
+            memory=bool(self.config.enabled and self.config.memory),
             database_present=self._store.path.exists(),
             pending=counts.get("pending", 0),
             approved=counts.get("approved", 0),

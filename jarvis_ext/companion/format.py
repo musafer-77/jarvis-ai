@@ -7,6 +7,7 @@ from jarvis_ext.companion.approvals import (
     ApprovalSubmission,
     CompanionStatus,
 )
+from jarvis_ext.companion.memory import MemoryEntry
 from jarvis_ext.companion.policy import PermissionMemory
 from jarvis_ext.security.redaction import redact_text
 
@@ -16,6 +17,7 @@ def render_status(status: CompanionStatus) -> str:
         [
             f"Companion: {'enabled' if status.enabled else 'disabled'}",
             f"Voice: {'enabled' if status.voice else 'disabled'}",
+            f"Memory: {'enabled' if status.memory else 'disabled'}",
             f"Database: {'present' if status.database_present else 'absent'}",
             f"Allowlisted actions: {status.allowlisted}",
             f"Pending: {status.pending}",
@@ -76,8 +78,47 @@ def render_submission(submission: ApprovalSubmission) -> str:
     return "\n".join(lines)
 
 
+def render_memory(entry: MemoryEntry) -> str:
+    tags = ", ".join(entry.tags) if entry.tags else "(none)"
+    return "\n".join(
+        [
+            f"Memory #{entry.id} [{entry.kind}] "
+            f"namespace={entry.namespace} created={entry.created_at} "
+            f"tags={tags}",
+            redact_text(entry.content, limit=None),
+        ]
+    )
+
+
+def render_memories(
+    entries: tuple[MemoryEntry, ...],
+    *,
+    heading: str = "Companion memories",
+    empty: str = "No companion memories.",
+) -> str:
+    if not entries:
+        return empty
+    lines = [f"{heading} ({len(entries)}):"]
+    for entry in entries:
+        lines.append(render_memory(entry))
+    return "\n\n".join(lines)
+
+
 def status_json(status: CompanionStatus) -> dict[str, object]:
     return status.to_dict()
+
+
+def memory_json(entry: MemoryEntry) -> dict[str, object]:
+    return entry.to_dict()
+
+
+def memories_json(
+    entries: tuple[MemoryEntry, ...],
+) -> dict[str, object]:
+    return {
+        "count": len(entries),
+        "memories": [entry.to_dict() for entry in entries],
+    }
 
 
 def pending_json(actions: tuple[ApprovalAction, ...]) -> dict[str, object]:
@@ -97,9 +138,13 @@ def permissions_json(
 
 
 __all__ = [
+    "memories_json",
+    "memory_json",
     "pending_json",
     "permissions_json",
     "render_action",
+    "render_memories",
+    "render_memory",
     "render_pending",
     "render_permissions",
     "render_status",

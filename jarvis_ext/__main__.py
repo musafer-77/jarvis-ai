@@ -825,6 +825,16 @@ def _companion_service():
     return CompanionService(config)
 
 
+def _companion_memory_service():
+    from jarvis_ext.companion import (
+        CompanionMemoryService,
+        load_companion_config,
+    )
+
+    config = load_companion_config(_config_path())
+    return CompanionMemoryService(config)
+
+
 def _cmd_companion_status(args: argparse.Namespace) -> int:
     from jarvis_ext.companion import (
         CompanionError,
@@ -977,6 +987,158 @@ def _cmd_companion_speak(args: argparse.Namespace) -> int:
         print(f"error: {redact_text(str(exc))}", file=sys.stderr)
         return 1
     print("Spoke local companion message.")
+    return 0
+
+
+def _cmd_companion_memory_add(args: argparse.Namespace) -> int:
+    from jarvis_ext.companion import (
+        CompanionError,
+        memory_json,
+        render_memory,
+    )
+    from jarvis_ext.security.redaction import redact_text
+
+    if getattr(args, "json", False):
+        args.format = "json"
+    try:
+        entry = _companion_memory_service().add(
+            " ".join(args.content),
+            kind=args.kind,
+            tags=args.tag or (),
+        )
+    except (CompanionError, ValueError) as exc:
+        print(f"error: {redact_text(str(exc))}", file=sys.stderr)
+        return 1
+    if args.format == "json":
+        print(
+            json.dumps(
+                {"memory": memory_json(entry)},
+                ensure_ascii=True,
+                indent=2,
+            )
+        )
+    else:
+        print("Added companion memory.")
+        print(render_memory(entry))
+    return 0
+
+
+def _cmd_companion_memory_list(args: argparse.Namespace) -> int:
+    from jarvis_ext.companion import (
+        CompanionError,
+        memories_json,
+        render_memories,
+    )
+    from jarvis_ext.security.redaction import redact_text
+
+    if getattr(args, "json", False):
+        args.format = "json"
+    try:
+        entries = _companion_memory_service().list(
+            kind=args.kind,
+            limit=args.limit,
+        )
+    except (CompanionError, ValueError) as exc:
+        print(f"error: {redact_text(str(exc))}", file=sys.stderr)
+        return 1
+    if args.format == "json":
+        print(
+            json.dumps(
+                memories_json(entries),
+                ensure_ascii=True,
+                indent=2,
+            )
+        )
+    else:
+        print(render_memories(entries))
+    return 0
+
+
+def _cmd_companion_memory_search(args: argparse.Namespace) -> int:
+    from jarvis_ext.companion import (
+        CompanionError,
+        memories_json,
+        render_memories,
+    )
+    from jarvis_ext.security.redaction import redact_text
+
+    if getattr(args, "json", False):
+        args.format = "json"
+    try:
+        entries = _companion_memory_service().search(
+            " ".join(args.query),
+            kind=args.kind,
+            limit=args.limit,
+        )
+    except (CompanionError, ValueError) as exc:
+        print(f"error: {redact_text(str(exc))}", file=sys.stderr)
+        return 1
+    if args.format == "json":
+        print(
+            json.dumps(
+                memories_json(entries),
+                ensure_ascii=True,
+                indent=2,
+            )
+        )
+    else:
+        print(
+            render_memories(
+                entries,
+                heading="Matching companion memories",
+                empty="No matching companion memories.",
+            )
+        )
+    return 0
+
+
+def _cmd_companion_memory_delete(args: argparse.Namespace) -> int:
+    from jarvis_ext.companion import CompanionError
+    from jarvis_ext.security.redaction import redact_text
+
+    if getattr(args, "json", False):
+        args.format = "json"
+    try:
+        removed = _companion_memory_service().delete(args.memory_id)
+    except (CompanionError, ValueError) as exc:
+        print(f"error: {redact_text(str(exc))}", file=sys.stderr)
+        return 1
+    if args.format == "json":
+        print(
+            json.dumps(
+                {"deleted": removed, "id": args.memory_id},
+                ensure_ascii=True,
+                indent=2,
+            )
+        )
+    elif removed:
+        print(f"Deleted companion memory #{args.memory_id}.")
+    else:
+        print(f"Companion memory #{args.memory_id} was not found.")
+    return 0
+
+
+def _cmd_companion_memory_clear(args: argparse.Namespace) -> int:
+    from jarvis_ext.companion import CompanionError
+    from jarvis_ext.security.redaction import redact_text
+
+    if getattr(args, "json", False):
+        args.format = "json"
+    if not args.yes:
+        print(
+            "error: clearing companion memories requires --yes.",
+            file=sys.stderr,
+        )
+        return 1
+    try:
+        count = _companion_memory_service().clear()
+    except (CompanionError, ValueError) as exc:
+        print(f"error: {redact_text(str(exc))}", file=sys.stderr)
+        return 1
+    if args.format == "json":
+        print(json.dumps({"cleared": count}, ensure_ascii=True, indent=2))
+    else:
+        print(f"Cleared {count} companion memories.")
     return 0
 
 
@@ -2064,6 +2226,90 @@ def main(argv: list[str] | None = None) -> int:
     )
     companion_speak.add_argument("text", nargs="+")
     companion_speak.set_defaults(func=_cmd_companion_speak)
+
+    companion_memory = companion_sub.add_parser(
+        "memory",
+        help="Default-off explicit local companion facts and preferences",
+    )
+    memory_sub = companion_memory.add_subparsers(
+        dest="memory_command", required=True
+    )
+    memory_add = memory_sub.add_parser(
+        "add", help="Save one explicit companion memory"
+    )
+    memory_add.add_argument("content", nargs="+")
+    memory_add.add_argument(
+        "--kind", choices=["fact", "preference"], default="fact"
+    )
+    memory_add.add_argument(
+        "--tag", action="append", default=[], metavar="TAG"
+    )
+    memory_add.add_argument(
+        "--format", choices=["text", "json"], default="text"
+    )
+    memory_add.add_argument(
+        "--json", action="store_true", help="Alias for --format json."
+    )
+    memory_add.set_defaults(func=_cmd_companion_memory_add)
+
+    memory_list = memory_sub.add_parser(
+        "list", help="List saved companion memories"
+    )
+    memory_list.add_argument(
+        "--kind", choices=["fact", "preference"], default=None
+    )
+    memory_list.add_argument("--limit", type=int, default=50)
+    memory_list.add_argument(
+        "--format", choices=["text", "json"], default="text"
+    )
+    memory_list.add_argument(
+        "--json", action="store_true", help="Alias for --format json."
+    )
+    memory_list.set_defaults(func=_cmd_companion_memory_list)
+
+    memory_search = memory_sub.add_parser(
+        "search", help="Search saved companion memories"
+    )
+    memory_search.add_argument("query", nargs="+")
+    memory_search.add_argument(
+        "--kind", choices=["fact", "preference"], default=None
+    )
+    memory_search.add_argument("--limit", type=int, default=10)
+    memory_search.add_argument(
+        "--format", choices=["text", "json"], default="text"
+    )
+    memory_search.add_argument(
+        "--json", action="store_true", help="Alias for --format json."
+    )
+    memory_search.set_defaults(func=_cmd_companion_memory_search)
+
+    memory_delete = memory_sub.add_parser(
+        "delete", help="Delete one saved companion memory"
+    )
+    memory_delete.add_argument("memory_id", type=int)
+    memory_delete.add_argument(
+        "--format", choices=["text", "json"], default="text"
+    )
+    memory_delete.add_argument(
+        "--json", action="store_true", help="Alias for --format json."
+    )
+    memory_delete.set_defaults(func=_cmd_companion_memory_delete)
+
+    memory_clear = memory_sub.add_parser(
+        "clear", help="Delete every saved companion memory"
+    )
+    memory_clear.add_argument(
+        "--yes",
+        action="store_true",
+        help="Confirm deletion of all companion memories.",
+    )
+    memory_clear.add_argument(
+        "--format", choices=["text", "json"], default="text"
+    )
+    memory_clear.add_argument(
+        "--json", action="store_true", help="Alias for --format json."
+    )
+    memory_clear.set_defaults(func=_cmd_companion_memory_clear)
 
     signals = sub.add_parser(
         "signals", help="Show deterministic context-only convergence"

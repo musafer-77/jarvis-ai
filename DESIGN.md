@@ -2,8 +2,9 @@
 
 Status: **PROPOSAL**, except P0 (security hardening), P1a (central-bank
 reserves), P1b (cross-currency and drivers), P2 (forecast journal and
-convergence), and the P3 companion approval/local-TTS slice, which are
-**IMPLEMENTED** (ADR-061, ADR-062, ADR-063, ADR-065, ADR-066, ADR-067). This document designs
+convergence), the P3 companion approval/local-TTS slice, and explicit local
+companion memory, which are **IMPLEMENTED** (ADR-061, ADR-062, ADR-063,
+ADR-065, ADR-066, ADR-067, ADR-068). This document designs
 what JARVIS could adopt from `ref/OpenUltron-main` and `ref/worldmonitor-main`.
 Nothing else here is implemented unless marked `IMPLEMENTED`. The current code
 remains the source of truth.
@@ -436,16 +437,20 @@ Rules:
 - The dashboard may show a card; it must not become a decision input without a
   new ADR.
 
-### 4.5 `jarvis_ext/companion/` (IMPLEMENTED, ADR-067; opt-in, default-off)
+### 4.5 `jarvis_ext/companion/` (IMPLEMENTED, ADR-067/ADR-068; opt-in, default-off)
 
-Purpose: a safe, default-off approval seam plus offline local voice. No action
-executor exists and no side effect can run without explicit user approval.
+Purpose: a safe, default-off approval seam, offline local voice, and
+explicit-only local facts/preferences. No action executor exists and no side
+effect can run without explicit user approval.
 
 ```text
 jarvis_ext/companion/
   __init__.py
   config.py      # [companion] config loading + validation
+  errors.py      # shared CompanionError
+  paths.py       # repo-path/:memory: guards + default local DB paths
   approvals.py   # SQLite pending actions, permission memory, audit, redaction
+  memory.py      # explicit SQLite facts/preferences, search, metadata-only audit
   policy.py      # tiers, allowlist, permission-memory decisions
   voice.py       # fixed PowerShell Windows SAPI local TTS
   format.py      # text/JSON companion renderers
@@ -456,8 +461,11 @@ jarvis_ext/companion/
 - Remembered allow/deny applies only to low/medium; `CompanionService.claim` revalidates enabled + allowlist before the store's internal atomic single-use claim.
 - Pending and approved actions expire 24h after creation; audit events are append-only; payloads/summaries are redacted and bounded.
 - Local offline TTS uses built-in Windows SAPI (`System.Speech`) and is the only voice path; STT, online TTS, and Telegram voice are deferred.
+- Companion memory (ADR-068) is explicit CLI/API only, requires `enabled + memory`, and uses a separate SQLite DB; disabled calls and absent-DB reads/no-op deletes never create files.
+- Memory kinds are `fact`/`preference` in fixed namespace `companion`: redacted content up to 1,000 chars, max 8 tags x 32 chars, max 500 entries, per-kind case-insensitive duplicate rejection, and deterministic newest-first token-substring search. Audit rows contain only event metadata (kind, tag counts/count), never content, tags, or queries.
+- Memory has no automatic extraction, model/agent/`ask` injection, dashboard action, network/sync, or trading-data use; the local SQLite files are not encrypted and rely on OS file permissions.
 - No PC/browser control, no cloud router, no file mutation, no executor.
-- No new dependencies; no OpenUltron code was copied for this slice.
+- No new dependencies; no OpenUltron code was copied for these slices.
 
 ### 4.6 Dashboard
 
@@ -556,7 +564,9 @@ Implemented for P3 (`[companion]` in both profiles, default-disabled):
 [companion]
 enabled = false                # explicit opt-in required
 voice = false                  # local SAPI TTS requires enabled + voice
+memory = false                 # explicit local memory requires enabled + memory
 db_path = ""                   # empty -> %LOCALAPPDATA%/JARVIS/companion.sqlite3
+memory_db_path = ""            # empty -> %LOCALAPPDATA%/JARVIS/companion-memory.sqlite3
 tts_voice = ""                 # empty -> system default; e.g. Microsoft David Desktop
 tts_rate = 0                   # bounded -10..10
 
@@ -581,6 +591,7 @@ Environment variables:
 - `FRED_API_KEY` / `EIA_API_KEY` only if a future adapter requires them.
 - `JARVIS_FORECAST_DB` overrides the local forecast journal path.
 - `JARVIS_COMPANION_DB` overrides the companion approval DB path.
+- `JARVIS_COMPANION_MEMORY_DB` overrides the companion memory DB path.
 - `JARVIS_COMPANION_TTS_VOICE` / `JARVIS_COMPANION_TTS_RATE` override the local SAPI voice/rate.
 - No secrets in `config/jarvis.toml`, logs, dashboards or commits.
 
@@ -703,9 +714,9 @@ Acceptance:
 - [x] Convergence report is deterministic, context-only and does not alter decisions (stable key over directions keys only; bounded observations/conflicts/missing; conflicts surfaced, not averaged).
 - [x] Alerts are deduplicated and bounded (explicit `signals --alert` only; one medium/normal alert, first 3 conflicts, existing fingerprint/cooldown service; no monitor integration).
 
-### P3 - Companion (IMPLEMENTED: approvals/policy + local TTS, ADR-067)
+### P3 - Companion (IMPLEMENTED: approvals/policy + local TTS + explicit local memory, ADR-067/ADR-068)
 
-Scope: default-off approval store, policy/permission memory, and offline local voice. STT, online TTS, Telegram voice, executors, and desktop surfaces are deferred/out of scope.
+Scope: default-off approval store, policy/permission memory, offline local voice, and explicit-only local facts/preferences. STT, online TTS, Telegram voice, executors, automatic extraction, agent injection, and desktop surfaces are deferred/out of scope.
 
 Acceptance:
 
@@ -714,6 +725,7 @@ Acceptance:
 - [x] Local Windows SAPI TTS is the only voice path; online TTS is not implemented and needs a new ADR.
 - [x] Dependency/licensing review complete: stdlib + built-in Windows SAPI, no new dependency, clean-room (no copied code).
 - [x] No PC/browser/file mutation or cloud router.
+- [x] Explicit local memory is default-off, separate-DB, redacted/bounded, metadata-audit-only, and never auto-injected or used as a decision/trading input (ADR-068).
 
 ---
 
@@ -757,7 +769,7 @@ Open questions:
 2. IMF SDMX rate limits/attribution (resolved in ADR-062: keyless, attributed,
    one bounded request, accepted context-only risk with a drop rule).
 3. Whether JARVIS needs a root `LICENSE`/`NOTICE` before Apache reuse.
-4. Whether companion voice is in scope after P2 (resolved for approvals/policy + offline local TTS in ADR-067; STT, online TTS, and Telegram voice remain deferred).
+4. Whether companion voice is in scope after P2 (resolved for approvals/policy + offline local TTS in ADR-067; STT, online TTS, and Telegram voice remain deferred). Explicit local companion memory was approved separately and implemented in ADR-068; automatic extraction and agent/dashboard injection remain deferred.
 5. Whether gold context should ever join the snapshot payload (and if so, as a
    new schema version with explicit context-only fields).
 
@@ -777,6 +789,7 @@ ADRs:
 - **ADR-065** (implemented): fixed-rule forecast journal, deterministic IDs, YES/NO/VOID resolution, and minimum-sample scorecard; no decision input.
 - **ADR-066** (implemented): deterministic context-only convergence, bounded conflict output, and explicit deduplicated alerts; no monitor integration or decision input.
 - **ADR-067** (implemented): default-off companion approval policy/store/permission memory and offline Windows SAPI TTS; no executor, STT, online TTS, or desktop control.
+- **ADR-068** (implemented): default-off explicit-only local companion memory in a separate SQLite DB with deterministic search, redaction/bounds, metadata-only audit, and CLI; no automatic extraction, agent injection, network, dashboard action, or decision/trading input.
 
 ---
 
@@ -788,6 +801,6 @@ ADRs:
 - [ ] P1c ETF flows after terms gate (BLOCKED pending written SPDR authorization, ADR-064).
 - [ ] P1d physical premium after terms gate (UNAVAILABLE UNDER CURRENT ZERO-COST CONSTRAINT, ADR-064).
 - [x] P2 forecast journal + convergence (ADR-065/ADR-066).
-- [x] P3 companion approvals/policy + local TTS (ADR-067); executors/STT/online voice deferred.
+- [x] P3 companion approvals/policy + local TTS + explicit local memory (ADR-067/ADR-068); executors/STT/online voice/automatic extraction/agent injection deferred.
 - [x] Update `PROGRESS.md`, `TODO.md`, `HANDOFF.md`, `CHANGELOG.md`,
   `ARCHITECTURE.md` and `DECISIONS.md` after each slice.
