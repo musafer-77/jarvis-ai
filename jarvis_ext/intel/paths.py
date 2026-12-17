@@ -9,6 +9,8 @@ from jarvis_ext.intel.errors import IntelCacheError
 
 INTEL_CACHE_DIR_ENV = "JARVIS_INTEL_CACHE_DIR"
 CB_RESERVES_CACHE_FILENAME = "cb_reserves.json"
+CROSS_CURRENCY_CACHE_FILENAME = "cross_currency.json"
+DRIVERS_CACHE_FILENAME = "drivers.json"
 _REPO_ROOT = Path(__file__).resolve().parents[2]
 
 
@@ -24,6 +26,25 @@ def default_intel_cache_dir() -> Path:
 def default_cb_reserves_cache_path(
     cache_dir: str | Path | None = None,
 ) -> Path:
+    return _default_cache_path(CB_RESERVES_CACHE_FILENAME, cache_dir)
+
+
+def default_cross_currency_cache_path(
+    cache_dir: str | Path | None = None,
+) -> Path:
+    return _default_cache_path(CROSS_CURRENCY_CACHE_FILENAME, cache_dir)
+
+
+def default_drivers_cache_path(
+    cache_dir: str | Path | None = None,
+) -> Path:
+    return _default_cache_path(DRIVERS_CACHE_FILENAME, cache_dir)
+
+
+def _default_cache_path(
+    filename: str,
+    cache_dir: str | Path | None,
+) -> Path:
     if cache_dir is not None:
         text = str(cache_dir).strip()
         if not text:
@@ -34,11 +55,8 @@ def default_cb_reserves_cache_path(
         if override:
             directory = Path(override).expanduser()
         else:
-            return default_intel_cache_dir() / CB_RESERVES_CACHE_FILENAME
-    return (
-        reject_repo_path(directory).resolve()
-        / CB_RESERVES_CACHE_FILENAME
-    )
+            return default_intel_cache_dir() / filename
+    return reject_repo_path(directory).resolve() / filename
 
 
 def reject_repo_path(path: Path) -> Path:
@@ -52,8 +70,12 @@ def reject_repo_path(path: Path) -> Path:
 
 __all__ = [
     "CB_RESERVES_CACHE_FILENAME",
+    "CROSS_CURRENCY_CACHE_FILENAME",
+    "DRIVERS_CACHE_FILENAME",
     "INTEL_CACHE_DIR_ENV",
     "default_cb_reserves_cache_path",
+    "default_cross_currency_cache_path",
+    "default_drivers_cache_path",
     "default_intel_cache_dir",
     "reject_repo_path",
 ]

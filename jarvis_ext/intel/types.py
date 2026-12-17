@@ -11,6 +11,11 @@ from typing import Any
 
 CB_RESERVES_INDICATOR = "IRFCLDT1_IRFCL56V_FTO"
 CB_RESERVES_METHODOLOGY_VERSION = "cb-reserves-v1"
+CROSS_CURRENCY_METHODOLOGY_VERSION = "cross-currency-v1"
+DRIVERS_METHODOLOGY_VERSION = "gold-drivers-v1"
+FX_STALE_AFTER_DAYS = 3
+DRIVERS_MIN_OBSERVATIONS = 30
+TARGET_CURRENCIES = ("EUR", "GBP", "JPY", "CNY", "INR", "CHF")
 INTEL_CACHE_VERSION = 1
 SUPPORTED_INTEL_CACHE_VERSIONS = (1,)
 IMF_IRFCL_SOURCE = (
@@ -27,7 +32,22 @@ IMF_VALUATION_CAVEAT = (
     "Percent of reserves uses IMF-reported USD values; national gold "
     "valuation conventions vary, so shares are approximate context."
 )
+ECB_EXR_SOURCE = "ECB euro foreign exchange reference rates (EXR)"
+ECB_EXR_SOURCE_URL = "https://data.ecb.europa.eu/data/datasets/EXR"
+ECB_EXR_LICENSE_NOTE = (
+    "Source: ECB statistics. Free reuse with attribution; derived "
+    "cross-currency gold values are calculations by JARVIS. ECB accepts "
+    "no liability for use of the rates."
+)
+FRED_LICENSE_NOTE = (
+    "Federal Reserve Bank of St. Louis FRED public data; FRED terms apply."
+)
+YAHOO_LICENSE_NOTE = "Yahoo Finance market data; existing JARVIS proxy source."
+TWELVE_DATA_LICENSE_NOTE = (
+    "Twelve Data market data via the existing JARVIS free-tier adapter."
+)
 _MONTH = re.compile(r"^\d{4}-(0[1-9]|1[0-2])$")
+_DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 _ISO3 = re.compile(r"^[A-Z]{3}$")
 
 
@@ -110,6 +130,33 @@ def _optional_month(value: object, name: str) -> str | None:
     if value is None:
         return None
     return _month(value, name)
+
+
+def _date(value: object, name: str) -> str:
+    if not isinstance(value, str) or _DATE.match(value) is None:
+        raise ValueError(f"{name} must be a YYYY-MM-DD date.")
+    try:
+        parsed = date.fromisoformat(value)
+    except ValueError:
+        raise ValueError(f"{name} must be a YYYY-MM-DD date.") from None
+    if not 1900 <= parsed.year <= 2200:
+        raise ValueError(f"{name} must be between 1900 and 2200.")
+    return value
+
+
+def _optional_date(value: object, name: str) -> str | None:
+    if value is None:
+        return None
+    return _date(value, name)
+
+
+def _optional_as_of(value: object, name: str) -> str | None:
+    if value is None:
+        return None
+    text = _text(value, name)
+    if _MONTH.match(text) is not None:
+        return _month(text, name)
+    return _date(text, name)
 
 
 def _iso3(value: object, name: str) -> str:
@@ -202,7 +249,7 @@ class SourceRef:
     def __post_init__(self) -> None:
         _text(self.name, "name")
         _text(self.url, "url")
-        _optional_month(self.as_of, "as_of")
+        _optional_as_of(self.as_of, "as_of")
         _datetime_text(self.retrieved_at, "retrieved_at")
         _text(self.license_note, "license_note")
 
@@ -222,7 +269,7 @@ class SourceRef:
         return cls(
             name=_text(value.get("name"), "name"),
             url=_text(value.get("url"), "url"),
-            as_of=_optional_month(value.get("as_of"), "as_of"),
+            as_of=_optional_as_of(value.get("as_of"), "as_of"),
             retrieved_at=_datetime_text(
                 value.get("retrieved_at"), "retrieved_at"
             ),
@@ -471,11 +518,225 @@ class CbReserves:
 
 
 @dataclass(frozen=True, slots=True)
+class CrossCurrencyGold:
+    currency: str
+    pair: str
+    value: float | None
+    gold_usd: float | None
+    gold_date: str | None
+    gold_source: str
+    gold_source_url: str
+    fx_pair: str
+    fx_rate: float | None
+    fx_orientation: str
+    fx_date: str | None
+    fx_source: str
+    fx_source_url: str
+    state: DataState
+    fetched_at: str
+    methodology_version: str
+    warnings: tuple[str, ...] = ()
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.currency, str) or _ISO3.match(self.currency) is None:
+            raise ValueError("currency must be an ISO3 currency code.")
+        _text(self.pair, "pair")
+        state = _state(self.state)
+        _text(self.gold_source, "gold_source")
+        _text(self.gold_source_url, "gold_source_url")
+        _text(self.fx_pair, "fx_pair")
+        if self.fx_orientation not in ("multiply", "divide"):
+            raise ValueError("fx_orientation must be multiply or divide.")
+        _text(self.fx_source, "fx_source")
+        _text(self.fx_source_url, "fx_source_url")
+        _datetime_text(self.fetched_at, "fetched_at")
+        _text(self.methodology_version, "methodology_version")
+        _warning_tuple(self.warnings)
+        if state in (DataState.OK, DataState.STALE):
+            for name in ("value", "gold_usd", "fx_rate"):
+                number = _number(getattr(self, name), name)
+                if number <= 0:
+                    raise ValueError(f"{name} must be positive.")
+            if self.gold_date is None or self.fx_date is None:
+                raise ValueError(
+                    "ok/stale cross-currency entries require dates."
+                )
+            _date(self.gold_date, "gold_date")
+            _date(self.fx_date, "fx_date")
+            return
+        for name in ("value", "gold_usd", "fx_rate"):
+            if getattr(self, name) is not None:
+                raise ValueError(
+                    f"{state.value} cross-currency entries must omit numbers."
+                )
+        if self.gold_date is not None:
+            _date(self.gold_date, "gold_date")
+        if self.fx_date is not None:
+            _date(self.fx_date, "fx_date")
+
+    def to_dict(self) -> dict[str, object]:
+        return {
+            "currency": self.currency,
+            "pair": self.pair,
+            "value": self.value,
+            "gold_usd": self.gold_usd,
+            "gold_date": self.gold_date,
+            "gold_source": self.gold_source,
+            "gold_source_url": self.gold_source_url,
+            "fx_pair": self.fx_pair,
+            "fx_rate": self.fx_rate,
+            "fx_orientation": self.fx_orientation,
+            "fx_date": self.fx_date,
+            "fx_source": self.fx_source,
+            "fx_source_url": self.fx_source_url,
+            "state": self.state.value,
+            "fetched_at": self.fetched_at,
+            "methodology_version": self.methodology_version,
+            "warnings": list(self.warnings),
+        }
+
+    @classmethod
+    def from_dict(cls, value: object) -> "CrossCurrencyGold":
+        if not isinstance(value, dict):
+            raise ValueError("Cross-currency entry must be a JSON object.")
+        warnings = value.get("warnings", [])
+        if not isinstance(warnings, list):
+            raise ValueError("warnings must be a list.")
+        return cls(
+            currency=_text(value.get("currency"), "currency"),
+            pair=_text(value.get("pair"), "pair"),
+            value=_optional_number(value.get("value"), "value"),
+            gold_usd=_optional_number(value.get("gold_usd"), "gold_usd"),
+            gold_date=_optional_date(value.get("gold_date"), "gold_date"),
+            gold_source=_text(value.get("gold_source"), "gold_source"),
+            gold_source_url=_text(
+                value.get("gold_source_url"), "gold_source_url"
+            ),
+            fx_pair=_text(value.get("fx_pair"), "fx_pair"),
+            fx_rate=_optional_number(value.get("fx_rate"), "fx_rate"),
+            fx_orientation=_text(
+                value.get("fx_orientation"), "fx_orientation"
+            ),
+            fx_date=_optional_date(value.get("fx_date"), "fx_date"),
+            fx_source=_text(value.get("fx_source"), "fx_source"),
+            fx_source_url=_text(
+                value.get("fx_source_url"), "fx_source_url"
+            ),
+            state=_state(value.get("state")),
+            fetched_at=_datetime_text(value.get("fetched_at"), "fetched_at"),
+            methodology_version=_text(
+                value.get("methodology_version"), "methodology_version"
+            ),
+            warnings=tuple(_text(item, "warning") for item in warnings),
+        )
+
+
+@dataclass(frozen=True, slots=True)
+class GoldDriver:
+    symbol: str
+    label: str
+    value: float | None
+    change_pct: float | None
+    correlation_30d: float | None
+    observations: int | None
+    as_of: str | None
+    state: DataState
+    source: str
+    source_url: str
+    fetched_at: str
+    methodology_version: str
+    warnings: tuple[str, ...] = ()
+
+    def __post_init__(self) -> None:
+        _text(self.symbol, "symbol")
+        _text(self.label, "label")
+        state = _state(self.state)
+        _text(self.source, "source")
+        _text(self.source_url, "source_url")
+        _datetime_text(self.fetched_at, "fetched_at")
+        _text(self.methodology_version, "methodology_version")
+        _warning_tuple(self.warnings)
+        _optional_date(self.as_of, "as_of")
+        if state is DataState.OK:
+            _number(self.value, "value")
+            _number(self.change_pct, "change_pct")
+            correlation = _number(self.correlation_30d, "correlation_30d")
+            if not -1.0 <= correlation <= 1.0:
+                raise ValueError("correlation_30d must be between -1 and 1.")
+            _integer(
+                self.observations,
+                "observations",
+                minimum=DRIVERS_MIN_OBSERVATIONS,
+            )
+            if self.as_of is None:
+                raise ValueError("ok driver entries require as_of.")
+            return
+        for name in (
+            "value",
+            "change_pct",
+            "correlation_30d",
+            "observations",
+        ):
+            if getattr(self, name) is not None:
+                raise ValueError(f"{state.value} driver entries must omit numbers.")
+
+    def to_dict(self) -> dict[str, object]:
+        return {
+            "symbol": self.symbol,
+            "label": self.label,
+            "value": self.value,
+            "change_pct": self.change_pct,
+            "correlation_30d": self.correlation_30d,
+            "observations": self.observations,
+            "as_of": self.as_of,
+            "state": self.state.value,
+            "source": self.source,
+            "source_url": self.source_url,
+            "fetched_at": self.fetched_at,
+            "methodology_version": self.methodology_version,
+            "warnings": list(self.warnings),
+        }
+
+    @classmethod
+    def from_dict(cls, value: object) -> "GoldDriver":
+        if not isinstance(value, dict):
+            raise ValueError("Gold driver must be a JSON object.")
+        warnings = value.get("warnings", [])
+        if not isinstance(warnings, list):
+            raise ValueError("warnings must be a list.")
+        return cls(
+            symbol=_text(value.get("symbol"), "symbol"),
+            label=_text(value.get("label"), "label"),
+            value=_optional_number(value.get("value"), "value"),
+            change_pct=_optional_number(
+                value.get("change_pct"), "change_pct"
+            ),
+            correlation_30d=_optional_number(
+                value.get("correlation_30d"), "correlation_30d"
+            ),
+            observations=_optional_integer(
+                value.get("observations"), "observations"
+            ),
+            as_of=_optional_date(value.get("as_of"), "as_of"),
+            state=_state(value.get("state")),
+            source=_text(value.get("source"), "source"),
+            source_url=_text(value.get("source_url"), "source_url"),
+            fetched_at=_datetime_text(value.get("fetched_at"), "fetched_at"),
+            methodology_version=_text(
+                value.get("methodology_version"), "methodology_version"
+            ),
+            warnings=tuple(_text(item, "warning") for item in warnings),
+        )
+
+
+@dataclass(frozen=True, slots=True)
 class GoldContextReport:
     as_of: str
     methodology_version: str
     cb_reserves: CbReserves | None
     provenance: Provenance
+    cross_currency: tuple[CrossCurrencyGold, ...] = ()
+    drivers: tuple[GoldDriver, ...] = ()
 
     def __post_init__(self) -> None:
         _datetime_text(self.as_of, "as_of")
@@ -486,6 +747,8 @@ class GoldContextReport:
             raise ValueError("cb_reserves must be a CbReserves value or null.")
         if not isinstance(self.provenance, Provenance):
             raise ValueError("provenance must be a Provenance value.")
+        _typed_tuple(self.cross_currency, "cross_currency", CrossCurrencyGold)
+        _typed_tuple(self.drivers, "drivers", GoldDriver)
 
     def to_dict(self) -> dict[str, object]:
         return {
@@ -496,6 +759,10 @@ class GoldContextReport:
                 if self.cb_reserves is not None
                 else None
             ),
+            "cross_currency": [
+                entry.to_dict() for entry in self.cross_currency
+            ],
+            "drivers": [driver.to_dict() for driver in self.drivers],
             "provenance": self.provenance.to_dict(),
         }
 
@@ -541,20 +808,118 @@ class IntelCacheRecord:
         )
 
 
+@dataclass(frozen=True, slots=True)
+class CrossCurrencyCacheRecord:
+    version: int
+    saved_at: str
+    cross_currency: tuple[CrossCurrencyGold, ...]
+
+    def __post_init__(self) -> None:
+        _cache_header(self.version, self.saved_at)
+        _typed_tuple(self.cross_currency, "cross_currency", CrossCurrencyGold)
+        if not self.cross_currency:
+            raise ValueError("Cross-currency cache must include entries.")
+
+    def to_dict(self) -> dict[str, object]:
+        return {
+            "version": self.version,
+            "saved_at": self.saved_at,
+            "cross_currency": [
+                entry.to_dict() for entry in self.cross_currency
+            ],
+        }
+
+    @classmethod
+    def from_dict(cls, value: object) -> "CrossCurrencyCacheRecord":
+        if not isinstance(value, dict):
+            raise ValueError("Cross-currency cache must be a JSON object.")
+        version = _cache_version(value.get("version"))
+        entries = _dict_list(
+            value.get("cross_currency"), "cross_currency"
+        )
+        return cls(
+            version=version,
+            saved_at=_datetime_text(value.get("saved_at"), "saved_at"),
+            cross_currency=tuple(
+                CrossCurrencyGold.from_dict(item) for item in entries
+            ),
+        )
+
+
+@dataclass(frozen=True, slots=True)
+class DriversCacheRecord:
+    version: int
+    saved_at: str
+    drivers: tuple[GoldDriver, ...]
+
+    def __post_init__(self) -> None:
+        _cache_header(self.version, self.saved_at)
+        _typed_tuple(self.drivers, "drivers", GoldDriver)
+        if not self.drivers:
+            raise ValueError("Drivers cache must include entries.")
+
+    def to_dict(self) -> dict[str, object]:
+        return {
+            "version": self.version,
+            "saved_at": self.saved_at,
+            "drivers": [driver.to_dict() for driver in self.drivers],
+        }
+
+    @classmethod
+    def from_dict(cls, value: object) -> "DriversCacheRecord":
+        if not isinstance(value, dict):
+            raise ValueError("Drivers cache must be a JSON object.")
+        version = _cache_version(value.get("version"))
+        drivers = _dict_list(value.get("drivers"), "drivers")
+        return cls(
+            version=version,
+            saved_at=_datetime_text(value.get("saved_at"), "saved_at"),
+            drivers=tuple(GoldDriver.from_dict(item) for item in drivers),
+        )
+
+
+def _cache_version(value: object) -> int:
+    if isinstance(value, bool) or not isinstance(value, int):
+        raise ValueError("Intel cache version must be an integer.")
+    if value not in SUPPORTED_INTEL_CACHE_VERSIONS:
+        raise ValueError(f"unsupported intel cache version: {value}")
+    return value
+
+
+def _cache_header(version: int, saved_at: str) -> None:
+    _cache_version(version)
+    _datetime_text(saved_at, "saved_at")
+
+
 __all__ = [
     "CB_RESERVES_INDICATOR",
     "CB_RESERVES_METHODOLOGY_VERSION",
+    "CROSS_CURRENCY_METHODOLOGY_VERSION",
+    "DRIVERS_METHODOLOGY_VERSION",
+    "DRIVERS_MIN_OBSERVATIONS",
+    "ECB_EXR_LICENSE_NOTE",
+    "ECB_EXR_SOURCE",
+    "ECB_EXR_SOURCE_URL",
+    "FRED_LICENSE_NOTE",
+    "FX_STALE_AFTER_DAYS",
     "IMF_IRFCL_SOURCE",
     "IMF_IRFCL_SOURCE_URL",
     "IMF_LICENSE_NOTE",
     "IMF_VALUATION_CAVEAT",
     "INTEL_CACHE_VERSION",
     "SUPPORTED_INTEL_CACHE_VERSIONS",
+    "TARGET_CURRENCIES",
+    "TWELVE_DATA_LICENSE_NOTE",
+    "YAHOO_LICENSE_NOTE",
     "CbHolder",
     "CbMover",
     "CbReserves",
+    "CrossCurrencyCacheRecord",
+    "CrossCurrencyGold",
     "DataState",
+    "DriversCacheRecord",
     "GoldContextReport",
+    "GoldDriver",
     "IntelCacheRecord",
     "Provenance",
     "SourceRef",

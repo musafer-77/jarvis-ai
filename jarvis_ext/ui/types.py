@@ -15,7 +15,11 @@ from jarvis_ext.history.types import (
     SnapshotHistoryRecord,
     SnapshotOutcome,
 )
-from jarvis_ext.intel.types import CbReserves
+from jarvis_ext.intel.types import (
+    CbReserves,
+    CrossCurrencyGold,
+    GoldDriver,
+)
 from jarvis_ext.monitor.config import MonitorConfig
 from jarvis_ext.monitor.health import MonitorHealth
 from jarvis_ext.monitor.schedule import ScheduleDecision
@@ -121,6 +125,8 @@ class DashboardData:
     analog_report: AnalogReport | None = None
     cot_context: CotContext | None = None
     cb_reserves: CbReserves | None = None
+    cross_currency: tuple[CrossCurrencyGold, ...] = ()
+    drivers: tuple[GoldDriver, ...] = ()
     master_explanation: ExplanationRecord | None = None
     master_explanation_fresh: bool = False
     tasks: tuple[TaskHealth, ...] = ()
@@ -186,6 +192,12 @@ class DashboardData:
                 if self.cb_reserves is not None
                 else None
             ),
+            "cross_currency": [
+                entry.to_dict() for entry in self.cross_currency
+            ],
+            "drivers": [
+                driver.to_dict() for driver in self.drivers
+            ],
             "master_explanation": (
                 {
                     **self.master_explanation.to_dict(),

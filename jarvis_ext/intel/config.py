@@ -17,6 +17,8 @@ _CONFIG_PATH = Path(__file__).resolve().parents[2] / "config" / "jarvis.toml"
 _ALLOWED_GOLD_KEYS = {
     "enabled",
     "cb_reserves",
+    "cross_currency",
+    "drivers",
     "timeout_seconds",
     "max_response_bytes",
     "stale_after_days",
@@ -28,6 +30,8 @@ _ALLOWED_GOLD_KEYS = {
 class IntelGoldConfig:
     enabled: bool = True
     cb_reserves: bool = True
+    cross_currency: bool = True
+    drivers: bool = True
     timeout_seconds: float = 20.0
     max_response_bytes: int = 2_000_000
     stale_after_days: int = 45
@@ -38,6 +42,10 @@ class IntelGoldConfig:
             raise ValueError("[intel.gold] enabled must be a boolean.")
         if not isinstance(self.cb_reserves, bool):
             raise ValueError("[intel.gold] cb_reserves must be a boolean.")
+        if not isinstance(self.cross_currency, bool):
+            raise ValueError("[intel.gold] cross_currency must be a boolean.")
+        if not isinstance(self.drivers, bool):
+            raise ValueError("[intel.gold] drivers must be a boolean.")
         timeout = self.timeout_seconds
         if isinstance(timeout, bool) or not isinstance(timeout, (int, float)):
             raise ValueError(
@@ -116,6 +124,10 @@ def load_intel_gold_config(
     return IntelGoldConfig(
         enabled=_bool(gold, "enabled", defaults.enabled),
         cb_reserves=_bool(gold, "cb_reserves", defaults.cb_reserves),
+        cross_currency=_bool(
+            gold, "cross_currency", defaults.cross_currency
+        ),
+        drivers=_bool(gold, "drivers", defaults.drivers),
         timeout_seconds=_number(
             gold, "timeout_seconds", defaults.timeout_seconds
         ),

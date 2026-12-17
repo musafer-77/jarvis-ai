@@ -13,7 +13,13 @@ from jarvis_ext.cot.types import CotContext
 from jarvis_ext.evidence.types import EvidenceManifest
 from jarvis_ext.explanations.types import ExplanationRecord
 from jarvis_ext.history.types import SnapshotHistoryRecord, SnapshotOutcome
-from jarvis_ext.intel.types import CbMover, CbReserves, DataState
+from jarvis_ext.intel.types import (
+    CbMover,
+    CbReserves,
+    CrossCurrencyGold,
+    DataState,
+    GoldDriver,
+)
 from jarvis_ext.review.diagnostics import (
     BLOCK_LABELS,
     GATE_LABELS,
@@ -174,6 +180,12 @@ def render_dashboard(
     parts.append(
         '<div class="columns columns-wide">'
         + _cb_reserves_panel(data.cb_reserves)
+        + "</div>"
+    )
+    parts.append(
+        '<div class="columns">'
+        + _cross_currency_panel(data.cross_currency)
+        + _drivers_panel(data.drivers)
         + "</div>"
     )
     parts.append(
@@ -867,6 +879,8 @@ def _cb_reserves_panel(section: CbReserves | None) -> str:
     if section is None:
         return _panel(
             "Central-bank reserves (IMF IRFCL)",
+            '<p class="panel-copy">Section state: '
+            '<span class="badge muted">missing</span>.</p>'
             '<p class="empty">No cached central-bank reserves. Run '
             "<code>jarvis intel gold --refresh --save</code> to fetch the "
             "official IMF monthly series.</p>",
@@ -961,6 +975,169 @@ def _cb_movers_text(movers: tuple[CbMover, ...]) -> str:
         f"{mover.iso3} {mover.name}: {mover.delta_tonnes_12m:+,.2f} t "
         f"({mover.from_month} to {mover.to_month})"
         for mover in movers
+    )
+
+
+def _cross_currency_panel(
+    entries: tuple[CrossCurrencyGold, ...],
+) -> str:
+    if not entries:
+        return _panel(
+            "Cross-currency gold (daily)",
+            '<p class="panel-copy">Section state: '
+            '<span class="badge muted">missing</span>.</p>'
+            '<p class="empty">No cached cross-currency gold. Run '
+            "<code>jarvis intel gold --refresh --save</code> to fetch "
+            "ECB reference FX and the XAU/USD daily close.</p>",
+            "Context only; not a decision input.",
+        )
+    rows = []
+    warnings: list[str] = []
+    for entry in entries:
+        state_class = _CB_STATE_CLASSES.get(entry.state.value, "muted")
+        warnings.extend(entry.warnings)
+        if entry.state in (DataState.OK, DataState.STALE):
+            fx_text = (
+                f"{entry.fx_pair} {entry.fx_rate:,.6f} "
+                f"({entry.fx_orientation}, {entry.fx_date})"
+            )
+            rows.append(
+                "<tr><td>"
+                + _e(entry.pair)
+                + '</td><td class="num">'
+                + _e(_num(entry.value))
+                + '</td><td class="num">'
+                + _e(_num(entry.gold_usd))
+                + "</td><td>"
+                + _e(fx_text)
+                + '</td><td><span class="badge '
+                + state_class
+                + '">'
+                + _e(entry.state.value)
+                + "</span></td></tr>"
+            )
+        else:
+            rows.append(
+                "<tr><td>"
+                + _e(entry.pair)
+                + '</td><td class="num">n/a</td><td class="num">n/a</td>'
+                + "<td>n/a</td><td><span class=\"badge "
+                + state_class
+                + '">'
+                + _e(entry.state.value)
+                + "</span></td></tr>"
+            )
+    table = _table(
+        '<table class="data-table"><thead><tr>'
+        "<th>Pair</th><th>Converted</th><th>XAU/USD</th>"
+        "<th>FX reference</th><th>State</th></tr></thead>"
+        f"<tbody>{''.join(rows)}</tbody></table>",
+        "Cross-currency gold conversions",
+    )
+    first = entries[0]
+    body = table
+    if warnings:
+        body += (
+            '<ul class="warning-list">'
+            + "".join(f"<li>{_e(item)}</li>" for item in warnings)
+            + "</ul>"
+        )
+    body += (
+        '<p class="panel-copy">Source: '
+        + _e(first.gold_source)
+        + " and "
+        + _e(first.fx_source)
+        + " - "
+        + _e(first.fx_source_url)
+        + ". Derived values are JARVIS calculations; stale FX threshold "
+        "is 3 calendar days.</p>"
+    )
+    return _panel(
+        "Cross-currency gold (daily)",
+        body,
+        "ECB reference FX; context only, never a decision input.",
+    )
+
+
+def _drivers_panel(drivers: tuple[GoldDriver, ...]) -> str:
+    if not drivers:
+        return _panel(
+            "Gold market drivers",
+            '<p class="panel-copy">Section state: '
+            '<span class="badge muted">missing</span>.</p>'
+            '<p class="empty">No cached gold market drivers. Run '
+            "<code>jarvis intel gold --refresh --save</code> to compute "
+            "30-observation correlations.</p>",
+            "Context only; not a decision input.",
+        )
+    rows = []
+    warnings: list[str] = []
+    sources: list[str] = []
+    for driver in drivers:
+        state_class = _CB_STATE_CLASSES.get(driver.state.value, "muted")
+        warnings.extend(driver.warnings)
+        if driver.source not in sources:
+            sources.append(driver.source)
+        if driver.state is DataState.OK:
+            rows.append(
+                "<tr><td>"
+                + _e(driver.symbol)
+                + "</td><td>"
+                + _e(driver.label)
+                + '</td><td class="num">'
+                + _e(f"{driver.value:g}")
+                + '</td><td class="num">'
+                + _e(_pct(driver.change_pct))
+                + '</td><td class="num">'
+                + _e(f"{driver.correlation_30d:+.4f}")
+                + '</td><td class="num">'
+                + _e(str(driver.observations))
+                + "</td><td>"
+                + _e(driver.as_of or "n/a")
+                + '</td><td><span class="badge '
+                + state_class
+                + '">'
+                + _e(driver.state.value)
+                + "</span></td></tr>"
+            )
+        else:
+            rows.append(
+                "<tr><td>"
+                + _e(driver.symbol)
+                + "</td><td>"
+                + _e(driver.label)
+                + '</td><td class="num">n/a</td><td class="num">n/a</td>'
+                + '<td class="num">n/a</td><td class="num">n/a</td>'
+                + "<td>n/a</td><td><span class=\"badge "
+                + state_class
+                + '">'
+                + _e(driver.state.value)
+                + "</span></td></tr>"
+            )
+    table = _table(
+        '<table class="data-table"><thead><tr>'
+        "<th>Symbol</th><th>Label</th><th>Value</th><th>Change</th>"
+        "<th>Corr 30d</th><th>n</th><th>As of</th><th>State</th>"
+        f"</tr></thead><tbody>{''.join(rows)}</tbody></table>",
+        "Gold market drivers",
+    )
+    body = table
+    if warnings:
+        body += (
+            '<ul class="warning-list">'
+            + "".join(f"<li>{_e(item)}</li>" for item in warnings)
+            + "</ul>"
+        )
+    body += (
+        '<p class="panel-copy">Sources: '
+        + _e("; ".join(sources))
+        + ". Pearson correlation over paired daily percent-change returns; "
+        "descriptive context, not causation or a trading signal.</p>"
+    )
+    return _panel(
+        "Gold market drivers",
+        body,
+        "Deterministic correlations; context only, never a decision input.",
     )
 
 

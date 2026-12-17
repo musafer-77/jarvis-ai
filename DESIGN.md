@@ -1,7 +1,8 @@
 # DESIGN - Reference-Informed Integration Design
 
-Status: **PROPOSAL**, except P0 (security hardening) and P1a (central-bank
-reserves), which are **IMPLEMENTED** (ADR-061, ADR-062). This document designs
+Status: **PROPOSAL**, except P0 (security hardening), P1a (central-bank
+reserves), and P1b (cross-currency and drivers), which are **IMPLEMENTED**
+(ADR-061, ADR-062, ADR-063). This document designs
 what JARVIS could adopt from `ref/OpenUltron-main` and `ref/worldmonitor-main`.
 Nothing else here is implemented unless marked `IMPLEMENTED`. The current code
 remains the source of truth.
@@ -206,8 +207,8 @@ jarvis_ext/intel/
     service.py          # GoldContextService aggregator (IMPLEMENTED)
     cb_reserves.py      # IMF IRFCL SDMX provider (IMPLEMENTED, ADR-062)
     format.py           # text rendering (IMPLEMENTED)
-    cross_currency.py   # daily XAU crosses (PLANNED)
-    drivers.py          # 30-day correlations (PLANNED)
+    cross_currency.py   # daily XAU crosses (IMPLEMENTED, ADR-063)
+    drivers.py          # 30-day correlations (IMPLEMENTED, ADR-063)
     etf_flows.py        # SPDR archive (gated, PLANNED)
     physical_premium.py # SGE premium (gated, PLANNED)
 ```
@@ -288,7 +289,7 @@ class CbReservesProvider(Protocol):
     def fetch(self) -> CbReserves: ...
 ```
 
-#### `cross_currency.py`
+#### `cross_currency.py` (IMPLEMENTED, ADR-063)
 
 - Convert XAU/USD into EUR, GBP, JPY, CNY, INR, CHF.
 - Prefer daily official/reference FX or existing FRED/yahoo series; do not spend
@@ -297,14 +298,19 @@ class CbReservesProvider(Protocol):
 - State `stale` when the FX date is older than 3 calendar days.
 - Formula: multiply for USD/XXX pairs and divide for XXX/USD, as appropriate;
   validate positive finite values.
+- Implementation joins the latest common gold/FX date (no mismatched dates),
+  uses keyless ECB EXR daily EUR reference rates, and attributes the ECB.
 
-#### `drivers.py`
+#### `drivers.py` (IMPLEMENTED, ADR-063)
 
 - Deterministic 30-observation correlations from existing daily series:
   DXY proxy, US10Y, oil, S&P proxy, silver (only if available).
 - Report symbol, label, value, change percent and correlation; no causal claim.
 - State `insufficient_history` below 30 paired observations.
 - No new provider dependency; reuse `jarvis_ext/data` series.
+- Implementation uses Pearson correlation over 30 paired daily percent-change
+  returns requiring 31 common closes; zero-variance series report an error
+  instead of a fabricated zero.
 
 #### `etf_flows.py` (gated)
 
@@ -352,6 +358,8 @@ class GoldContextService:
 
 - Add `jarvis intel gold [--refresh] [--format text|json] [--save]`.
 - Render a compact context panel; no new decision fields.
+- The daily review launcher runs `intel gold --refresh --save` in a separate
+  process after outcome review; it never touches the monitor credit budget.
 - Optional: attach `context` to a future `gold_snapshot_v7` only after review.
   Do not silently change `gold_snapshot_v6`.
 
@@ -508,13 +516,15 @@ Composite only when both metals are `ok`.
 
 Proposed `config/jarvis.toml` additions (all default-off or safe defaults):
 
-Implemented for P1a (`[intel.gold]` in `config/jarvis.toml` and
+Implemented for P1a/P1b (`[intel.gold]` in `config/jarvis.toml` and
 `config/jarvis.bonsai.toml`):
 
 ```toml
 [intel.gold]
 enabled = true
 cb_reserves = true
+cross_currency = true
+drivers = true
 timeout_seconds = 20
 max_response_bytes = 2000000
 stale_after_days = 45
@@ -525,8 +535,6 @@ Remaining proposed additions (not implemented):
 
 ```toml
 [intel.gold]
-cross_currency = true
-drivers = true
 etf_flows = false              # enable only after terms review
 physical_premium = false       # enable only after terms review
 
@@ -615,7 +623,7 @@ Acceptance (met):
 - Keyless run works; no key is stored or logged.
 - No decision-path change; dashboard reads only the local cache.
 
-### P1b - Cross-currency and drivers
+### P1b - Cross-currency and drivers (IMPLEMENTED, ADR-063)
 
 Scope: daily cached crosses, 30-day correlations.
 
@@ -625,6 +633,13 @@ Acceptance:
 - Daily refresh does not increase monitor credit use.
 - Insufficient history is explicit.
 - No decision-path change.
+
+Implementation: `jarvis_ext/intel/gold/cross_currency.py` (ECB EXR reference FX,
+same-date join, 3-day staleness), `jarvis_ext/intel/gold/drivers.py` (30 paired
+daily percent-change return observations, DXY/US10Y/WTI/S&P plus optional
+silver), service cache/CLI/dashboard panels, and the daily-review launcher hook.
+`jarvis intel gold --refresh --save` is the daily refresh command and does not
+write monitor state or credits.
 
 ### P1c - ETF flows (gated)
 
@@ -725,6 +740,8 @@ ADRs:
   No token auth, CORS, LAN bind, or new dependency.
 - **ADR-062** (implemented): IMF IRFCL central-bank reserves provider,
   provenance/states, local cache, CLI, and dashboard panel; context only.
+- **ADR-063** (implemented): ECB EXR cross-currency gold and deterministic
+  market-driver correlations; daily review refresh; context only.
 - Future ADR: forecast journal and resolution rules.
 - Future ADR: companion approval/voice scope.
 
@@ -734,7 +751,7 @@ ADRs:
 
 - [x] P0 security package + dashboard guard + tests (ADR-061).
 - [x] P1a IMF IRFCL provider + cache + CLI + dashboard (ADR-062).
-- [ ] P1b cross-currency + drivers.
+- [x] P1b cross-currency + drivers (ADR-063).
 - [ ] P1c ETF flows after terms gate.
 - [ ] P1d physical premium after terms gate.
 - [ ] P2 forecast journal + convergence.

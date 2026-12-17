@@ -35,9 +35,23 @@ from jarvis_ext.history import (
 from jarvis_ext.intel.config import IntelGoldConfig, load_intel_gold_config
 from jarvis_ext.intel.errors import IntelCacheError
 from jarvis_ext.intel.gold.cb_reserves import apply_staleness
-from jarvis_ext.intel.paths import default_cb_reserves_cache_path
-from jarvis_ext.intel.store import load_cb_reserves
-from jarvis_ext.intel.types import CbReserves
+from jarvis_ext.intel.gold.cross_currency import apply_cross_currency_staleness
+from jarvis_ext.intel.paths import (
+    default_cb_reserves_cache_path,
+    default_cross_currency_cache_path,
+    default_drivers_cache_path,
+)
+from jarvis_ext.intel.store import (
+    load_cb_reserves,
+    load_cross_currency,
+    load_drivers,
+)
+from jarvis_ext.intel.types import (
+    FX_STALE_AFTER_DAYS,
+    CbReserves,
+    CrossCurrencyGold,
+    GoldDriver,
+)
 from jarvis_ext.monitor import (
     MonitorError,
     MonitorHealth,
@@ -91,6 +105,12 @@ def load_dashboard(
     explanation_loader: Callable[[], ExplanationRecord | None] | None = None,
     cot_loader: Callable[[], CotContext | None] | None = None,
     cb_reserves_loader: Callable[[], CbReserves | None] | None = None,
+    cross_currency_loader: (
+        Callable[[], tuple[CrossCurrencyGold, ...] | None] | None
+    ) = None,
+    drivers_loader: (
+        Callable[[], tuple[GoldDriver, ...] | None] | None
+    ) = None,
 ) -> DashboardData:
     warnings: list[str] = []
     clock = now or (lambda: datetime.now(timezone.utc))
@@ -181,6 +201,12 @@ def load_dashboard(
     except (CotCacheError, ValueError) as exc:
         warnings.append(f"COT context is unavailable: {exc}")
 
+    try:
+        intel_config = load_intel_gold_config(config_path)
+    except ValueError as exc:
+        warnings.append(f"Intel configuration could not be loaded: {exc}")
+        intel_config = IntelGoldConfig()
+
     cb_reserves: CbReserves | None = None
     if cb_reserves_loader is not None:
         try:
@@ -189,10 +215,32 @@ def load_dashboard(
             warnings.append(f"Central-bank reserves are unavailable: {exc}")
     else:
         cb_reserves = _load_cb_reserves(
-            config_path,
+            intel_config,
             generated_at,
             warnings,
         )
+
+    cross_currency: tuple[CrossCurrencyGold, ...] = ()
+    if cross_currency_loader is not None:
+        try:
+            cross_currency = tuple(cross_currency_loader() or ())
+        except (IntelCacheError, ValueError) as exc:
+            warnings.append(f"Cross-currency gold is unavailable: {exc}")
+    else:
+        cross_currency = _load_cross_currency(
+            intel_config,
+            generated_at,
+            warnings,
+        )
+
+    drivers: tuple[GoldDriver, ...] = ()
+    if drivers_loader is not None:
+        try:
+            drivers = tuple(drivers_loader() or ())
+        except (IntelCacheError, ValueError) as exc:
+            warnings.append(f"Gold market drivers are unavailable: {exc}")
+    else:
+        drivers = _load_drivers(intel_config, warnings)
 
     alerts = _build_alerts(
         alert_store or _build_alert_store(warnings),
@@ -240,6 +288,8 @@ def load_dashboard(
         analog_report=analog_report,
         cot_context=cot_context,
         cb_reserves=cb_reserves,
+        cross_currency=cross_currency,
+        drivers=drivers,
         master_explanation=cached_explanation,
         master_explanation_fresh=cached_fresh,
         alerts=alerts,
@@ -253,15 +303,10 @@ def load_dashboard(
 
 
 def _load_cb_reserves(
-    config_path: str | Path,
+    intel_config: IntelGoldConfig,
     generated_at: datetime,
     warnings: list[str],
 ) -> CbReserves | None:
-    try:
-        intel_config = load_intel_gold_config(config_path)
-    except ValueError as exc:
-        warnings.append(f"Intel configuration could not be loaded: {exc}")
-        intel_config = IntelGoldConfig()
     try:
         path = default_cb_reserves_cache_path(intel_config.cache_dir)
         cached = load_cb_reserves(path)
@@ -275,6 +320,38 @@ def _load_cb_reserves(
     except (IntelCacheError, ValueError) as exc:
         warnings.append(f"Central-bank reserves are unavailable: {exc}")
         return None
+
+
+def _load_cross_currency(
+    intel_config: IntelGoldConfig,
+    generated_at: datetime,
+    warnings: list[str],
+) -> tuple[CrossCurrencyGold, ...]:
+    try:
+        path = default_cross_currency_cache_path(intel_config.cache_dir)
+        cached = load_cross_currency(path)
+        if cached is None:
+            return ()
+        return apply_cross_currency_staleness(
+            cached,
+            now=generated_at,
+            stale_after_days=FX_STALE_AFTER_DAYS,
+        )
+    except (IntelCacheError, ValueError) as exc:
+        warnings.append(f"Cross-currency gold is unavailable: {exc}")
+        return ()
+
+
+def _load_drivers(
+    intel_config: IntelGoldConfig,
+    warnings: list[str],
+) -> tuple[GoldDriver, ...]:
+    try:
+        path = default_drivers_cache_path(intel_config.cache_dir)
+        return load_drivers(path) or ()
+    except (IntelCacheError, ValueError) as exc:
+        warnings.append(f"Gold market drivers are unavailable: {exc}")
+        return ()
 
 
 def _build_history_store(warnings: list[str]) -> SnapshotStore | None:

@@ -61,6 +61,8 @@ recovery_notice = true
 [intel.gold]
 enabled = true
 cb_reserves = true
+cross_currency = true
+drivers = true
 timeout_seconds = 20
 max_response_bytes = 2000000
 stale_after_days = 45

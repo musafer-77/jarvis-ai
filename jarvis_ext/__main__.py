@@ -307,16 +307,21 @@ def _cmd_cot(args: argparse.Namespace) -> int:
 
 
 def _cmd_intel_gold(args: argparse.Namespace) -> int:
+    import jarvis_ext.intel.gold as gold_package
     from jarvis_ext.intel.config import load_intel_gold_config
     from jarvis_ext.intel.errors import IntelCacheError, IntelError
-    from jarvis_ext.intel.gold import (
-        GoldContextService,
-        ImfIrfclProvider,
-        render_gold_text,
+    from jarvis_ext.intel.paths import (
+        default_cb_reserves_cache_path,
+        default_cross_currency_cache_path,
+        default_drivers_cache_path,
     )
-    from jarvis_ext.intel.paths import default_cb_reserves_cache_path
-    from jarvis_ext.intel.store import save_cb_reserves
+    from jarvis_ext.intel.store import (
+        save_cb_reserves,
+        save_cross_currency,
+        save_drivers,
+    )
     from jarvis_ext.intel.types import DataState
+    from jarvis_ext.security.redaction import redact_text
 
     if args.save and not args.refresh:
         print("error: --save requires --refresh.", file=sys.stderr)
@@ -324,70 +329,154 @@ def _cmd_intel_gold(args: argparse.Namespace) -> int:
     try:
         config = load_intel_gold_config(_config_path())
     except ValueError as exc:
-        print(f"error: {exc}", file=sys.stderr)
+        print(f"error: {redact_text(str(exc))}", file=sys.stderr)
         return 1
-    if not (config.enabled and config.cb_reserves):
+    if not config.enabled or not any(
+        (config.cb_reserves, config.cross_currency, config.drivers)
+    ):
         print(
             "error: [intel.gold] is disabled in configuration.",
             file=sys.stderr,
         )
         return 1
-    provider = None
-    saved_path = None
+    cb_provider = None
+    cross_provider = None
+    drivers_provider = None
+    saved_cb = None
+    saved_cross = None
+    saved_drivers = None
     try:
-        cache_path = default_cb_reserves_cache_path(config.cache_dir)
+        cb_path = default_cb_reserves_cache_path(config.cache_dir)
+        cross_path = default_cross_currency_cache_path(config.cache_dir)
+        drivers_path = default_drivers_cache_path(config.cache_dir)
         if args.refresh:
-            provider = ImfIrfclProvider(
-                timeout_seconds=config.timeout_seconds,
-                max_response_bytes=config.max_response_bytes,
-                stale_after_days=config.stale_after_days,
-            )
-        service = GoldContextService(
-            provider=provider,
-            cb_reserves_path=cache_path,
+            if config.cb_reserves:
+                cb_provider = gold_package.ImfIrfclProvider(
+                    timeout_seconds=config.timeout_seconds,
+                    max_response_bytes=config.max_response_bytes,
+                    stale_after_days=config.stale_after_days,
+                )
+            if config.cross_currency:
+                try:
+                    cross_provider = (
+                        gold_package.build_cross_currency_provider(
+                            timeout_seconds=config.timeout_seconds,
+                            max_response_bytes=config.max_response_bytes,
+                        )
+                    )
+                except Exception as exc:
+                    print(
+                        "warning: cross-currency provider is unavailable: "
+                        f"{redact_text(str(exc))}",
+                        file=sys.stderr,
+                    )
+            if config.drivers:
+                try:
+                    drivers_provider = gold_package.build_drivers_provider()
+                except Exception as exc:
+                    print(
+                        "warning: market drivers provider is unavailable: "
+                        f"{redact_text(str(exc))}",
+                        file=sys.stderr,
+                    )
+        service = gold_package.GoldContextService(
+            provider=cb_provider,
+            cb_reserves_path=cb_path,
             stale_after_days=config.stale_after_days,
+            include_cb_reserves=config.cb_reserves,
+            cross_currency_provider=cross_provider,
+            cross_currency_path=cross_path,
+            include_cross_currency=config.cross_currency,
+            drivers_provider=drivers_provider,
+            drivers_path=drivers_path,
+            include_drivers=config.drivers,
         )
         report = service.build(refresh=args.refresh)
     except (IntelCacheError, IntelError, ValueError) as exc:
-        print(f"error: {exc}", file=sys.stderr)
+        print(f"error: {redact_text(str(exc))}", file=sys.stderr)
         return 1
     finally:
-        if provider is not None:
-            provider.close()
+        for provider in (cb_provider, cross_provider, drivers_provider):
+            if provider is not None:
+                close = getattr(provider, "close", None)
+                if callable(close):
+                    close()
     section = report.cb_reserves
-    if section is None:
-        print(
-            "error: no cached central-bank reserves; run "
-            "`jarvis intel gold --refresh --save` first.",
-            file=sys.stderr,
-        )
-        return 1
-    if section.state is DataState.ERROR:
-        message = (
-            section.warnings[0]
-            if section.warnings
-            else "IMF IRFCL is unavailable."
-        )
-        print(f"error: {message}", file=sys.stderr)
-        return 1
+    cb_error: str | None = None
+    if config.cb_reserves:
+        if section is None:
+            cb_error = (
+                "no cached central-bank reserves; run "
+                "`jarvis intel gold --refresh --save` first."
+            )
+        elif section.state is DataState.ERROR:
+            cb_error = (
+                section.warnings[0]
+                if section.warnings
+                else "IMF IRFCL is unavailable."
+            )
     if args.save:
         try:
-            saved_path = save_cb_reserves(section, cache_path)
+            if (
+                config.cb_reserves
+                and section is not None
+                and section.state is not DataState.ERROR
+            ):
+                saved_cb = save_cb_reserves(section, cb_path)
+                print(
+                    f"saved central-bank reserves to {saved_cb}",
+                    file=sys.stderr,
+                )
+            if config.cross_currency:
+                entries = report.cross_currency
+                if entries and not any(
+                    entry.state is DataState.ERROR for entry in entries
+                ):
+                    saved_cross = save_cross_currency(entries, cross_path)
+                    print(
+                        f"saved cross-currency gold context to {saved_cross}",
+                        file=sys.stderr,
+                    )
+                elif entries:
+                    print(
+                        "warning: cross-currency cache was not saved because "
+                        "one or more entries are in error state.",
+                        file=sys.stderr,
+                    )
+            if config.drivers:
+                drivers = report.drivers
+                if drivers and not any(
+                    driver.state is DataState.ERROR for driver in drivers
+                ):
+                    saved_drivers = save_drivers(drivers, drivers_path)
+                    print(
+                        f"saved gold market drivers to {saved_drivers}",
+                        file=sys.stderr,
+                    )
+                elif drivers:
+                    print(
+                        "warning: drivers cache was not saved because one or "
+                        "more entries are in error state.",
+                        file=sys.stderr,
+                    )
         except IntelCacheError as exc:
-            print(f"error: {exc}", file=sys.stderr)
+            print(f"error: {redact_text(str(exc))}", file=sys.stderr)
             return 1
-        print(
-            f"saved central-bank reserves to {saved_path}",
-            file=sys.stderr,
-        )
+    if cb_error is not None:
+        print(f"error: {redact_text(cb_error)}", file=sys.stderr)
+        return 1
     if args.format == "json":
         payload = report.to_dict()
-        payload["saved_path"] = str(saved_path) if saved_path else None
+        payload["saved_path"] = str(saved_cb) if saved_cb else None
+        payload["saved_paths"] = {
+            "cb_reserves": str(saved_cb) if saved_cb else None,
+            "cross_currency": str(saved_cross) if saved_cross else None,
+            "drivers": str(saved_drivers) if saved_drivers else None,
+        }
         print(json.dumps(payload, ensure_ascii=True, indent=2, default=str))
     else:
-        print(render_gold_text(report), end="")
+        print(gold_package.render_gold_text(report), end="")
     return 0
-
 
 def _cmd_ta(args: argparse.Namespace) -> int:
     from jarvis_ext.data import get_price_provider
@@ -1335,18 +1424,18 @@ def main(argv: list[str] | None = None) -> int:
     )
     intel_sub = intel.add_subparsers(dest="intel_command", required=True)
     intel_gold = intel_sub.add_parser(
-        "gold", help="IMF IRFCL central-bank gold reserves context"
+        "gold", help="Context-only IMF reserves, cross-currency and drivers"
     )
     intel_gold.add_argument(
         "--refresh",
         action="store_true",
-        help="Fetch the official IMF IRFCL series.",
+        help="Fetch IMF reserves, XAU/USD crosses and market drivers.",
     )
     intel_gold.add_argument(
         "--save",
         action="store_true",
         help=(
-            "Atomically cache refreshed reserves for the read-only "
+            "Atomically cache refreshed context for the read-only "
             "dashboard (requires --refresh)."
         ),
     )

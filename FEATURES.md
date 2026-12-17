@@ -65,12 +65,12 @@ the thin CLI/SDK clients, not the platform or server.
 | Feature | What it does | Evidence | JARVIS value |
 |---|---|---|---|
 | Gold/metal quote panel | Gold, silver, platinum, palladium quotes; gold/silver ratio; gold/platinum premium | `ref/worldmonitor-main/server/worldmonitor/market/v1/get-gold-intelligence.ts:214-233` | `REFERENCE`; JARVIS already has a gold snapshot. Add only ratios if useful. |
-| Cross-currency gold | Converts XAU into EUR, GBP, JPY, CNY, INR, CHF using FX quotes | same file `:113-120`, `:235-244` | `ADAPT`; useful non-USD context, cheap to compute. |
+| Cross-currency gold | Converts XAU into EUR, GBP, JPY, CNY, INR, CHF using FX quotes | same file `:113-120`, `:235-244` | `ADAPT`; IMPLEMENTED (ADR-063, context-only). |
 | COT positioning | Managed-money and producer/swap categories, net %, OI share, week-over-week delta, report date, next release | same file `:37-59`, `:160-199` | JARVIS COT is `IMPLEMENTED` for official CFTC legacy data; adopt only these presentation fields that are not already covered. |
 | Gold ETF flows | Tonnes, AUM, NAV, 1w/1m/1y changes, 90-day sparkline | same file `:98-111`, `:286-300`; seeder `ref/worldmonitor-main/scripts/seed-gold-etf-flows.mjs:22-24` uses the SPDR XLSX API | `ADAPT`; high-value context, but the SPDR API/XLSX terms and free-use posture need review. |
 | Central-bank gold reserves | IMF IRFCL monthly holdings, top holders, 12-month buyers/sellers, percent of reserves | same file `:85-96`, `:262-284`; seeder `scripts/seed-gold-cb-reserves.mjs:20-41` | `ADAPT`; keyless IMF SDMX 3.0 IRFCL is a strong zero-cost candidate. |
 | Physical premium / divergence | SGE physical gold and silver premium over COMEX; robust normalization; regimes; composite; transition signals | methodology `ref/worldmonitor-main/docs/methodology/physical-divergence-index.mdx:20-69`, `:82-165`; seeder `scripts/seed-physical-premiums.mjs:112-116` | `ADAPT` idea with strict terms review; hosted WorldMonitor treats this as Pro. SGE source terms and automated access remain unresolved. |
-| Drivers and correlations | 30-day correlations to named drivers with change percent | gold file `:70-76`, `:254-260` | `ADAPT`; deterministic, but requires a stable driver set and history. |
+| Drivers and correlations | 30-day correlations to named drivers with change percent | gold file `:70-76`, `:254-260` | `ADAPT`; IMPLEMENTED (ADR-063, context-only), deterministic 30-return correlations. |
 | Session, returns, 52-week range | Day high/low/prev close, 1w/1m/YTD/1y returns, 52-week position | gold file `:61-68`, `:248-253` | `REFERENCE`; low implementation cost, mostly presentation. |
 | Forecast journal and scorecard | Rule-set probabilities, YES/NO/VOID resolution, evidence retention, Brier/Wilson scorecard, family minimums | `ref/worldmonitor-main/docs/panels/forecast.mdx:10-30`; methodology in the same document | `ADOPT` the discipline; JARVIS already has outcome review and calibration, so extend rather than duplicate. |
 | Capital flows, FSI, consumer prices, market implications | Additional macro/finance panels and methodologies | `ref/worldmonitor-main/docs/methodology/capital-flows.mdx`, `docs/panels/fsi.mdx`, `docs/panels/consumer-prices.mdx`, `docs/panels/market-implications.mdx` | `DEFER`; broad macro scope, not required for the gold-first milestone. |
@@ -145,11 +145,11 @@ history, outcome review, alerts, monitor scheduling and a read-only dashboard.
 |---|---|---|---|---|
 | Gold OHLC / quote | Twelve Data primary; daily/weekly/4H verified | WorldMonitor quote panel | Ratios and cross-metal context only | `REFERENCE` |
 | COT positioning | Official CFTC legacy data, context-only | WorldMonitor managed-money/producer-swap presentation | OI share, WoW delta, next-release display | `ADAPT` small |
-| Cross-currency gold | Not implemented | WM FX conversion (`get-gold-intelligence.ts:113-120`) | Needs EUR/GBP/JPY/CNY/INR/CHF FX history | `ADAPT` |
+| Cross-currency gold | IMPLEMENTED (ADR-063, context-only) | ECB EXR daily rates (`get-gold-intelligence.ts:113-120`) | EUR/GBP/JPY/CNY/INR/CHF crosses on common date, 3d staleness, dashboard panel | `ADAPT` done |
 | ETF flows | Not implemented | SPDR XLSX archive via WM seeder | Source terms, XLSX parsing, storage | `ADAPT` after terms review |
 | Central-bank reserves | IMPLEMENTED (ADR-062, context-only) | IMF IRFCL SDMX 3.0 | Monthly series, holder/mover ranking, lag/staleness | `ADAPT` high value |
 | Physical premium / divergence | Not implemented | SGE benchmark vs COMEX methodology | SGE automated-access terms; history window; robust normalization | `ADAPT` with gate |
-| Drivers / correlations | Not implemented | WM `drivers` array | Stable driver list + 30-day history | `ADAPT` |
+| Drivers / correlations | IMPLEMENTED (ADR-063, context-only) | Deterministic 30-return Pearson (`drivers` array) | DXY/US10Y/WTI/S&P + optional silver, explicit insufficient history | `ADAPT` done |
 | Forecast journal | Outcome review exists; no published rule journal | WM forecast panel/methodology | Fixed rules, YES/NO/VOID, evidence retention, scorecard | `ADOPT` discipline |
 | Signal convergence | No cross-domain convergence layer | WM signal intelligence | A small deterministic subset; no streaming/Redis | `ADAPT` later |
 | Global risk (CII/supply) | Not implemented | WM CII and supply vulnerability | Data volume and editorial weights | `REFERENCE` / `DEFER` |
@@ -170,7 +170,7 @@ history, outcome review, alerts, monitor scheduling and a read-only dashboard.
 ### P1 - gold context (zero-cost first)
 
 - Central-bank reserves via IMF SDMX IRFCL (keyless; optional key).
-- Cross-currency gold and drivers from existing FX/macro providers.
+- Cross-currency gold and drivers from existing FX/macro providers (IMPLEMENTED, ADR-063).
 - ETF flows only after SPDR terms review and a bounded parser.
 - Physical premium only after SGE terms review; do not ship a scraper by default.
 

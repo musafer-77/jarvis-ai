@@ -41,4 +41,17 @@ sys.path[:0] = [str(openjarvis_src), str(ROOT)]
 
 main = importlib.import_module("jarvis_ext.__main__").main
 
+_DAILY_REVIEW_COMMANDS = (
+    ("review", "outcomes", "--limit", "500", "--horizons", "1,5,10,20", "--save"),
+    ("intel", "gold", "--refresh", "--save"),
+)
+if sys.argv[1:] == ["daily-review"]:
+    exit_code = 0
+    for task_args in _DAILY_REVIEW_COMMANDS:
+        print(f"--- task: {' '.join(task_args)} ---", file=log)
+        code = main(task_args)
+        if code:
+            exit_code = code
+    raise SystemExit(exit_code)
+
 raise SystemExit(main(sys.argv[1:]))

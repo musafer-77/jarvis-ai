@@ -25,7 +25,7 @@ $at = (Get-Date).Date.Add($time)
 
 $action = New-ScheduledTaskAction `
     -Execute $pythonw `
-    -Argument "`"$launcher`" review outcomes --limit 500 --horizons 1,5,10,20 --save" `
+    -Argument "`"$launcher`" daily-review" `
     -WorkingDirectory $root
 
 $triggers = @(
@@ -47,7 +47,7 @@ if ($PSCmdlet.ShouldProcess($TaskName, "Register scheduled task")) {
         -Trigger $triggers `
         -Settings $settings `
         -Principal $principal `
-        -Description "Refresh deterministic JARVIS Gold snapshot outcomes daily at $ReviewTime without opening a console window." `
+        -Description "Refresh deterministic JARVIS Gold outcomes and cached gold context daily at $ReviewTime without opening a console window." `
         -Force `
         -ErrorAction Stop | Out-Null
     $registered = Get-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue

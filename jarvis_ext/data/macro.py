@@ -69,6 +69,20 @@ MACRO_SYMBOLS: dict[str, MacroSpec] = {
         instrument="3-month Treasury bill, discount basis",
         yahoo_instrument="13-week Treasury bill",
     ),
+    "OIL": MacroSpec(
+        None,
+        "commodity",
+        "usd_per_barrel",
+        fred_series="DCOILWTICO",
+        instrument="WTI crude oil spot, USD per barrel",
+    ),
+    "SPX": MacroSpec(
+        None,
+        "equity_index",
+        "index",
+        fred_series="SP500",
+        instrument="S&P 500 index",
+    ),
 }
 
 _ALIASES = {
@@ -96,6 +110,11 @@ _ALIASES = {
     "IRX": "US13W",
     "^IRX": "US13W",
     "DTB3": "US13W",
+    "WTI": "OIL",
+    "DCOILWTICO": "OIL",
+    "SP500": "SPX",
+    "S&P500": "SPX",
+    "^GSPC": "SPX",
 }
 
 
