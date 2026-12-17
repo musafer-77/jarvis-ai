@@ -461,8 +461,8 @@ jarvis_ext/companion/
 - Remembered allow/deny applies only to low/medium; `CompanionService.claim` revalidates enabled + allowlist before the store's internal atomic single-use claim.
 - Pending and approved actions expire 24h after creation; audit events are append-only; payloads/summaries are redacted and bounded.
 - Local offline TTS uses built-in Windows SAPI (`System.Speech`) and is the only voice path; STT, online TTS, and Telegram voice are deferred.
-- Companion memory (ADR-068) is explicit CLI/API only, requires `enabled + memory`, and uses a separate SQLite DB; disabled calls and absent-DB reads/no-op deletes never create files.
-- Memory kinds are `fact`/`preference` in fixed namespace `companion`: redacted content up to 1,000 chars, max 8 tags x 32 chars, max 500 entries, per-kind case-insensitive duplicate rejection, and deterministic newest-first token-substring search. Audit rows contain only event metadata (kind, tag counts/count), never content, tags, or queries.
+- Companion memory (ADR-068) is explicit CLI/API only, requires `enabled + memory`, and uses a separate SQLite DB (a resolved path equal to the approvals DB is rejected); disabled calls and absent-DB reads/no-op deletes never create files.
+- Memory kinds are `fact`/`preference` in fixed namespace `companion`: redacted content up to 1,000 chars, max 8 tags x 32 chars (case/characters preserved, folded for search/dedupe), max 500 entries, per-kind case-insensitive duplicate rejection, and deterministic newest-first token-substring search. Audit rows contain only event metadata (kind, tag counts/count), never content, tags, or queries.
 - Memory has no automatic extraction, model/agent/`ask` injection, dashboard action, network/sync, or trading-data use; the local SQLite files are not encrypted and rely on OS file permissions.
 - No PC/browser control, no cloud router, no file mutation, no executor.
 - No new dependencies; no OpenUltron code was copied for these slices.

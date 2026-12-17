@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import hashlib
 import json
-import re
 import sqlite3
 import unicodedata
 from collections.abc import Iterable
@@ -14,6 +13,7 @@ from pathlib import Path
 from typing import Callable, Literal, TypeVar
 
 from jarvis_ext import db
+from jarvis_ext.companion.approvals import default_companion_path
 from jarvis_ext.companion.config import CompanionConfig
 from jarvis_ext.companion.errors import CompanionError
 from jarvis_ext.companion.paths import (
@@ -39,7 +39,6 @@ DEFAULT_SEARCH_LIMIT = 10
 MAX_SEARCH_LIMIT = 50
 MAX_QUERY_CHARS = 200
 MAX_QUERY_TOKENS = 8
-_TAG_PATTERN = re.compile(r"^[a-z0-9][a-z0-9 _-]*$")
 _T = TypeVar("_T")
 
 _SCHEMA_STATEMENTS = (
@@ -119,7 +118,8 @@ class _MemoryStore:
     ) -> MemoryEntry:
         created_at = _format_time(now)
         search_content = _fold(content)
-        search_text = f"{search_content}\n{' '.join(tags)}".strip()
+        search_tags = _fold(" ".join(tags))
+        search_text = f"{search_content}\n{search_tags}".strip()
         content_hash = hashlib.sha256(
             f"{kind}\0{search_content}".encode("utf-8")
         ).hexdigest()
@@ -338,10 +338,19 @@ class CompanionMemoryService:
     ) -> None:
         if not isinstance(config, CompanionConfig):
             raise ValueError("companion memory requires CompanionConfig.")
-        self.config = config
-        self._store = store or _MemoryStore(
-            default_memory_path(config.memory_db_path)
+        memory_path = (
+            store.path
+            if store is not None
+            else default_memory_path(config.memory_db_path)
         )
+        approvals_path = default_companion_path(config.db_path)
+        if memory_path == approvals_path:
+            raise CompanionError(
+                "companion memory database must be separate from "
+                "the companion approvals database."
+            )
+        self.config = config
+        self._store = store or _MemoryStore(memory_path)
         self._now = now or _utc_now
 
     def add(
@@ -444,10 +453,7 @@ def _fold(value: str) -> str:
 
 
 def _clean_content(content: str) -> str:
-    redacted = redact_text(content, limit=None)
-    cleaned = " ".join(
-        unicodedata.normalize("NFKC", redacted).split()
-    )
+    cleaned = redact_text(content, limit=None)
     if not cleaned:
         raise CompanionError("companion memory content must not be empty.")
     if len(cleaned) > MAX_CONTENT_CHARS:
@@ -466,13 +472,11 @@ def _clean_tags(tags: Iterable[str]) -> tuple[str, ...]:
         raise CompanionError(
             f"companion memory accepts at most {MAX_TAGS} tags."
         )
-    cleaned: set[str] = set()
+    cleaned: dict[str, str] = {}
     for raw in raw_tags:
         if not isinstance(raw, str):
             raise ValueError("companion memory tags must be strings.")
-        tag = " ".join(
-            unicodedata.normalize("NFKC", raw).strip().casefold().split()
-        )
+        tag = " ".join(raw.strip().split())
         if not tag:
             raise ValueError("companion memory tag must not be empty.")
         if len(tag) > MAX_TAG_CHARS:
@@ -480,12 +484,10 @@ def _clean_tags(tags: Iterable[str]) -> tuple[str, ...]:
                 "companion memory tag exceeds "
                 f"{MAX_TAG_CHARS} characters."
             )
-        if not _TAG_PATTERN.match(tag):
-            raise ValueError(
-                "companion memory tag contains unsupported characters."
-            )
-        cleaned.add(tag)
-    return tuple(sorted(cleaned))
+        key = _fold(tag)
+        if key not in cleaned:
+            cleaned[key] = tag
+    return tuple(sorted(cleaned.values()))
 
 
 def _query_tokens(query: str) -> tuple[str, ...]:

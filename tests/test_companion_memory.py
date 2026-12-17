@@ -164,6 +164,24 @@ def test_memory_paths_reject_repository_and_memory_sentinel(
             )
         )
 
+    collision = tmp_path / "shared.sqlite3"
+    monkeypatch.setenv("JARVIS_COMPANION_DB", str(collision))
+    monkeypatch.setenv("JARVIS_COMPANION_MEMORY_DB", str(collision))
+    with pytest.raises(CompanionError, match="separate"):
+        CompanionMemoryService(
+            CompanionConfig(enabled=True, memory=True)
+        )
+    with pytest.raises(CompanionError, match="separate"):
+        CompanionMemoryService(
+            CompanionConfig(
+                enabled=True,
+                memory=True,
+                db_path=str(collision),
+                memory_db_path=str(collision),
+            )
+        )
+    assert not collision.exists()
+
 
 def test_memory_disabled_gates_every_operation_without_database(
     monkeypatch: pytest.MonkeyPatch,
@@ -221,16 +239,17 @@ def test_memory_crud_list_search_tags_and_duplicates(
     first = service.add(
         "Prefers oat milk in coffee",
         kind="preference",
-        tags=["Drink", "morning", "drink"],
+        tags=["Drink", "morning", "drink", "C++", "Café"],
     )
     assert first.id == 1
     assert first.namespace == MEMORY_NAMESPACE
     assert first.kind == "preference"
     assert first.content == "Prefers oat milk in coffee"
-    assert first.tags == ("drink", "morning")
+    assert first.tags == ("C++", "Café", "Drink", "morning")
     assert first.created_at == "2026-12-17T08:00:00+00:00"
-    second = service.add("Lives in Lisbon", tags=["home"])
+    second = service.add("Lives in Lisbon ﬁne", tags=["home"])
     assert second.id == 2
+    assert second.content == "Lives in Lisbon ﬁne"
 
     assert service.get(1) == first
     assert service.get(99) is None
@@ -308,8 +327,6 @@ def test_memory_bounds_validation_and_entry_limit(
         service.add("Tagged", tags=["   "])
     with pytest.raises(CompanionError, match="tag exceeds"):
         service.add("Tagged", tags=["t" * (MAX_TAG_CHARS + 1)])
-    with pytest.raises(ValueError, match="unsupported"):
-        service.add("Tagged", tags=["bad!tag"])
 
     for query in ("", "   "):
         with pytest.raises(ValueError, match="empty"):
