@@ -98,6 +98,7 @@ def build_forecast(
         ),
         rule_id=resolved_rule.rule_id,
         rule_version=resolved_rule.rule_version,
+        domain=resolved_rule.domain,
         probability=probability,
         deadline=deadline.isoformat(),
         status="pending",

@@ -654,6 +654,7 @@ def _cmd_forecast_issue(args: argparse.Namespace) -> int:
         SnapshotStore,
         default_history_path,
     )
+    from jarvis_ext.security.redaction import redact_text
 
     if getattr(args, "json", False):
         args.format = "json"
@@ -662,7 +663,7 @@ def _cmd_forecast_issue(args: argparse.Namespace) -> int:
         history_store = SnapshotStore(default_history_path())
         record = history_store.latest()
     except (HistoryError, ForecastError, ValueError) as exc:
-        print(f"error: {exc}", file=sys.stderr)
+        print(f"error: {redact_text(str(exc))}", file=sys.stderr)
         return 1
     try:
         report = issue_forecasts(
@@ -672,7 +673,7 @@ def _cmd_forecast_issue(args: argparse.Namespace) -> int:
             persist=args.save,
         )
     except (ForecastError, ValueError) as exc:
-        print(f"error: {exc}", file=sys.stderr)
+        print(f"error: {redact_text(str(exc))}", file=sys.stderr)
         return 1
     if args.save:
         print(
@@ -683,7 +684,7 @@ def _cmd_forecast_issue(args: argparse.Namespace) -> int:
     elif report.forecasts:
         print("Dry run; use --save to append to the journal.", file=sys.stderr)
     for warning in report.warnings:
-        print(f"warning: {warning}", file=sys.stderr)
+        print(f"warning: {redact_text(str(warning))}", file=sys.stderr)
     if args.format == "json":
         print(json.dumps(report.to_dict(), ensure_ascii=True, indent=2))
     else:
@@ -697,6 +698,7 @@ def _cmd_forecast_list(args: argparse.Namespace) -> int:
         forecast_list_json,
         render_forecast_list,
     )
+    from jarvis_ext.security.redaction import redact_text
 
     if getattr(args, "json", False):
         args.format = "json"
@@ -704,7 +706,7 @@ def _cmd_forecast_list(args: argparse.Namespace) -> int:
         store = _forecast_store()
         forecasts = store.list(limit=args.limit, rule_id=args.rule)
     except (ForecastError, ValueError) as exc:
-        print(f"error: {exc}", file=sys.stderr)
+        print(f"error: {redact_text(str(exc))}", file=sys.stderr)
         return 1
     if args.format == "json":
         print(
@@ -726,6 +728,7 @@ def _cmd_forecast_resolve(args: argparse.Namespace) -> int:
         ForecastResolver,
         render_resolution_report,
     )
+    from jarvis_ext.security.redaction import redact_text
 
     if getattr(args, "json", False):
         args.format = "json"
@@ -733,7 +736,7 @@ def _cmd_forecast_resolve(args: argparse.Namespace) -> int:
         store = _forecast_store()
         pending = store.pending(limit=args.limit)
     except (ForecastError, ValueError) as exc:
-        print(f"error: {exc}", file=sys.stderr)
+        print(f"error: {redact_text(str(exc))}", file=sys.stderr)
         return 1
     if not pending:
         report = None
@@ -741,7 +744,7 @@ def _cmd_forecast_resolve(args: argparse.Namespace) -> int:
         try:
             provider = get_price_provider()
         except Exception as exc:
-            print(f"error: {exc}", file=sys.stderr)
+            print(f"error: {redact_text(str(exc))}", file=sys.stderr)
             return 1
         report = ForecastResolver(provider).resolve(pending)
     from jarvis_ext.forecast import ForecastResolutionReport
@@ -756,14 +759,14 @@ def _cmd_forecast_resolve(args: argparse.Namespace) -> int:
                 if created:
                     saved += 1
         except (ForecastError, ValueError) as exc:
-            print(f"error: {exc}", file=sys.stderr)
+            print(f"error: {redact_text(str(exc))}", file=sys.stderr)
             return 1
         print(
             f"forecast journal: saved {saved} resolution(s)",
             file=sys.stderr,
         )
     for warning in report.warnings:
-        print(f"warning: {warning}", file=sys.stderr)
+        print(f"warning: {redact_text(str(warning))}", file=sys.stderr)
     if args.format == "json":
         print(
             json.dumps(
@@ -784,6 +787,7 @@ def _cmd_forecast_scorecard(args: argparse.Namespace) -> int:
         render_scorecard,
         scorecard_json,
     )
+    from jarvis_ext.security.redaction import redact_text
 
     if getattr(args, "json", False):
         args.format = "json"
@@ -796,7 +800,7 @@ def _cmd_forecast_scorecard(args: argparse.Namespace) -> int:
             min_no=args.min_no,
         )
     except (ForecastError, ValueError) as exc:
-        print(f"error: {exc}", file=sys.stderr)
+        print(f"error: {redact_text(str(exc))}", file=sys.stderr)
         return 1
     if args.format == "json":
         print(
@@ -825,6 +829,7 @@ def _cmd_signals(args: argparse.Namespace) -> int:
         convergence_json,
         render_convergence,
     )
+    from jarvis_ext.security.redaction import redact_text
     from jarvis_ext.ui.data import load_dashboard
     from jarvis_ext.ui.types import DashboardError
 
@@ -833,7 +838,7 @@ def _cmd_signals(args: argparse.Namespace) -> int:
     try:
         data = load_dashboard()
     except (DashboardError, ValueError) as exc:
-        print(f"error: {exc}", file=sys.stderr)
+        print(f"error: {redact_text(str(exc))}", file=sys.stderr)
         return 1
     report = data.convergence
     if report is None:
@@ -863,7 +868,7 @@ def _cmd_signals(args: argparse.Namespace) -> int:
                 )
                 result = service.send_system_alert(alert)
             except (AlertError, ValueError) as exc:
-                print(f"error: {exc}", file=sys.stderr)
+                print(f"error: {redact_text(str(exc))}", file=sys.stderr)
                 return 1
             alert_payload = result.to_dict()
             outcome = (

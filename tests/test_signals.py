@@ -341,6 +341,7 @@ def test_dashboard_includes_read_only_convergence_and_scorecard(
     text = render_dashboard(data)
     assert "Context convergence" in text
     assert "Forecast journal scorecard" in text
+    assert "missing:" in text
     assert "Not yet measurable" in text
     assert "context only" in text
     assert "<script>alert(1)</script>" not in text
@@ -378,6 +379,9 @@ def test_dashboard_warns_when_scorecard_loader_fails(tmp_path: Path) -> None:
     )
     assert data.forecast_scorecard is None
     assert any("Forecast scorecard is unavailable" in item for item in data.warnings)
+    text = render_dashboard(data)
+    assert "Forecast journal scorecard" in text
+    assert "missing" in text
 
 
 def test_cli_signals_text_json_and_explicit_alert_dedupe(

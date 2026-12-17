@@ -30,6 +30,7 @@ _FORECAST_COLUMNS = (
     "question",
     "rule_id",
     "rule_version",
+    "domain",
     "probability",
     "deadline",
     "status",
@@ -59,6 +60,7 @@ CREATE TABLE IF NOT EXISTS forecasts (
     question TEXT NOT NULL,
     rule_id TEXT NOT NULL,
     rule_version TEXT NOT NULL,
+    domain TEXT NOT NULL,
     probability REAL NOT NULL,
     deadline TEXT NOT NULL,
     status TEXT NOT NULL CHECK(status = 'pending'),
@@ -90,6 +92,8 @@ _INDEXES = (
     "ON forecasts(deadline)",
     "CREATE INDEX IF NOT EXISTS idx_resolutions_family "
     "ON forecast_resolutions(forecast_id, forecast_revision, id DESC)",
+    "CREATE UNIQUE INDEX IF NOT EXISTS idx_resolutions_unique "
+    "ON forecast_resolutions(forecast_id, forecast_revision)",
 )
 
 
@@ -279,6 +283,13 @@ class ForecastStore:
                 raise ForecastError(
                     "resolution does not match a stored forecast revision."
                 )
+            existing = conn.execute(
+                "SELECT * FROM forecast_resolutions "
+                "WHERE forecast_id = ? AND forecast_revision = ?",
+                (resolution.forecast_id, resolution.forecast_revision),
+            ).fetchone()
+            if existing is not None:
+                return _row_to_resolution(existing), False
             values = tuple(
                 _resolution_value(resolution, column)
                 for column in _RESOLUTION_COLUMNS
@@ -366,6 +377,15 @@ class ForecastStore:
 def _ensure_schema(conn: sqlite3.Connection) -> None:
     conn.execute(_FORECASTS_SCHEMA)
     conn.execute(_RESOLUTIONS_SCHEMA)
+    columns = {
+        str(row["name"])
+        for row in conn.execute("PRAGMA table_info(forecasts)").fetchall()
+    }
+    if "domain" not in columns:
+        conn.execute(
+            "ALTER TABLE forecasts ADD COLUMN domain TEXT NOT NULL "
+            "DEFAULT 'gold'"
+        )
     for statement in _INDEXES:
         conn.execute(statement)
     conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
@@ -404,6 +424,7 @@ def _row_to_forecast(row: sqlite3.Row) -> Forecast:
         question=str(row["question"]),
         rule_id=str(row["rule_id"]),
         rule_version=str(row["rule_version"]),
+        domain=str(row["domain"]),
         probability=float(row["probability"]),
         deadline=str(row["deadline"]),
         status=str(row["status"]),  # type: ignore[arg-type]

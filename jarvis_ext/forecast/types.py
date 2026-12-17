@@ -9,7 +9,9 @@ from dataclasses import asdict, dataclass
 from datetime import date, datetime
 from typing import Any, Literal
 
-FORECAST_SCHEMA_VERSION = 1
+from jarvis_ext.security.redaction import redact_text
+
+FORECAST_SCHEMA_VERSION = 2
 FORECAST_METHODOLOGY_VERSION = "forecast-journal-v1"
 RESOLUTION_METHODOLOGY_VERSION = "forecast-resolution-v1"
 SCORECARD_METHODOLOGY_VERSION = "forecast-scorecard-v1"
@@ -79,12 +81,25 @@ def _integer(
     return value
 
 
+def _redact_value(value: Any) -> Any:
+    if isinstance(value, str):
+        return redact_text(value, limit=None)
+    if isinstance(value, list):
+        return [_redact_value(item) for item in value]
+    if isinstance(value, dict):
+        return {
+            str(key): _redact_value(item) for key, item in value.items()
+        }
+    return value
+
+
 def _evidence(value: object, name: str) -> dict[str, Any]:
     if not isinstance(value, dict):
         raise ValueError(f"{name} must be an object.")
+    redacted = _redact_value(value)
     try:
         encoded = json.dumps(
-            value,
+            redacted,
             ensure_ascii=True,
             sort_keys=True,
             separators=(",", ":"),
@@ -95,7 +110,7 @@ def _evidence(value: object, name: str) -> dict[str, Any]:
         raise ValueError(
             f"{name} must not exceed {MAX_EVIDENCE_BYTES} encoded bytes."
         )
-    return value
+    return redacted
 
 
 def _iso_datetime(value: object, name: str) -> str:
@@ -165,6 +180,7 @@ class Forecast:
     question: str
     rule_id: str
     rule_version: str
+    domain: str
     probability: float
     deadline: str
     status: ForecastStatus
@@ -185,6 +201,7 @@ class Forecast:
             ("question", self.question),
             ("rule_id", self.rule_id),
             ("rule_version", self.rule_version),
+            ("domain", self.domain),
             ("methodology_version", self.methodology_version),
             ("symbol", self.symbol),
             ("issued_at", self.issued_at),
@@ -213,7 +230,9 @@ class Forecast:
             _integer(self.supersedes_id, "supersedes_id", minimum=1)
         if self.id is not None:
             _integer(self.id, "id", minimum=1)
-        _evidence(self.evidence, "evidence")
+        object.__setattr__(
+            self, "evidence", _evidence(self.evidence, "evidence")
+        )
 
     def to_dict(self) -> dict[str, object]:
         data = asdict(self)
@@ -240,7 +259,9 @@ class Resolution:
         _text(self.methodology_version, "methodology_version")
         if self.id is not None:
             _integer(self.id, "id", minimum=1)
-        _evidence(self.evidence, "evidence")
+        object.__setattr__(
+            self, "evidence", _evidence(self.evidence, "evidence")
+        )
 
     def to_dict(self) -> dict[str, object]:
         data = asdict(self)

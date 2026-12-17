@@ -1551,7 +1551,8 @@ def _forecast_scorecard_panel(card: Scorecard | None) -> str:
     if card is None:
         return _panel(
             "Forecast journal scorecard",
-            '<p class="empty">No forecast scorecard is available. Run '
+            '<p class="empty"><span class="badge muted">missing</span> '
+            "No forecast scorecard is available. Run "
             "<code>jarvis forecast issue --save</code> to start the "
             "journal.</p>",
             subtitle,
@@ -1559,7 +1560,8 @@ def _forecast_scorecard_panel(card: Scorecard | None) -> str:
     if not card.slices:
         return _panel(
             "Forecast journal scorecard",
-            '<p class="empty">No forecasts have been recorded yet.</p>',
+            '<p class="empty"><span class="badge muted">missing</span> '
+            "No forecasts have been recorded yet.</p>",
             subtitle,
         )
     blocks: list[str] = []
@@ -1631,7 +1633,26 @@ def _convergence_panel(report: ConvergenceReport | None) -> str:
         "neutral": "neutral",
         "missing": "muted",
     }
-    body = ['<p class="panel-copy">' + _e(report.summary) + "</p>"]
+    badges = (
+        '<span class="badge warning">missing: '
+        + str(len(report.missing))
+        + "</span>"
+        if report.missing
+        else '<span class="badge positive">complete</span>'
+    )
+    if report.conflicts:
+        badges += (
+            '<span class="badge negative">conflicts: '
+            + str(len(report.conflicts))
+            + "</span>"
+        )
+    body = [
+        '<p class="panel-copy">'
+        + badges
+        + " "
+        + _e(report.summary)
+        + "</p>"
+    ]
     if report.observations:
         items = "".join(
             '<li><span class="badge '

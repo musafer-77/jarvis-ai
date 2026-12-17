@@ -75,6 +75,7 @@ def _forecast(
         question="Will XAU/USD close higher?",
         rule_id=GOLD_DIRECTION_5D.rule_id,
         rule_version=GOLD_DIRECTION_5D.rule_version,
+        domain=GOLD_DIRECTION_5D.domain,
         probability=probability,
         deadline="2026-12-06",
         status="pending",
@@ -193,6 +194,7 @@ def test_build_forecast_is_fixed_idempotent_and_eligibility_scoped() -> None:
     assert second is not None
     assert first.forecast_id == second.forecast_id
     assert first.probability == 0.55
+    assert first.domain == "gold"
     assert first.deadline == "2026-12-06"
     assert first.baseline_date == "2026-12-01"
     assert "2026-12-06" in first.question
@@ -288,19 +290,32 @@ def test_resolver_yes_no_void_and_pending_paths() -> None:
     no_report = ForecastResolver(no_provider, now=lambda: NOW).resolve([forecast])
     assert no_report.resolutions[0].status == "no"
 
-    void_provider = _Provider(
+    aged_provider = _Provider(
         _series(
             _bar("2026-12-03", 100.0),
             _bar("2026-12-06", 101.0),
         )
     )
-    void_report = ForecastResolver(void_provider, now=lambda: NOW).resolve(
+    aged_report = ForecastResolver(aged_provider, now=lambda: NOW).resolve(
         [forecast]
     )
-    assert void_report.resolutions[0].status == "void"
-    assert "older than the fetched window" in str(
-        void_report.resolutions[0].evidence.get("reason", "")
+    assert aged_report.resolutions[0].status == "yes"
+    assert aged_report.resolutions[0].evidence["baseline_bar_close"] is None
+    assert aged_report.resolutions[0].evidence["target_close"] == 101.0
+
+    unsigned_provider = _Provider(
+        _series(
+            _bar("2026-12-02", 100.0),
+            _bar("2026-12-03", 100.0),
+            _bar("2026-12-06", 99.0),
+        )
     )
+    unsigned_report = ForecastResolver(
+        unsigned_provider,
+        now=lambda: NOW,
+    ).resolve([forecast])
+    assert unsigned_report.resolutions[0].status == "no"
+    assert unsigned_report.resolutions[0].evidence["target_close"] == 99.0
 
     pending_provider = _Provider(
         _series(_bar("2026-12-01", 100.0))
@@ -322,13 +337,16 @@ def test_resolver_yes_no_void_and_pending_paths() -> None:
     assert future_report.resolutions == ()
     assert future_report.warnings == ()
 
-    error_provider = _Provider(error=RuntimeError("temporary outage"))
+    error_provider = _Provider(
+        error=RuntimeError("temporary outage api_key=abc123")
+    )
     error_report = ForecastResolver(
         error_provider,
         now=lambda: NOW,
     ).resolve([forecast])
     assert error_report.resolutions == ()
     assert "temporary outage" in error_report.warnings[0]
+    assert "abc123" not in error_report.warnings[0]
 
 
 def test_store_resolution_roundtrip_and_pending_updates(tmp_path: Path) -> None:
@@ -352,10 +370,37 @@ def test_store_resolution_roundtrip_and_pending_updates(tmp_path: Path) -> None:
     assert store.pending() == ()
     assert store.latest()[0].status == "yes"
     assert store.resolutions()[0].status == "yes"
+    repeated, repeated_created = store.save_resolution(
+        replace(resolution, status="no")
+    )
+    assert repeated_created is False
+    assert repeated == saved
+    assert len(store.resolutions()) == 1
     with pytest.raises(ForecastError):
         store.save_resolution(
             replace(resolution, forecast_id="fc_missing")
         )
+
+
+def test_forecast_and_resolution_evidence_is_redacted() -> None:
+    forecast = _forecast(1)
+    with_secret = replace(
+        forecast,
+        evidence={"note": "api_key=abc123", "nested": ["password: hunter2"]},
+    )
+    assert with_secret.evidence == {
+        "note": "api_key=***",
+        "nested": ["password=***"],
+    }
+    assert with_secret.domain == "gold"
+    resolution = Resolution(
+        forecast_id=with_secret.forecast_id,
+        forecast_revision=1,
+        status="yes",
+        resolved_at="2026-12-07T00:00:00+00:00",
+        evidence={"note": "token=abc123"},
+    )
+    assert resolution.evidence == {"note": "token=***"}
 
 
 def test_scorecard_minimums_and_void_exclusion() -> None:

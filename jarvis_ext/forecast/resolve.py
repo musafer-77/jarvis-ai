@@ -6,6 +6,7 @@ from datetime import date, datetime, timezone
 from typing import Callable, Iterable
 
 from jarvis_ext.data.price import PriceBar, PriceProvider, PriceSeries
+from jarvis_ext.security.redaction import redact_text
 from jarvis_ext.forecast.types import (
     RESOLUTION_METHODOLOGY_VERSION,
     SUPPORTED_INTERVAL,
@@ -62,7 +63,8 @@ class ForecastResolver:
                 except Exception as exc:
                     cache[forecast.symbol] = exc
                     warnings.append(
-                        f"{forecast.symbol}: price series unavailable: {exc}"
+                        f"{forecast.symbol}: price series unavailable: "
+                        f"{redact_text(str(exc))}"
                     )
             series = cache[forecast.symbol]
             if isinstance(series, Exception):
@@ -103,31 +105,11 @@ def _resolve_one(
             f"{forecast.symbol}: price series has no dated completed bars; "
             f"forecast {forecast.forecast_id} remains pending."
         )
-    first_date = dated[0][0]
     last_date = dated[-1][0]
     baseline = next(
         (bar for day, bar in dated if day == baseline_date),
         None,
     )
-    if baseline is None:
-        if first_date > baseline_date:
-            return _void(
-                forecast,
-                resolved_at,
-                series.source,
-                "baseline bar is older than the fetched window.",
-            ), None
-        if last_date < baseline_date:
-            return None, (
-                f"{forecast.symbol}: baseline bar is not available yet; "
-                f"forecast {forecast.forecast_id} remains pending."
-            )
-        return _void(
-            forecast,
-            resolved_at,
-            series.source,
-            "baseline bar was not found in the price series.",
-        ), None
     target = next(
         (bar for day, bar in dated if day >= deadline),
         None,
@@ -136,6 +118,11 @@ def _resolve_one(
         if last_date < deadline:
             return None, (
                 f"{forecast.symbol}: target bar is not available yet; "
+                f"forecast {forecast.forecast_id} remains pending."
+            )
+        if last_date < baseline_date:
+            return None, (
+                f"{forecast.symbol}: baseline bar is not available yet; "
                 f"forecast {forecast.forecast_id} remains pending."
             )
         return _void(
@@ -166,7 +153,9 @@ def _resolve_one(
         "deadline": forecast.deadline,
         "baseline_date": forecast.baseline_date,
         "baseline_close": forecast.baseline_close,
-        "baseline_bar_close": baseline.close,
+        "baseline_bar_close": (
+            baseline.close if baseline is not None else None
+        ),
         "target_date": target_date.isoformat(),
         "target_close": target.close,
         "return_pct": return_pct,
