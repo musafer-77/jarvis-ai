@@ -153,17 +153,18 @@ history, outcome review, alerts, monitor scheduling and a read-only dashboard.
 | Forecast journal | Outcome review exists; no published rule journal | WM forecast panel/methodology | Fixed rules, YES/NO/VOID, evidence retention, scorecard | `ADOPT` discipline |
 | Signal convergence | No cross-domain convergence layer | WM signal intelligence | A small deterministic subset; no streaming/Redis | `ADAPT` later |
 | Global risk (CII/supply) | Not implemented | WM CII and supply vulnerability | Data volume and editorial weights | `REFERENCE` / `DEFER` |
-| Dashboard host guard | Loopback bind only (`jarvis_ext/ui/server.py:29-47`) | Ultron `_check` (`ultron_brain.py:1148`) | Missing Host/Origin validation | `ADOPT` |
-| Shared redaction | Monitor error text only (`jarvis_ext/monitor/_redact.py`) | Ultron `redact()` | Unified redactor for logs/tool/news text | `ADOPT` |
+| Dashboard host guard | Loopback bind + Host/Origin guard (`jarvis_ext/security/hostguard.py`) | Ultron `_check` (`ultron_brain.py:1148`) | Foreign Host/Origin returns 403 before routing | `ADOPT` (P0 done) |
+| Shared redaction | Shared `jarvis_ext/security/redaction.py` (monitor + dashboard) | Ultron `redact()` | Unified redactor for logs/tool/news text | `ADOPT` (P0 done) |
 
 ---
 
 ## 5. Adoption shortlist
 
-### P0 - security hardening (small, high value)
+### P0 - security hardening (IMPLEMENTED, ADR-061)
 
-- Add a shared redactor and use it for dashboard/tool/error text.
-- Add a loopback Host/Origin guard to the dashboard, with tests.
+- Shared redactor used by monitor and dashboard error text.
+- Loopback Host/Origin guard rejects foreign requests with 403 before routing.
+- No token auth, CORS, LAN bind, or new dependency.
 - Document the untrusted-input boundary for news and reference content.
 
 ### P1 - gold context (zero-cost first)
@@ -228,6 +229,6 @@ history, outcome review, alerts, monitor scheduling and a read-only dashboard.
   `scripts/seed-gold-etf-flows.mjs`, `scripts/seed-gold-cb-reserves.mjs`,
   `scripts/seed-physical-premiums.mjs`.
 - JARVIS: `PROJECT_MASTER.md`, `ARCHITECTURE.md`, `RESEARCH.md`, `AGENTS.md`,
-  `jarvis_ext/ui/server.py`, `jarvis_ext/monitor/_redact.py`,
+  `jarvis_ext/ui/server.py`, `jarvis_ext/security/`,
   `jarvis_ext/data/*`, `jarvis_ext/snapshot/*`, `jarvis_ext/review/*`,
   `jarvis_ext/cot/*`.

@@ -86,6 +86,8 @@ jarvis_ext/
   monitor/state.py       # SQLite monitor state schema v2 (runs/credits/errors/breach)
   monitor/paths.py       # default monitor-state DB path + env override + repo guard
   monitor/errors.py      # MonitorError
+  security/redaction.py  # shared secret redaction for logs/errors/HTTP responses
+  security/hostguard.py  # loopback Host/Origin validation for the dashboard
   ui/types.py            # read-only DashboardData/AlertOverview/TaskHealth/ActivityEntry
   ui/data.py             # assemble history/outcomes/alerts/monitor/task/log state
   ui/health.py           # hidden task-health probe + launcher-log activity
@@ -430,7 +432,7 @@ COT cache with report lag, open interest, net positions, weekly changes, and the
 report known/unknown citations. The outcomes panel shows confidence calibration and context-pattern tables with Wilson
 95% intervals and sample-adequacy badges. A read-only decision-diagnostics panel shows snapshot/bias/confidence counts,
 primary blockers, blockers grouped by bias, ordered gate pass rates, recent diagnostic rows, and warnings; reason and
-warning text is escaped and empty/malformed/unknown payloads degrade safely. The HTML includes an interactive saved-close chart with a `?window=12|24|48|all` filter (default 24), window change, low/high, range, and latest close. `dashboard.js` draws the local canvas with wheel zoom, pointer/touch pan, hover crosshair/tooltip, keyboard pan/zoom/reset, zoom buttons, and double-click reset; the server-rendered SVG remains the accessible no-JS fallback, and auto-refresh pauses while the user interacts. The chart uses only saved closes, not OHLC. Tables are keyboard-focusable scroll regions with a sticky first column and a mobile scroll hint; the recent-snapshots table is capped at 12 rows while the chart can use the 60-record load. Task health comes from a hidden PowerShell `Get-ScheduledTaskInfo` probe with a 30s cache; launcher activity comes from `%LOCALAPPDATA%\JARVIS\scheduled-tasks.log`. Every snapshot/news/calendar/error string is HTML-escaped. Responses send CSP, `nosniff`, `X-Frame-Options: DENY`, and no-referrer headers. The dashboard has no fetch, alert, monitor, or trade actions, and no write endpoints.
+warning text is escaped and empty/malformed/unknown payloads degrade safely. The HTML includes an interactive saved-close chart with a `?window=12|24|48|all` filter (default 24), window change, low/high, range, and latest close. `dashboard.js` draws the local canvas with wheel zoom, pointer/touch pan, hover crosshair/tooltip, keyboard pan/zoom/reset, zoom buttons, and double-click reset; the server-rendered SVG remains the accessible no-JS fallback, and auto-refresh pauses while the user interacts. The chart uses only saved closes, not OHLC. Tables are keyboard-focusable scroll regions with a sticky first column and a mobile scroll hint; the recent-snapshots table is capped at 12 rows while the chart can use the 60-record load. Task health comes from a hidden PowerShell `Get-ScheduledTaskInfo` probe with a 30s cache; launcher activity comes from `%LOCALAPPDATA%\JARVIS\scheduled-tasks.log`. Every snapshot/news/calendar/error string is HTML-escaped. Responses send CSP, `nosniff`, `X-Frame-Options: DENY`, and no-referrer headers. Every request is checked against a loopback-only Host/Origin guard before routing; foreign hosts or origins get `403` before any data is read. Error responses use the shared redactor. The dashboard has no fetch, alert, monitor, or trade actions, and no write endpoints.
 
 **PLANNED:** news verification/sentiment/investigation, release revisions and causal attribution,
 DXY/yield intraday reactions, FedWatch/geopolitics, validated per-asset TA calibration, remaining
@@ -461,11 +463,11 @@ the snapshot plus its specialist synthesis, evidence sources, and analog context
 - Model orchestrates; deterministic tools compute.
 - Analysis-only: no execution path exists by design.
 
-## 9. Reference-informed candidates (PLANNED - nothing implemented)
+## 9. Reference-informed candidates (P0 IMPLEMENTED; P1-P3 PLANNED)
 
-`PROPOSAL`: `FEATURES.md`, `REFERENCE_ANALYSIS.md`, and `DESIGN.md` record ideas from `ref/OpenUltron-main` and `ref/worldmonitor-main`. This section is a pointer, not an implementation claim.
+`PROPOSAL`: `FEATURES.md`, `REFERENCE_ANALYSIS.md`, and `DESIGN.md` record ideas from `ref/OpenUltron-main` and `ref/worldmonitor-main`. P0 is implemented; P1-P3 remain proposals.
 
-- P0 dashboard security: loopback-only Host/Origin guard, constant-time optional token comparison, shared redaction, and safer headers. No LAN bind.
+- P0 dashboard security (IMPLEMENTED, ADR-061): shared redaction (`jarvis_ext/security/redaction.py`), loopback-only Host/Origin validation (`hostguard.py`), `403` before routing, and existing CSP/nosniff/frame/referrer headers. No token auth, CORS, LAN bind, or new dependency.
 - P1 gold intelligence: central-bank reserves (IMF IRFCL SDMX), ETF flows (SPDR GLD archive, terms pending), cross-currency gold context, and deterministic drivers. Context-only.
 - P2 forecast journal: fixed-rule forecasts saved for later outcome review, never fed back into bias or confidence automatically.
 - P3 signal convergence and optional companion seam: read-only explanatory convergence; voice/desktop remains out of scope.

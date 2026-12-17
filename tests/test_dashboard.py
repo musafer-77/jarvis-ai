@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import http.client
 import json
 import urllib.error
 import urllib.request
@@ -794,6 +795,92 @@ def test_read_activity_returns_latest_headers(tmp_path: Path) -> None:
     assert len(entries) == 1
     assert entries[0].at == "2026-12-09T07:15:00+05:30"
     assert entries[0].command == "monitor run"
+
+
+def _request(
+    server: DashboardServer,
+    method: str,
+    path: str,
+    headers: dict[str, str],
+) -> tuple[int, bytes]:
+    connection = http.client.HTTPConnection(
+        "127.0.0.1",
+        server.port,
+        timeout=5,
+    )
+    try:
+        connection.putrequest(
+            method,
+            path,
+            skip_host=True,
+            skip_accept_encoding=True,
+        )
+        for name, value in headers.items():
+            connection.putheader(name, value)
+        connection.endheaders()
+        response = connection.getresponse()
+        return response.status, response.read()
+    finally:
+        connection.close()
+
+
+def test_server_rejects_foreign_host_and_origin(tmp_path: Path) -> None:
+    data = _dashboard(tmp_path)
+    server = DashboardServer(
+        port=0,
+        refresh_seconds=0,
+        loader=lambda: data,
+    ).start()
+    port = server.port
+    try:
+        status, body = _request(
+            server,
+            "GET",
+            "/api/dashboard.json",
+            {"Host": "evil.example:8765"},
+        )
+        assert status == 403
+        assert body == b"Forbidden.\n"
+
+        status, _ = _request(
+            server,
+            "HEAD",
+            "/",
+            {"Host": "evil.example:8765"},
+        )
+        assert status == 403
+
+        status, _ = _request(
+            server,
+            "GET",
+            "/healthz",
+            {
+                "Host": f"127.0.0.1:{port}",
+                "Origin": "http://evil.example:8765",
+            },
+        )
+        assert status == 403
+
+        status, _ = _request(
+            server,
+            "GET",
+            "/api/dashboard.json",
+            {
+                "Host": f"127.0.0.1:{port}",
+                "Origin": f"http://127.0.0.1:{port}",
+            },
+        )
+        assert status == 200
+
+        status, _ = _request(
+            server,
+            "GET",
+            "/healthz",
+            {"Host": f"localhost:{port}"},
+        )
+        assert status == 200
+    finally:
+        server.close()
 
 
 def test_server_serves_dashboard_json_and_css(tmp_path: Path) -> None:

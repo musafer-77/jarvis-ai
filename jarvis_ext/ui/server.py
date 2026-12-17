@@ -12,6 +12,11 @@ from pathlib import Path
 from typing import Callable
 from urllib.parse import parse_qs, urlsplit
 
+from jarvis_ext.security import (
+    HostGuardError,
+    redact_text,
+    validate_dashboard_request,
+)
 from jarvis_ext.ui.data import load_dashboard
 from jarvis_ext.ui.render import render_dashboard
 from jarvis_ext.ui.types import DashboardData, DashboardError
@@ -159,6 +164,16 @@ class _DashboardHandler(BaseHTTPRequestHandler):
     sys_version = ""
 
     def do_GET(self) -> None:
+        dashboard = self._dashboard()
+        try:
+            validate_dashboard_request(
+                self.headers,
+                host=dashboard.host,
+                port=dashboard.port,
+            )
+        except HostGuardError:
+            self._send_problem(403, "Forbidden.")
+            return
         parts = urlsplit(self.path)
         path = parts.path
         if path in ("/", "/index.html"):
@@ -258,7 +273,10 @@ class _DashboardHandler(BaseHTTPRequestHandler):
         )
 
     def _send_problem(self, status: int, message: str) -> None:
-        body = (message.rstrip() + "\n").encode("utf-8", errors="replace")
+        body = (redact_text(message).rstrip() + "\n").encode(
+            "utf-8",
+            errors="replace",
+        )
         self._send_bytes(
             status,
             "text/plain; charset=utf-8",

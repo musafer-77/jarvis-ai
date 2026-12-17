@@ -9,10 +9,10 @@ from pathlib import Path
 from typing import Callable, TypeVar, cast
 
 from jarvis_ext import db
-from jarvis_ext.monitor._redact import redact_error_text
 from jarvis_ext.monitor._time import as_utc as _as_utc
 from jarvis_ext.monitor._time import iso_utc as _iso
 from jarvis_ext.monitor.errors import MonitorError
+from jarvis_ext.security import redact_error_text
 
 SCHEMA_VERSION = 2
 _T = TypeVar("_T")

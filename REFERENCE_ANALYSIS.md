@@ -589,5 +589,6 @@ repo-root-relative.
 - `DECISIONS.md` - ADRs, including source-risk decisions.
 - `OPEN_QUESTIONS.md` - unresolved data/terms questions.
 - `jarvis_ext/ui/server.py` - loopback-only dashboard.
-- `jarvis_ext/monitor/_redact.py` - current redaction.
+- `jarvis_ext/security/redaction.py` - shared redaction.
+- `jarvis_ext/security/hostguard.py` - dashboard Host/Origin guard.
 - `jarvis_ext/data/*`, `snapshot/*`, `review/*`, `cot/*` - current gold spine.

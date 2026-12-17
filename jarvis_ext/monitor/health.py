@@ -7,10 +7,10 @@ from datetime import datetime
 from typing import Literal
 
 from jarvis_ext.alerts.types import Alert, AlertPriority
-from jarvis_ext.monitor._redact import redact_error_text
 from jarvis_ext.monitor._time import as_utc as _as_utc
 from jarvis_ext.monitor._time import iso_utc as _iso
 from jarvis_ext.monitor.state import MonitorState
+from jarvis_ext.security import redact_error_text
 
 MonitorHealthStatus = Literal[
     "ok",

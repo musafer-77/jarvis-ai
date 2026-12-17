@@ -1,8 +1,10 @@
 # DESIGN - Reference-Informed Integration Design
 
-Status: **PROPOSAL**. This document designs what JARVIS could adopt from
-`ref/OpenUltron-main` and `ref/worldmonitor-main`. Nothing here is implemented
-unless marked `IMPLEMENTED`. The current code remains the source of truth.
+Status: **PROPOSAL**, except P0 (security hardening), which is **IMPLEMENTED**
+(ADR-061). This document designs what JARVIS could adopt from
+`ref/OpenUltron-main` and `ref/worldmonitor-main`. Nothing else here is
+implemented unless marked `IMPLEMENTED`. The current code remains the source of
+truth.
 
 Companion documents: `FEATURES.md` (inventory/verdicts) and
 `REFERENCE_ANALYSIS.md` (architecture/licensing/evidence).
@@ -111,64 +113,56 @@ Data flow rules:
 
 ## 4. Module designs
 
-### 4.1 `jarvis_ext/security/`
+### 4.1 `jarvis_ext/security/` (P0 IMPLEMENTED; untrusted helper PLANNED)
 
 Purpose: one small, well-tested seam for secret redaction, untrusted text and
 loopback request validation.
 
-Proposed files:
+Files:
 
 ```text
 jarvis_ext/security/
   __init__.py
-  redaction.py      # text/mapping redaction
-  untrusted.py      # bounded, labeled external text
-  hostguard.py      # dashboard Host/Origin validation
+  redaction.py      # shared text redaction (IMPLEMENTED)
+  untrusted.py      # bounded, labeled external text (PLANNED)
+  hostguard.py      # dashboard Host/Origin validation (IMPLEMENTED)
 ```
 
-Public interface:
+Public interface (implemented subset):
 
 ```python
 # redaction.py
-def redact(text: str, *, limit: int | None = None) -> str: ...
-def redact_mapping(values: Mapping[str, object], *, limit: int = 500) -> dict[str, str]: ...
-def contains_secret(text: str) -> bool: ...
-
-# untrusted.py
-@dataclass(frozen=True)
-class UntrustedText:
-    text: str
-    source: str
-    retrieved_at: str
-    truncated: bool
-
-def wrap_untrusted(text: str, *, source: str, limit: int = 4000) -> UntrustedText: ...
+def redact_text(value: str, *, limit: int | None = 240) -> str: ...
+def redact_error_text(value: str | None, *, limit: int = 240) -> str | None: ...
 
 # hostguard.py
 class HostGuardError(ValueError): ...
 def validate_dashboard_request(
     headers: Mapping[str, str],
     *,
+    host: str,
     port: int,
-    allowed_hosts: tuple[str, ...] = ("127.0.0.1", "localhost", "[::1]"),
 ) -> None: ...
 ```
+
+Planned additions, not implemented: `redact_mapping()`, `contains_secret()`,
+and `untrusted.py` with `UntrustedText` / `wrap_untrusted()`.
 
 `redaction.py` requirements:
 
 - Cover private keys, common API-key prefixes, bearer tokens, JWTs, Telegram bot
   tokens, labelled passwords/PINs, OTPs and Luhn-valid cards.
 - Replace literal values of environment variables whose names contain
-  KEY/TOKEN/PASSWORD/SECRET.
+  KEY/TOKEN/PASSWORD/SECRET (minimum value length 8).
 - Preserve harmless text; add false-positive tests.
 - Optional length cap for logs; never log the original.
-- This may reimplement the OpenUltron behavior or copy the small Apache module
-  with a notice; implementation review decides.
+- Implemented clean-room; no OpenUltron code copied.
 
 `hostguard.py` requirements:
 
 - Parse `Host` defensively: strip port, handle IPv6 brackets.
-- Allow only loopback hostnames; require the configured bind port when present.
+- Allow only loopback hostnames plus the configured bind host; require the
+  configured bind port (port 80 may omit it).
 - If `Origin` is present, allow only `http://127.0.0.1:<port>`,
   `http://localhost:<port>` and `http://[::1]:<port>`; otherwise reject.
 - Reject foreign Host/Origin with 403 before reading data.
@@ -177,10 +171,12 @@ def validate_dashboard_request(
 
 Dashboard integration (`jarvis_ext/ui/server.py`):
 
-- Call `validate_dashboard_request` at the start of `do_GET`.
-- Keep `X-Content-Type-Options: nosniff`; add
-  `Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'`,
-  `Referrer-Policy: no-referrer`, and `X-Frame-Options: DENY`.
+- Call `validate_dashboard_request` at the start of `do_GET`; `do_HEAD` inherits
+  it.
+- Keep `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, and
+  `Referrer-Policy: no-referrer`; send
+  `Content-Security-Policy: default-src 'none'; style-src 'self'; script-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`.
+- Redact problem responses through the shared redactor.
 - Do not add POST routes.
 
 Tests:
@@ -562,7 +558,7 @@ Zero-cost policy:
 
 ## 8. Phased roadmap
 
-### P0 - Security hardening
+### P0 - Security hardening (IMPLEMENTED, ADR-061)
 
 Scope: `jarvis_ext/security/`, dashboard integration, tests, docs.
 
@@ -691,7 +687,8 @@ ADRs:
 
 - **ADR-060** (this slice): reference reuse boundary - OpenUltron Apache with
   notices; WorldMonitor clean-room only.
-- Future ADR: dashboard Host/Origin/CSP policy.
+- **ADR-061** (implemented): dashboard Host/Origin policy and shared redaction.
+  No token auth, CORS, LAN bind, or new dependency.
 - Future ADR: gold context provider and provenance contract.
 - Future ADR: forecast journal and resolution rules.
 - Future ADR: companion approval/voice scope.
@@ -700,7 +697,7 @@ ADRs:
 
 ## 12. Implementation checklist
 
-- [ ] P0 security package + dashboard guard + tests.
+- [x] P0 security package + dashboard guard + tests (ADR-061).
 - [ ] P1a IMF IRFCL provider + cache + CLI + dashboard.
 - [ ] P1b cross-currency + drivers.
 - [ ] P1c ETF flows after terms gate.
