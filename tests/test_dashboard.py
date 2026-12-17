@@ -36,6 +36,9 @@ def _isolate_cot_cache(monkeypatch, tmp_path: Path) -> None:
     monkeypatch.setenv(
         "JARVIS_COT_CACHE_PATH", str(tmp_path / "missing-cot.json")
     )
+    monkeypatch.setenv(
+        "JARVIS_INTEL_CACHE_DIR", str(tmp_path / "intel-cache")
+    )
 
 
 def _payload(**overrides: object) -> dict[str, object]:

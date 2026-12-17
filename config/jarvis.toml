@@ -57,3 +57,10 @@ enabled = true
 stale_after_hours = 6
 after_consecutive_errors = 3
 recovery_notice = true
+
+[intel.gold]
+enabled = true
+cb_reserves = true
+timeout_seconds = 20
+max_response_bytes = 2000000
+stale_after_days = 45

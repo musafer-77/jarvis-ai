@@ -32,6 +32,12 @@ from jarvis_ext.history import (
     default_history_path,
     detect_changes,
 )
+from jarvis_ext.intel.config import IntelGoldConfig, load_intel_gold_config
+from jarvis_ext.intel.errors import IntelCacheError
+from jarvis_ext.intel.gold.cb_reserves import apply_staleness
+from jarvis_ext.intel.paths import default_cb_reserves_cache_path
+from jarvis_ext.intel.store import load_cb_reserves
+from jarvis_ext.intel.types import CbReserves
 from jarvis_ext.monitor import (
     MonitorError,
     MonitorHealth,
@@ -84,6 +90,7 @@ def load_dashboard(
     activity_loader: Callable[[], tuple[ActivityEntry, ...]] | None = None,
     explanation_loader: Callable[[], ExplanationRecord | None] | None = None,
     cot_loader: Callable[[], CotContext | None] | None = None,
+    cb_reserves_loader: Callable[[], CbReserves | None] | None = None,
 ) -> DashboardData:
     warnings: list[str] = []
     clock = now or (lambda: datetime.now(timezone.utc))
@@ -174,6 +181,19 @@ def load_dashboard(
     except (CotCacheError, ValueError) as exc:
         warnings.append(f"COT context is unavailable: {exc}")
 
+    cb_reserves: CbReserves | None = None
+    if cb_reserves_loader is not None:
+        try:
+            cb_reserves = cb_reserves_loader()
+        except (IntelCacheError, ValueError) as exc:
+            warnings.append(f"Central-bank reserves are unavailable: {exc}")
+    else:
+        cb_reserves = _load_cb_reserves(
+            config_path,
+            generated_at,
+            warnings,
+        )
+
     alerts = _build_alerts(
         alert_store or _build_alert_store(warnings),
         warnings,
@@ -219,6 +239,7 @@ def load_dashboard(
         evidence_manifest=evidence_manifest,
         analog_report=analog_report,
         cot_context=cot_context,
+        cb_reserves=cb_reserves,
         master_explanation=cached_explanation,
         master_explanation_fresh=cached_fresh,
         alerts=alerts,
@@ -229,6 +250,31 @@ def load_dashboard(
         activity=activity,
         warnings=tuple(warnings),
     )
+
+
+def _load_cb_reserves(
+    config_path: str | Path,
+    generated_at: datetime,
+    warnings: list[str],
+) -> CbReserves | None:
+    try:
+        intel_config = load_intel_gold_config(config_path)
+    except ValueError as exc:
+        warnings.append(f"Intel configuration could not be loaded: {exc}")
+        intel_config = IntelGoldConfig()
+    try:
+        path = default_cb_reserves_cache_path(intel_config.cache_dir)
+        cached = load_cb_reserves(path)
+        if cached is None:
+            return None
+        return apply_staleness(
+            cached,
+            now=generated_at,
+            stale_after_days=intel_config.stale_after_days,
+        )
+    except (IntelCacheError, ValueError) as exc:
+        warnings.append(f"Central-bank reserves are unavailable: {exc}")
+        return None
 
 
 def _build_history_store(warnings: list[str]) -> SnapshotStore | None:

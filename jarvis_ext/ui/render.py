@@ -13,6 +13,7 @@ from jarvis_ext.cot.types import CotContext
 from jarvis_ext.evidence.types import EvidenceManifest
 from jarvis_ext.explanations.types import ExplanationRecord
 from jarvis_ext.history.types import SnapshotHistoryRecord, SnapshotOutcome
+from jarvis_ext.intel.types import CbMover, CbReserves, DataState
 from jarvis_ext.review.diagnostics import (
     BLOCK_LABELS,
     GATE_LABELS,
@@ -171,6 +172,11 @@ def render_dashboard(
         + "</div>"
     )
     parts.append(
+        '<div class="columns columns-wide">'
+        + _cb_reserves_panel(data.cb_reserves)
+        + "</div>"
+    )
+    parts.append(
         '<div class="columns">'
         + _calendar_panel(event_risk)
         + _news_panel(news)
@@ -199,7 +205,7 @@ def render_dashboard(
             "<p>Analysis only. This is not investment advice, a forecast, "
             "or a trade instruction; JARVIS never executes trades.</p>",
             "<p>Read-only dashboard. Data comes from local snapshot, COT "
-            "cache, alert, monitor, and log state.</p>",
+            "cache, intel cache, alert, monitor, and log state.</p>",
             "</footer>",
             "</main>",
             "</body>",
@@ -846,6 +852,116 @@ def _analog_verdict(value: bool | None) -> str:
     if value is False:
         return "miss"
     return "no directional call"
+
+
+_CB_STATE_CLASSES = {
+    "ok": "positive",
+    "stale": "warning",
+    "missing": "muted",
+    "insufficient_history": "warning",
+    "error": "negative",
+}
+
+
+def _cb_reserves_panel(section: CbReserves | None) -> str:
+    if section is None:
+        return _panel(
+            "Central-bank reserves (IMF IRFCL)",
+            '<p class="empty">No cached central-bank reserves. Run '
+            "<code>jarvis intel gold --refresh --save</code> to fetch the "
+            "official IMF monthly series.</p>",
+            "Context only; not a decision input.",
+        )
+    state = section.state
+    state_class = _CB_STATE_CLASSES.get(state.value, "muted")
+    if state in (DataState.OK, DataState.STALE):
+        summary = (
+            '<div class="metric-row">'
+            f"<div><span>Month</span><strong>"
+            f"{_e(section.as_of_month or 'n/a')}</strong></div>"
+            f'<div><span>State</span><strong><span class="badge {state_class}">'
+            f"{_e(state.value)}</span></strong></div>"
+            f"<div><span>Total tonnes</span><strong>"
+            f"{_e(f'{section.total_tonnes:,.2f}')}</strong></div>"
+            f"<div><span>Holders</span><strong>"
+            f"{_e(str(section.holders_count))}</strong></div>"
+            "</div>"
+        )
+        rows = "".join(
+            '<tr><td class="num">'
+            + _e(str(index))
+            + "</td><td>"
+            + _e(holder.iso3)
+            + " "
+            + _e(holder.name)
+            + '</td><td class="num">'
+            + _e(f"{holder.tonnes:,.2f}")
+            + '</td><td class="num">'
+            + _e(
+                (
+                    f"{holder.pct_of_reserves:.2f}% "
+                    f"({holder.pct_as_of_month})"
+                )
+                if holder.pct_of_reserves is not None
+                else "n/a"
+            )
+            + "</td></tr>"
+            for index, holder in enumerate(section.top_holders, start=1)
+        )
+        table = _table(
+            '<table class="data-table"><thead><tr>'
+            "<th>#</th><th>Holder</th><th>Tonnes</th>"
+            "<th>% reserves</th></tr></thead>"
+            f"<tbody>{rows}</tbody></table>",
+            "Top central-bank gold holders",
+        )
+        body = (
+            summary
+            + table
+            + '<p class="panel-copy"><strong>Top 12m buyers:</strong> '
+            + _e(_cb_movers_text(section.top_buyers_12m))
+            + "</p>"
+            + '<p class="panel-copy"><strong>Top 12m sellers:</strong> '
+            + _e(_cb_movers_text(section.top_sellers_12m))
+            + "</p>"
+        )
+    else:
+        body = (
+            '<p class="panel-copy">State: '
+            f'<span class="badge {state_class}">{_e(state.value)}</span>. '
+            "Numeric values are omitted for this state.</p>"
+        )
+    if section.warnings:
+        body += (
+            '<ul class="warning-list">'
+            + "".join(f"<li>{_e(item)}</li>" for item in section.warnings)
+            + "</ul>"
+        )
+    body += (
+        '<p class="panel-copy">Source: '
+        + _e(section.source)
+        + " - "
+        + _e(section.source_url)
+        + " (indicator "
+        + _e(section.indicator)
+        + "). Monthly official data published with a lag; values converted "
+        "from fine troy ounces at 32,150.7466 oz/t.</p>"
+    )
+    return _panel(
+        "Central-bank reserves (IMF IRFCL)",
+        body,
+        "Official free data; context only, never a decision input.",
+    )
+
+
+def _cb_movers_text(movers: tuple[CbMover, ...]) -> str:
+    if not movers:
+        return "none reported"
+    return "; ".join(
+        f"{mover.iso3} {mover.name}: {mover.delta_tonnes_12m:+,.2f} t "
+        f"({mover.from_month} to {mover.to_month})"
+        for mover in movers
+    )
 
 
 def _cot_panel(context: CotContext | None) -> str:

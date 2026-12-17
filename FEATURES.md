@@ -147,7 +147,7 @@ history, outcome review, alerts, monitor scheduling and a read-only dashboard.
 | COT positioning | Official CFTC legacy data, context-only | WorldMonitor managed-money/producer-swap presentation | OI share, WoW delta, next-release display | `ADAPT` small |
 | Cross-currency gold | Not implemented | WM FX conversion (`get-gold-intelligence.ts:113-120`) | Needs EUR/GBP/JPY/CNY/INR/CHF FX history | `ADAPT` |
 | ETF flows | Not implemented | SPDR XLSX archive via WM seeder | Source terms, XLSX parsing, storage | `ADAPT` after terms review |
-| Central-bank reserves | Not implemented | IMF IRFCL SDMX 3.0 | Monthly series, holder/mover ranking, lag/staleness | `ADAPT` high value |
+| Central-bank reserves | IMPLEMENTED (ADR-062, context-only) | IMF IRFCL SDMX 3.0 | Monthly series, holder/mover ranking, lag/staleness | `ADAPT` high value |
 | Physical premium / divergence | Not implemented | SGE benchmark vs COMEX methodology | SGE automated-access terms; history window; robust normalization | `ADAPT` with gate |
 | Drivers / correlations | Not implemented | WM `drivers` array | Stable driver list + 30-day history | `ADAPT` |
 | Forecast journal | Outcome review exists; no published rule journal | WM forecast panel/methodology | Fixed rules, YES/NO/VOID, evidence retention, scorecard | `ADOPT` discipline |

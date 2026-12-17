@@ -15,6 +15,7 @@ from jarvis_ext.history.types import (
     SnapshotHistoryRecord,
     SnapshotOutcome,
 )
+from jarvis_ext.intel.types import CbReserves
 from jarvis_ext.monitor.config import MonitorConfig
 from jarvis_ext.monitor.health import MonitorHealth
 from jarvis_ext.monitor.schedule import ScheduleDecision
@@ -119,6 +120,7 @@ class DashboardData:
     evidence_manifest: EvidenceManifest | None = None
     analog_report: AnalogReport | None = None
     cot_context: CotContext | None = None
+    cb_reserves: CbReserves | None = None
     master_explanation: ExplanationRecord | None = None
     master_explanation_fresh: bool = False
     tasks: tuple[TaskHealth, ...] = ()
@@ -177,6 +179,11 @@ class DashboardData:
             "cot_context": (
                 self.cot_context.to_dict()
                 if self.cot_context is not None
+                else None
+            ),
+            "cb_reserves": (
+                self.cb_reserves.to_dict()
+                if self.cb_reserves is not None
                 else None
             ),
             "master_explanation": (

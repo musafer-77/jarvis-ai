@@ -4,8 +4,8 @@
 > As of the deeper-specialists slice, engine wiring, the price/macro/calendar/news/release adapters, the deterministic TA core, **Gold Snapshot v6**, **scheduled-event risk**, **news context**, **release-surprise context**, **observed post-release moves**, **local snapshot history**, **snapshot outcome review**, **deterministic outcome analytics (calibration + patterns)**, **scheduled monitor runs**, **local-first alerts with priority tiers and escalation**, **adaptive session-aware scheduling**, the **Gold specialist agent**, the **seven-view deterministic specialist panel with family-based consensus + master synthesis**, **deterministic phrase routing + focused specialist agents**, the **cached master explanation**, the **deterministic explanation output
 guard**, the **read-only decision diagnostics and dashboard panel**, the **one-pass citation repair**, the **read-only sensitivity gate report**, the **deterministic evidence manifest + citation audit**,
 **historical +1d analog matching**, **official CFTC COT positioning context**, **hidden scheduled-task execution**,
-**daily outcome refresh**, and the **read-only local dashboard with an interactive saved-close chart, evidence-source
-panel, analog panel, and COT panel** are **IMPLEMENTED** (the
+**daily outcome refresh**, the **read-only local dashboard with an interactive saved-close chart, evidence-source
+panel, analog panel, and COT panel**, and **P1a central-bank gold reserves** (`jarvis_ext/intel/`, ADR-062) are **IMPLEMENTED** (the
 registered monitor task keeps its 15-minute heartbeat; both scheduled tasks run through `pythonw.exe`; re-registered
 elevated on 2026-12-08); every item marked **PLANNED** is not built.
 
@@ -121,13 +121,22 @@ jarvis_ext/
   explanations/paths.py  # JARVIS_MASTER_EXPLANATION_PATH + repo-path guard
   explanations/store.py  # atomic save/load of master_explanation.json
   explanations/__init__.py# public cache API
+  intel/types.py         # Provenance/DataState/SourceRef + CbReserves context types
+  intel/errors.py        # IntelError/IntelProviderError/IntelCacheError
+  intel/config.py        # [intel.gold] config loading + validation
+  intel/paths.py         # JARVIS_INTEL_CACHE_DIR + cache path + repo guard
+  intel/store.py         # atomic versioned intel cache save/load
+  intel/gold/cb_reserves.py # keyless IMF IRFCL SDMX provider, parser, states, staleness
+  intel/gold/service.py  # GoldContextService build/cache/refresh composition
+  intel/gold/format.py   # gold context text renderer
+  intel/__init__.py      # public intel API
   tools/market_price.py  # BaseTool -> ToolRegistry "market_price" (injected PriceProvider)
   tools/macro.py         # BaseTool -> ToolRegistry "macro" (injected MacroProvider)
   tools/calendar.py      # BaseTool -> ToolRegistry "economic_calendar" (injected CalendarProvider)
   tools/news.py          # BaseTool -> ToolRegistry "news" (injected NewsProvider)
   tools/technical.py     # BaseTool -> ToolRegistry "technical_analysis" (injected PriceProvider)
   tools/gold_snapshot.py # BaseTool -> ToolRegistry "gold_snapshot" (fetch + build + JSON)
-  __main__.py            # doctor / price / macro / calendar / news / surprises / ta / snapshot / synthesize / explain / route / history / review outcomes / review analytics / review diagnostics / review sensitivity / monitor / dashboard / ask launcher (ask --agent gold|master|technical|usd_rates|events|risk|auto)
+  __main__.py            # doctor / price / macro / calendar / news / surprises / cot / intel gold / ta / snapshot / synthesize / explain / route / history / review outcomes / review analytics / review diagnostics / review sensitivity / monitor / dashboard / ask launcher (ask --agent gold|master|technical|usd_rates|events|risk|auto)
 ```
 
 Planned:
@@ -159,6 +168,7 @@ Provider-independent, one interface each. Primary / fallback:
 | News | RSS/Atom (Fed/BLS/BEA/CNBC/Forexlive) | GDELT (optional); WorldMonitor PLANNED | **IMPLEMENTED** (`news` + snapshot context); deterministic relevance/dedupe plus exact-source provenance and category coverage; context-only, never a veto |
 | Release surprises | biquote public calendar (free, keyless) | none (context-only) | **IMPLEMENTED** (`surprises` + snapshot context); high-impact USD actual/forecast, 72h default, context-only; third-party aggregator, no SLA; provider failure warns rather than blocking the decision |
 | Post-release moves | Twelve Data 15-minute `XAU/USD` bars | none (context-only) | **IMPLEMENTED** (`snapshot/reactions.py` + `surprises --with-reactions`); completed bars only, first completed bar at/after each 30m/2h window, overlap detection, context-only; one extra credit when releases exist |
+| CB gold reserves | IMF IRFCL SDMX 3.0 (keyless) | none (context-only) | **IMPLEMENTED** (`jarvis intel gold` + dashboard cache panel, ADR-062); monthly `IRFCLDT1_IRFCL56V_FTO`, ISO3 holders only, >10,000 t outliers dropped with warning, states/staleness, never a decision input |
 | FedWatch | `cme-fedwatch` (derived from free CME settlement + FRED EFFR) | — | derived, ~5-day history |
 | Geopolitics | WorldMonitor self-host API (on-demand) | — | optional, AGPL, separate service |
 
@@ -428,7 +438,7 @@ payload and reads the cached master explanation; freshness is exact `payload_sha
 labeled with their source snapshot, missing caches show the manual command, and cached model text is escaped. An
 Evidence sources panel shows the citable `[S#]` sources (cached sources when available), a Historical analogs panel
 shows sample size, hit rate, returns, warnings, and the matched outcomes, and a CFTC positioning panel reads the local
-COT cache with report lag, open interest, net positions, weekly changes, and the recent weekly series. Citation badges
+COT cache with report lag, open interest, net positions, weekly changes, and the recent weekly series. A central-bank reserves panel reads only the local IMF IRFCL cache (`jarvis intel gold --refresh --save`), recomputes staleness on read, and shows states, top holders, percent of reserves with the valuation caveat, 12-month movers, source attribution, and warnings; it never fetches or writes. Citation badges
 report known/unknown citations. The outcomes panel shows confidence calibration and context-pattern tables with Wilson
 95% intervals and sample-adequacy badges. A read-only decision-diagnostics panel shows snapshot/bias/confidence counts,
 primary blockers, blockers grouped by bias, ordered gate pass rates, recent diagnostic rows, and warnings; reason and
@@ -451,7 +461,7 @@ llama.cpp CUDA 12.4 build **b12900** at `C:\Users\rmjaw\tools\llama.cpp-cuda`, s
 
 ## 7. Interfaces (IMPLEMENTED v0 subset; remaining PLANNED)
 
-CLI (`python -m jarvis_ext doctor|price|macro|calendar|news|surprises|cot|ta|snapshot|synthesize|explain|route|history|review outcomes|review analytics|review diagnostics|review sensitivity|monitor|dashboard|ask`) + Python SDK implemented; `calendar` returns JSON events, `news` returns recent headlines, `surprises` returns release context, `cot` fetches/caches official CFTC gold positioning context, `snapshot` renders a text briefing by default and `--format json` for machine output, `surprises --with-reactions` adds observed 15-minute moves, `history` is offline, `review outcomes` measures saved snapshots (`--horizons`, `--save`, `--format`, `--json`), `review analytics` is offline/read-only calibration and pattern analysis over stored outcomes (`--horizons`, `--min-samples`, `--symbol`, `--format`, `--json`), `review diagnostics` is offline/read-only blocker and decision-gate analysis over saved snapshots (`--limit`, `--format`, `--json`), and `review sensitivity` adds offline/read-only near-miss classes and parameter threshold headroom over the same history, `monitor run` applies the due gate and builds/saves/alerts once (`--check`, `--force`, `--ignore-budget`), `monitor status` reports schedule/session/due/credit state, alert conditions, and the configured priority routing, `dashboard` serves a read-only loopback UI/API from local state, `synthesize` renders/JSON-prints the deterministic specialist panel for the latest saved snapshot, `explain` asks the local model to explain that snapshot with citable
+CLI (`python -m jarvis_ext doctor|price|macro|calendar|news|surprises|cot|intel gold|ta|snapshot|synthesize|explain|route|history|review outcomes|review analytics|review diagnostics|review sensitivity|monitor|dashboard|ask`) + Python SDK implemented; `intel gold [--refresh] [--save] [--format text|json]` renders context-only IMF IRFCL central-bank reserves from the local cache or a bounded refresh, `calendar` returns JSON events, `news` returns recent headlines, `surprises` returns release context, `cot` fetches/caches official CFTC gold positioning context, `snapshot` renders a text briefing by default and `--format json` for machine output, `surprises --with-reactions` adds observed 15-minute moves, `history` is offline, `review outcomes` measures saved snapshots (`--horizons`, `--save`, `--format`, `--json`), `review analytics` is offline/read-only calibration and pattern analysis over stored outcomes (`--horizons`, `--min-samples`, `--symbol`, `--format`, `--json`), `review diagnostics` is offline/read-only blocker and decision-gate analysis over saved snapshots (`--limit`, `--format`, `--json`), and `review sensitivity` adds offline/read-only near-miss classes and parameter threshold headroom over the same history, `monitor run` applies the due gate and builds/saves/alerts once (`--check`, `--force`, `--ignore-budget`), `monitor status` reports schedule/session/due/credit state, alert conditions, and the configured priority routing, `dashboard` serves a read-only loopback UI/API from local state, `synthesize` renders/JSON-prints the deterministic specialist panel for the latest saved snapshot, `explain` asks the local model to explain that snapshot with citable
 evidence and completed `+1d` analogs and optionally atomically caches the result for the dashboard (`--save`,
 `--question`, `--format`), `route` prints the deterministic agent route without a model call, `ask --agent gold` explains one deterministic Gold Snapshot, `ask --agent master` explains
 the snapshot plus its specialist synthesis, evidence sources, and analog context when supplied, `ask --agent technical|usd_rates|events|risk` explains only that agent's selected views, and `ask --agent auto` routes the query through the same deterministic router, while the
@@ -468,7 +478,8 @@ the snapshot plus its specialist synthesis, evidence sources, and analog context
 `PROPOSAL`: `FEATURES.md`, `REFERENCE_ANALYSIS.md`, and `DESIGN.md` record ideas from `ref/OpenUltron-main` and `ref/worldmonitor-main`. P0 is implemented; P1-P3 remain proposals.
 
 - P0 dashboard security (IMPLEMENTED, ADR-061): shared redaction (`jarvis_ext/security/redaction.py`), loopback-only Host/Origin validation (`hostguard.py`), `403` before routing, and existing CSP/nosniff/frame/referrer headers. No token auth, CORS, LAN bind, or new dependency.
-- P1 gold intelligence: central-bank reserves (IMF IRFCL SDMX), ETF flows (SPDR GLD archive, terms pending), cross-currency gold context, and deterministic drivers. Context-only.
+- P1a central-bank reserves (IMPLEMENTED, ADR-062): keyless IMF IRFCL SDMX provider, explicit provenance/states, atomic local cache, `jarvis intel gold`, and read-only dashboard panel. Context-only.
+- P1b+ gold intelligence (PLANNED): ETF flows (SPDR GLD archive, terms pending), cross-currency gold context, and deterministic drivers. Context-only.
 - P2 forecast journal: fixed-rule forecasts saved for later outcome review, never fed back into bias or confidence automatically.
 - P3 signal convergence and optional companion seam: read-only explanatory convergence; voice/desktop remains out of scope.
 - WorldMonitor remains AGPL-3.0-only and clean-room only. OpenUltron reuse requires Apache-2.0 notices. See ADR-060.

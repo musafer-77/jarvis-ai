@@ -306,6 +306,89 @@ def _cmd_cot(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_intel_gold(args: argparse.Namespace) -> int:
+    from jarvis_ext.intel.config import load_intel_gold_config
+    from jarvis_ext.intel.errors import IntelCacheError, IntelError
+    from jarvis_ext.intel.gold import (
+        GoldContextService,
+        ImfIrfclProvider,
+        render_gold_text,
+    )
+    from jarvis_ext.intel.paths import default_cb_reserves_cache_path
+    from jarvis_ext.intel.store import save_cb_reserves
+    from jarvis_ext.intel.types import DataState
+
+    if args.save and not args.refresh:
+        print("error: --save requires --refresh.", file=sys.stderr)
+        return 1
+    try:
+        config = load_intel_gold_config(_config_path())
+    except ValueError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
+    if not (config.enabled and config.cb_reserves):
+        print(
+            "error: [intel.gold] is disabled in configuration.",
+            file=sys.stderr,
+        )
+        return 1
+    provider = None
+    saved_path = None
+    try:
+        cache_path = default_cb_reserves_cache_path(config.cache_dir)
+        if args.refresh:
+            provider = ImfIrfclProvider(
+                timeout_seconds=config.timeout_seconds,
+                max_response_bytes=config.max_response_bytes,
+                stale_after_days=config.stale_after_days,
+            )
+        service = GoldContextService(
+            provider=provider,
+            cb_reserves_path=cache_path,
+            stale_after_days=config.stale_after_days,
+        )
+        report = service.build(refresh=args.refresh)
+    except (IntelCacheError, IntelError, ValueError) as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
+    finally:
+        if provider is not None:
+            provider.close()
+    section = report.cb_reserves
+    if section is None:
+        print(
+            "error: no cached central-bank reserves; run "
+            "`jarvis intel gold --refresh --save` first.",
+            file=sys.stderr,
+        )
+        return 1
+    if section.state is DataState.ERROR:
+        message = (
+            section.warnings[0]
+            if section.warnings
+            else "IMF IRFCL is unavailable."
+        )
+        print(f"error: {message}", file=sys.stderr)
+        return 1
+    if args.save:
+        try:
+            saved_path = save_cb_reserves(section, cache_path)
+        except IntelCacheError as exc:
+            print(f"error: {exc}", file=sys.stderr)
+            return 1
+        print(
+            f"saved central-bank reserves to {saved_path}",
+            file=sys.stderr,
+        )
+    if args.format == "json":
+        payload = report.to_dict()
+        payload["saved_path"] = str(saved_path) if saved_path else None
+        print(json.dumps(payload, ensure_ascii=True, indent=2, default=str))
+    else:
+        print(render_gold_text(report), end="")
+    return 0
+
+
 def _cmd_ta(args: argparse.Namespace) -> int:
     from jarvis_ext.data import get_price_provider
     from jarvis_ext.tools.technical import TechnicalAnalysisTool
@@ -1246,6 +1329,31 @@ def main(argv: list[str] | None = None) -> int:
         "--format", choices=["text", "json"], default="text"
     )
     cot.set_defaults(func=_cmd_cot)
+
+    intel = sub.add_parser(
+        "intel", help="Read-only gold intelligence context"
+    )
+    intel_sub = intel.add_subparsers(dest="intel_command", required=True)
+    intel_gold = intel_sub.add_parser(
+        "gold", help="IMF IRFCL central-bank gold reserves context"
+    )
+    intel_gold.add_argument(
+        "--refresh",
+        action="store_true",
+        help="Fetch the official IMF IRFCL series.",
+    )
+    intel_gold.add_argument(
+        "--save",
+        action="store_true",
+        help=(
+            "Atomically cache refreshed reserves for the read-only "
+            "dashboard (requires --refresh)."
+        ),
+    )
+    intel_gold.add_argument(
+        "--format", choices=["text", "json"], default="text"
+    )
+    intel_gold.set_defaults(func=_cmd_intel_gold)
 
     ta = sub.add_parser("ta", help="Run deterministic technical analysis")
     ta.add_argument("symbol")

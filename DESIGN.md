@@ -1,10 +1,10 @@
 # DESIGN - Reference-Informed Integration Design
 
-Status: **PROPOSAL**, except P0 (security hardening), which is **IMPLEMENTED**
-(ADR-061). This document designs what JARVIS could adopt from
-`ref/OpenUltron-main` and `ref/worldmonitor-main`. Nothing else here is
-implemented unless marked `IMPLEMENTED`. The current code remains the source of
-truth.
+Status: **PROPOSAL**, except P0 (security hardening) and P1a (central-bank
+reserves), which are **IMPLEMENTED** (ADR-061, ADR-062). This document designs
+what JARVIS could adopt from `ref/OpenUltron-main` and `ref/worldmonitor-main`.
+Nothing else here is implemented unless marked `IMPLEMENTED`. The current code
+remains the source of truth.
 
 Companion documents: `FEATURES.md` (inventory/verdicts) and
 `REFERENCE_ANALYSIS.md` (architecture/licensing/evidence).
@@ -196,16 +196,20 @@ states. This is a new package; it does not replace existing `data/` adapters.
 ```text
 jarvis_ext/intel/
   __init__.py
-  types.py              # Provenance, DataState, SourceRef, context dataclasses
+  types.py              # Provenance, DataState, SourceRef, context dataclasses (IMPLEMENTED)
+  errors.py             # IntelError / IntelProviderError / IntelCacheError (IMPLEMENTED)
+  config.py             # [intel.gold] config loading + validation (IMPLEMENTED)
+  paths.py              # cache dir/path resolution + repo guard (IMPLEMENTED)
+  store.py              # atomic versioned JSON cache save/load (IMPLEMENTED)
   gold/
     __init__.py
-    service.py          # GoldContextService aggregator
-    cb_reserves.py      # IMF IRFCL SDMX provider
-    cross_currency.py   # daily XAU crosses
-    drivers.py          # 30-day correlations
-    etf_flows.py        # SPDR archive (gated)
-    physical_premium.py # SGE premium (gated)
-    format.py           # text/JSON rendering
+    service.py          # GoldContextService aggregator (IMPLEMENTED)
+    cb_reserves.py      # IMF IRFCL SDMX provider (IMPLEMENTED, ADR-062)
+    format.py           # text rendering (IMPLEMENTED)
+    cross_currency.py   # daily XAU crosses (PLANNED)
+    drivers.py          # 30-day correlations (PLANNED)
+    etf_flows.py        # SPDR archive (gated, PLANNED)
+    physical_premium.py # SGE premium (gated, PLANNED)
 ```
 
 #### Shared types
@@ -248,21 +252,34 @@ Rules: non-ok sections omit numbers; never substitute zero; each section carries
 its own state/provenance; the report itself can be `ok` while individual
 sections are missing.
 
-#### `cb_reserves.py` - IMF IRFCL
+#### `cb_reserves.py` - IMF IRFCL (IMPLEMENTED, ADR-062)
 
-- Endpoint family: IMF SDMX 3.0 `IMF.STA/IRFCL` dataflow, monthly frequency.
-- Preferred indicator: `IRFCLDT1_IRFCL56_FTO` (fine troy ounces); fall back to
-  bullion-only/unallocated or USD only with an explicit warning.
-- Parse SDMX XML/JSON with stdlib (`xml.etree.ElementTree` or `json`), bounded
-  response size.
-- Convert troy ounces to tonnes with `32,150.7466 oz/t`; preserve the original
-  value and unit in provenance.
-- Normalize periods; reject invalid country/group codes; expose top holders,
-  12-month buyers/sellers and percent of reserves only when data supports it.
-- State: `stale` when the monthly print exceeds a configurable age (default 45
-  days); `insufficient_history` when fewer than 12 months are available.
-- Optional `IMF_API_KEY`; keyless is the default. No key in logs/config.
-- Cache under `%LOCALAPPDATA%\JARVIS\intel\` (or an env override); daily refresh.
+- Endpoint family: keyless IMF SDMX 3.0 `IMF.STA/IRFCL` dataflow, monthly
+  frequency, `S1XS1311` sector, query `c[TIME_PERIOD]=ge:YYYY-MM`.
+- Indicator: `IRFCLDT1_IRFCL56V_FTO` (fine troy ounces). USD pairs:
+  `IRFCLDT1_IRFCL56_USD` (gold value) and `IRFCLDT1_IRFCL65_USD` (total
+  reserves) in the same request for approximate percent-of-reserves.
+- Parse bounded JSON with stdlib; validate series/observation dimensions,
+  ignore unknown sectors/indicators and non-ISO3 aggregates (`EZB`, `G163`,
+  `WBG`), and drop individual holder observations above 10,000 t with a warning
+  naming the excluded codes (live AGO/BRA outliers).
+- Convert fine troy ounces to tonnes with `32,150.7466 oz/t`; preserve the
+  indicator, source URL, retrieval time, and methodology version.
+- Expose up to 10 top holders, 12-month buyers/sellers (baseline at least 12
+  months earlier with a 2-month lag tolerance), and percent of reserves only
+  when data supports it, with the IMF valuation-convention caveat.
+- States: `ok`; `stale` when the monthly print exceeds `stale_after_days`
+  (default 45) past month end, recomputed on read; `insufficient_history` when
+  fewer than 12 distinct months are available (numbers omitted); `missing`;
+  `error` with a safe redacted message and no numbers. Never substitute zero.
+- Cache under `%LOCALAPPDATA%\JARVIS\intel\cb_reserves.json` (atomic write,
+  `JARVIS_INTEL_CACHE_DIR` or optional `[intel.gold] cache_dir` override,
+  repo-local paths rejected); refuse to save `error`.
+- Attribution and terms: IMF Copyright & Usage (effective 2024-10-11) permits
+  reuse with attribution; automated bulk download/commercial reuse needs
+  permission. JARVIS makes one bounded request, caches locally, and never
+  redistributes (accepted context-only risk, ADR-062).
+- Context only; no key required.
 
 Interface:
 
@@ -491,17 +508,27 @@ Composite only when both metals are `ok`.
 
 Proposed `config/jarvis.toml` additions (all default-off or safe defaults):
 
+Implemented for P1a (`[intel.gold]` in `config/jarvis.toml` and
+`config/jarvis.bonsai.toml`):
+
 ```toml
 [intel.gold]
 enabled = true
-cache_dir = ""                 # empty -> %LOCALAPPDATA%/JARVIS/intel
 cb_reserves = true
+timeout_seconds = 20
+max_response_bytes = 2000000
+stale_after_days = 45
+# cache_dir is optional; unset -> %LOCALAPPDATA%/JARVIS/intel
+```
+
+Remaining proposed additions (not implemented):
+
+```toml
+[intel.gold]
 cross_currency = true
 drivers = true
 etf_flows = false              # enable only after terms review
 physical_premium = false       # enable only after terms review
-timeout_seconds = 20
-max_response_bytes = 2000000
 
 [security]
 redact_external_text = true
@@ -553,6 +580,9 @@ Zero-cost policy:
 
 - Each adapter records source URL, retrieval time, license/terms note and a drop
   rule.
+- IMF IRFCL: attribution with reuse; automated bulk download/commercial reuse
+  needs permission, so JARVIS makes one bounded context request, caches locally,
+  and never redistributes. Drop rules are recorded in ADR-062.
 - Unverified terms remain `UNRESOLVED QUESTION` and the adapter stays disabled.
 
 ---
@@ -571,17 +601,19 @@ Acceptance:
 - Existing dashboard tests plus new security tests pass.
 - No new dependency.
 
-### P1a - Central-bank reserves
+### P1a - Central-bank reserves (IMPLEMENTED, ADR-062)
 
 Scope: IMF IRFCL provider, cache, CLI, dashboard section.
 
-Acceptance:
+Acceptance (met):
 
-- Fixture parser handles valid/malformed/oversized SDMX.
-- Troy-ounce conversion verified.
+- Fixture parser handles valid/malformed/oversized SDMX; live keyless pull
+  verified on 2026-12-17 (2026-11: 30,870.30 t, 78 holders, USA 8,133.53 t).
+- Troy-ounce conversion verified; implausible per-holder values above 10,000 t
+  are dropped with a warning.
 - `ok/stale/missing/insufficient_history/error` states tested.
-- Keyless run works; optional key does not leak.
-- No decision-path change.
+- Keyless run works; no key is stored or logged.
+- No decision-path change; dashboard reads only the local cache.
 
 ### P1b - Cross-currency and drivers
 
@@ -678,7 +710,8 @@ Acceptance:
 Open questions:
 
 1. SGE and SPDR terms/automated access.
-2. IMF SDMX rate limits/attribution.
+2. IMF SDMX rate limits/attribution (resolved in ADR-062: keyless, attributed,
+   one bounded request, accepted context-only risk with a drop rule).
 3. Whether JARVIS needs a root `LICENSE`/`NOTICE` before Apache reuse.
 4. Whether companion voice is in scope after P2.
 5. Whether gold context should ever join the snapshot payload (and if so, as a
@@ -690,7 +723,8 @@ ADRs:
   notices; WorldMonitor clean-room only.
 - **ADR-061** (implemented): dashboard Host/Origin policy and shared redaction.
   No token auth, CORS, LAN bind, or new dependency.
-- Future ADR: gold context provider and provenance contract.
+- **ADR-062** (implemented): IMF IRFCL central-bank reserves provider,
+  provenance/states, local cache, CLI, and dashboard panel; context only.
 - Future ADR: forecast journal and resolution rules.
 - Future ADR: companion approval/voice scope.
 
@@ -699,7 +733,7 @@ ADRs:
 ## 12. Implementation checklist
 
 - [x] P0 security package + dashboard guard + tests (ADR-061).
-- [ ] P1a IMF IRFCL provider + cache + CLI + dashboard.
+- [x] P1a IMF IRFCL provider + cache + CLI + dashboard (ADR-062).
 - [ ] P1b cross-currency + drivers.
 - [ ] P1c ETF flows after terms gate.
 - [ ] P1d physical premium after terms gate.
