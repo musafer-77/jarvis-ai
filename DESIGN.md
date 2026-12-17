@@ -315,8 +315,8 @@ class CbReservesProvider(Protocol):
 #### `etf_flows.py` (gated)
 
 - Source: SPDR Gold Shares historical archive (new XLSX API), daily.
-- Gate: terms/automated-access review must complete before enabling.
-- Parser: stdlib `zipfile` + `xml.etree` for one sheet; cap compressed and
+- Gate: **BLOCKED (ADR-064)**. SPDR's Terms and Conditions permit save/display/print only for personal, non-commercial use and prohibit copying, transmission, display, derivative works, and non-navigational access/monitoring without prior written authorization from World Gold Trust Services (`sprdgoldshares@gold.org`). The XLSX endpoint is not a documented public API. Do not implement or scrape until written authorization is recorded.
+- If authorized, parser: stdlib `zipfile` + `xml.etree` for one sheet; cap compressed and
   uncompressed bytes; reject macros/extra sheets; parse only date, NAV, tonnes,
   AUM.
 - Cache daily; retain a bounded history (for example 90 days) for changes and
@@ -328,16 +328,15 @@ class CbReservesProvider(Protocol):
 #### `physical_premium.py` (gated)
 
 - Source: Shanghai Gold Exchange benchmark page vs COMEX; daily.
-- Gate: SGE terms/automated-access review must complete before enabling.
-- Parser: bounded HTML parser; accept only the documented benchmark table; keep
+- Gate: **UNAVAILABLE UNDER CURRENT ZERO-COST CONSTRAINT (ADR-064)**. SGE's Licensed Market Data Distributors page states historical and delayed market data are licensed products and that without permission from SGE or its information company no institution or individual may disseminate, operate, or use SGE trading information. Do not scrape or implement.
+- If a free licensed source appears, parser: bounded HTML parser; accept only the documented benchmark table; keep
   source URL, print date and contract.
 - Normalization: trailing window of 250 points, minimum 60; median/MAD robust
   z-score; absolute + relative regime with magnitude floor; explicit states;
   composite 70/30 gold/silver; trend by observation count; optional transition
   report.
 - Default `enabled = false`; no retries that could look abusive.
-- If the gate is not cleared, the design supports manual CSV import instead of
-  scraping.
+- If a source gate is not cleared, do not ship a scraper; only a manually supplied local file could be considered after a separate terms decision.
 
 #### `service.py`
 
@@ -641,28 +640,28 @@ silver), service cache/CLI/dashboard panels, and the daily-review launcher hook.
 `jarvis intel gold --refresh --save` is the daily refresh command and does not
 write monitor state or credits.
 
-### P1c - ETF flows (gated)
+### P1c - ETF flows (gated; BLOCKED, ADR-064)
 
-Scope: SPDR archive parser and cache, disabled by default.
+Scope: SPDR archive parser and cache, disabled by default. Terms review on 2026-12-17 found SPDR prohibits automated access and derivative use without prior written authorization; no code is approved.
 
 Acceptance:
 
-- Terms review recorded before enabling.
+- Written SPDR authorization recorded before enabling (currently not obtained).
 - Bounded XLSX parser; zip-bomb/size tests.
 - 90-day change/sparkline deterministic.
 - Stale/missing states; no retries that could be abusive.
 
-### P1d - Physical premium (gated)
+### P1d - Physical premium (gated; UNAVAILABLE UNDER CURRENT ZERO-COST CONSTRAINT, ADR-064)
 
-Scope: SGE provider and divergence methodology, disabled by default.
+Scope: SGE provider and divergence methodology, disabled by default. Terms review on 2026-12-17 found SGE historical/delayed benchmark data requires a license; no code is approved.
 
 Acceptance:
 
-- Terms review recorded before enabling.
+- Free licensed source confirmed before enabling (currently none).
 - Bounded parser; print-date/source provenance.
 - Robust z/percentile/regime/state tests with synthetic fixtures.
 - Composite fails closed if either metal is not `ok`.
-- Manual-import fallback exists.
+- Manual-import fallback requires its own terms decision.
 
 ### P2 - Forecast journal and convergence
 
@@ -724,7 +723,9 @@ Acceptance:
 
 Open questions:
 
-1. SGE and SPDR terms/automated access.
+1. SGE and SPDR terms/automated access (resolved/blocked in ADR-064: SPDR
+   written authorization required; SGE requires a license and is unavailable
+   under the zero-cost constraint).
 2. IMF SDMX rate limits/attribution (resolved in ADR-062: keyless, attributed,
    one bounded request, accepted context-only risk with a drop rule).
 3. Whether JARVIS needs a root `LICENSE`/`NOTICE` before Apache reuse.
@@ -742,6 +743,9 @@ ADRs:
   provenance/states, local cache, CLI, and dashboard panel; context only.
 - **ADR-063** (implemented): ECB EXR cross-currency gold and deterministic
   market-driver correlations; daily review refresh; context only.
+- **ADR-064** (docs-only gate): SPDR ETF flows blocked pending written
+  authorization; SGE physical premium unavailable under the zero-cost
+  constraint.
 - Future ADR: forecast journal and resolution rules.
 - Future ADR: companion approval/voice scope.
 
@@ -752,8 +756,8 @@ ADRs:
 - [x] P0 security package + dashboard guard + tests (ADR-061).
 - [x] P1a IMF IRFCL provider + cache + CLI + dashboard (ADR-062).
 - [x] P1b cross-currency + drivers (ADR-063).
-- [ ] P1c ETF flows after terms gate.
-- [ ] P1d physical premium after terms gate.
+- [ ] P1c ETF flows after terms gate (BLOCKED pending written SPDR authorization, ADR-064).
+- [ ] P1d physical premium after terms gate (UNAVAILABLE UNDER CURRENT ZERO-COST CONSTRAINT, ADR-064).
 - [ ] P2 forecast journal + convergence.
 - [ ] P3 companion approvals/voice (optional).
 - [ ] Update `PROGRESS.md`, `TODO.md`, `HANDOFF.md`, `CHANGELOG.md`,

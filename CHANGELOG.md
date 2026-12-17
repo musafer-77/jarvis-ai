@@ -4,6 +4,11 @@ Append-only. Newest under "Unreleased".
 
 ## Unreleased
 
+### 2026-12-17 - Gate P1c/P1d gold-intel sources on terms (ADR-064, docs-only)
+- Verified SPDR Gold Shares Terms and Conditions: save/display/print only for personal non-commercial use; copying, transmission, display, derivative works, and non-navigational access/monitoring require prior written WGTS authorization. The XLSX historical-archive endpoint is not a documented public API.
+- Verified SGE market-data licensing: historical and delayed market data are licensed products and may not be disseminated, operated, or used without permission from SGE or its information company.
+- Recorded P1c ETF flows as BLOCKED pending written SPDR authorization and P1d physical premium as UNAVAILABLE UNDER CURRENT ZERO-COST CONSTRAINT. No adapter, scraper, mirror, dependency, config, or network fetch was added. Updated `RESEARCH.md` §21, `OPEN_QUESTIONS.md` #23/#24/#26, `DESIGN.md`, `FEATURES.md`, `REFERENCE_ANALYSIS.md`, `PROGRESS.md`, `TODO.md`, and `HANDOFF.md`. P1b commit `4293c6c` remains verified at 719 tests; scheduled review-task re-registration is still required.
+
 ### 2026-12-17 - Add context-only cross-currency gold and deterministic drivers (ADR-063)
 - Added `jarvis_ext/intel/gold/cross_currency.py`: keyless ECB EXR daily reference rates (`USD+GBP+JPY+CNY+INR+CHF` per EUR) joined to the latest common gold/FX date, positive/finite validation, `XAU/C = XAU/USD * (R_C / R_USD)` conversion for EUR/GBP/JPY/CNY/INR/CHF, 3-calendar-day FX staleness recomputed on read, and ECB attribution with values labeled JARVIS calculations. Mismatched gold/FX dates are never paired.
 - Added `jarvis_ext/intel/gold/drivers.py`: deterministic Pearson correlations over 30 paired daily percent-change returns (31 common closes) for DXY proxy, US10Y, WTI, S&P 500 proxy, and optional silver; fewer than 30 pairs is `insufficient_history` with numbers omitted, and zero-variance series report an `error` instead of a fabricated zero.

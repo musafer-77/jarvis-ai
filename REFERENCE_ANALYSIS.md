@@ -474,8 +474,8 @@ Weaknesses:
 | Gold intelligence capability checklist | `ADOPT` as requirements | Independent Python providers. |
 | IMF IRFCL CB reserves | `ADAPT` | Primary source, keyless SDMX. |
 | Cross-currency gold / drivers | `ADAPT` | Cheap, deterministic, existing providers. |
-| ETF flows | `ADAPT` after terms | SPDR XLSX parser is bounded but terms unclear. |
-| Physical divergence methodology | `ADAPT` after terms | Strong method, unresolved SGE access. |
+| ETF flows | GATED (blocked, ADR-064) | SPDR terms require written authorization for automated/derived use. |
+| Physical divergence methodology | UNAVAILABLE (ADR-064) | SGE historical/delayed data requires a license; no free source. |
 | CII / supply vulnerability | `REFERENCE`/`DEFER` | Heavy data, editorial weights. |
 | Signal convergence | `ADAPT` small subset | Deterministic context report, no streaming. |
 | Forecast journal/scorecard | `ADOPT` discipline | Extend existing outcome review. |
@@ -508,8 +508,8 @@ Weaknesses:
 | Adopt pattern | Approval tiers | Apache code/pattern; only future side effects | Design now, enable later |
 | Adapt | IMF IRFCL provider | Primary public data; clean-room parser | P1 |
 | Adapt | Cross-currency gold/drivers | Existing providers; deterministic math | P1 |
-| Adapt | ETF flows | SPDR archive; terms review required | P1 gated |
-| Adapt | Physical premium | SGE; terms review required | P1 gated |
+| Adapt | ETF flows | Blocked: SPDR written authorization required (ADR-064) | P1 gated |
+| Physical premium | Blocked: SGE license required; unavailable under zero-cost (ADR-064) | P1 gated |
 | Adapt | Forecast journal | Extend existing review; clean-room | P2 |
 | Adapt | Signal convergence | Small deterministic subset | P2 |
 | Reference | CII/supply vulnerability | Methodology only | Later |
