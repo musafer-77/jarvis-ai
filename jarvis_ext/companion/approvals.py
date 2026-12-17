@@ -217,7 +217,12 @@ def _reject_repo_path(path: Path) -> Path:
 
 class ApprovalStore:
     def __init__(self, path: str | Path) -> None:
-        self.path = Path(path)
+        raw = Path(path)
+        if str(raw) == ":memory:":
+            raise CompanionError(
+                "companion database must be a file path, not :memory:."
+            )
+        self.path = _reject_repo_path(raw)
 
     def create(
         self,
@@ -349,9 +354,14 @@ class ApprovalStore:
                 if (
                     remember.permission_key != existing.permission_key
                     or remember.action_type != existing.action_type
+                    or remember.tier != existing.tier
                 ):
                     raise CompanionError(
                         "remembered permission does not match the action."
+                    )
+                if existing.tier not in ("low", "medium"):
+                    raise CompanionError(
+                        "only low and medium tier actions can be remembered."
                     )
             cursor = conn.execute(
                 "UPDATE approval_actions SET status = ?, decided_at = ? "
@@ -394,7 +404,7 @@ class ApprovalStore:
 
         return self._write(operation)
 
-    def claim(
+    def _claim(
         self,
         action_id: int,
         *,
@@ -477,7 +487,7 @@ class ApprovalStore:
         now: datetime,
     ) -> bool:
         key = validate_permission_key(permission_key)
-        if str(self.path) != ":memory:" and not self.path.exists():
+        if not self.path.exists():
             return False
         current = _normalize_time(now)
         now_text = _format_time(current)
@@ -553,7 +563,7 @@ class ApprovalStore:
         query: str,
         params: tuple[object, ...],
     ) -> list[sqlite3.Row]:
-        if str(self.path) != ":memory:" and not self.path.exists():
+        if not self.path.exists():
             return []
         try:
             with db.connection(self.path, write=False) as conn:
@@ -600,7 +610,6 @@ class CompanionService:
     def submit(self, request: ActionRequest) -> ApprovalSubmission:
         if not isinstance(request, ActionRequest):
             raise ValueError("companion submit requires an ActionRequest.")
-        _sanitize_action(request)
         decision = self.policy.evaluate(request)
         if decision.outcome == "ask" and decision.tier in (
             "low",
@@ -609,6 +618,9 @@ class CompanionService:
             memory = self._store.get_permission(request.permission_key)
             if memory is not None:
                 decision = self.policy.evaluate(request, memory=memory)
+        if decision.outcome == "deny":
+            return ApprovalSubmission(decision=decision)
+        _sanitize_action(request)
         if decision.outcome != "ask":
             return ApprovalSubmission(decision=decision)
         if decision.tier is None:
@@ -709,7 +721,7 @@ class CompanionService:
             raise CompanionError(
                 f"action cannot be claimed: {current.reason}"
             )
-        return self._store.claim(action_id, now=now)
+        return self._store._claim(action_id, now=now)
 
     def pending(
         self,
@@ -738,10 +750,7 @@ class CompanionService:
         return CompanionStatus(
             enabled=self.config.enabled,
             voice=bool(self.config.enabled and self.config.voice),
-            database_present=(
-                str(self._store.path) == ":memory:"
-                or self._store.path.exists()
-            ),
+            database_present=self._store.path.exists(),
             pending=counts.get("pending", 0),
             approved=counts.get("approved", 0),
             executed=counts.get("executed", 0),

@@ -487,6 +487,78 @@ def test_redaction_bounds_and_audit(
         )
 
 
+def test_denied_requests_skip_payload_sanitization(
+    tmp_path: Path,
+) -> None:
+    path = tmp_path / "companion.sqlite3"
+    oversized = _request(
+        summary="Too large",
+        payload={"blob": "x" * (MAX_PAYLOAD_BYTES + 1)},
+    )
+    disabled = CompanionService(
+        _config(enabled=False),
+        store=ApprovalStore(path),
+        now=FakeClock(),
+    )
+    assert disabled.submit(oversized).decision.outcome == "deny"
+    assert not path.exists()
+
+    service = CompanionService(
+        _config(),
+        store=ApprovalStore(path),
+        now=FakeClock(),
+    )
+    unlisted = service.submit(
+        _request(
+            "unknown",
+            key="unknown:one",
+            payload={"value": float("nan")},
+        )
+    )
+    assert unlisted.decision.outcome == "deny"
+    assert not path.exists()
+
+
+def test_decide_rejects_mismatched_or_high_tier_memory(
+    tmp_path: Path,
+) -> None:
+    clock = FakeClock()
+    store = ApprovalStore(tmp_path / "companion.sqlite3")
+    service = CompanionService(_config(), store=store, now=clock)
+    action = service.submit(_request()).action
+    assert action is not None
+    mismatched = PermissionMemory(
+        permission_key="draft_message:digest",
+        action_type="draft_message",
+        tier="medium",
+        decision="allow",
+        updated_at="2026-12-17T08:00:00+00:00",
+    )
+    with pytest.raises(CompanionError, match="does not match"):
+        store.decide(
+            action.id,
+            decision="approved",
+            remember=mismatched,
+            now=clock.value,
+        )
+    high = service.submit(_request("deploy", key="deploy:prod")).action
+    assert high is not None
+    high_memory = PermissionMemory(
+        permission_key="deploy:prod",
+        action_type="deploy",
+        tier="high",
+        decision="allow",
+        updated_at="2026-12-17T08:00:00+00:00",
+    )
+    with pytest.raises(CompanionError, match="low and medium"):
+        store.decide(
+            high.id,
+            decision="approved",
+            remember=high_memory,
+            now=clock.value,
+        )
+
+
 def test_default_companion_path_rejects_repository(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
@@ -497,6 +569,10 @@ def test_default_companion_path_rejects_repository(
     repo_path = Path(__file__).resolve().parents[1] / "companion.sqlite3"
     with pytest.raises(CompanionError, match="repository"):
         default_companion_path(repo_path)
+    with pytest.raises(CompanionError, match="repository"):
+        ApprovalStore(repo_path)
+    with pytest.raises(CompanionError, match="memory"):
+        ApprovalStore(":memory:")
 
 
 def test_format_renderers_are_safe_for_unknown_status() -> None:
@@ -658,7 +734,11 @@ class FakeRunner:
         )
 
 
-def test_local_voice_redacts_text_over_stdin_and_reports_errors() -> None:
+def test_local_voice_redacts_text_over_stdin_and_reports_errors(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.delenv("JARVIS_COMPANION_TTS_VOICE", raising=False)
+    monkeypatch.delenv("JARVIS_COMPANION_TTS_RATE", raising=False)
     disabled = LocalVoice(CompanionConfig())
     with pytest.raises(VoiceError, match="disabled"):
         disabled.speak("hello")
@@ -693,6 +773,28 @@ def test_local_voice_redacts_text_over_stdin_and_reports_errors() -> None:
     assert env["JARVIS_COMPANION_TTS_VOICE"] == "Microsoft Zira Desktop"
     assert env["JARVIS_COMPANION_TTS_RATE"] == "-3"
     assert kwargs["timeout"] == 30.0
+
+    monkeypatch.setenv(
+        "JARVIS_COMPANION_TTS_VOICE", "Microsoft David Desktop"
+    )
+    monkeypatch.setenv("JARVIS_COMPANION_TTS_RATE", "4")
+    override_runner = FakeRunner()
+    LocalVoice(config, runner=override_runner).speak("Override")
+    _, override_kwargs = override_runner.calls[0]
+    override_env = override_kwargs["env"]
+    assert isinstance(override_env, dict)
+    assert override_env["JARVIS_COMPANION_TTS_VOICE"] == (
+        "Microsoft David Desktop"
+    )
+    assert override_env["JARVIS_COMPANION_TTS_RATE"] == "4"
+
+    monkeypatch.setenv("JARVIS_COMPANION_TTS_RATE", "11")
+    with pytest.raises(VoiceError, match="between -10 and 10"):
+        LocalVoice(config, runner=FakeRunner()).speak("Bad rate")
+    monkeypatch.setenv("JARVIS_COMPANION_TTS_RATE", "fast")
+    with pytest.raises(VoiceError, match="between -10 and 10"):
+        LocalVoice(config, runner=FakeRunner()).speak("Bad rate")
+    monkeypatch.delenv("JARVIS_COMPANION_TTS_RATE")
 
     with pytest.raises(VoiceError, match="empty"):
         voice.speak("   ")

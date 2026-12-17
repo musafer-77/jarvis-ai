@@ -91,8 +91,26 @@ class LocalVoice:
             _SAPI_SCRIPT,
         ]
         env = os.environ.copy()
-        env["JARVIS_COMPANION_TTS_VOICE"] = self.config.tts_voice
-        env["JARVIS_COMPANION_TTS_RATE"] = str(self.config.tts_rate)
+        voice = (
+            os.environ.get("JARVIS_COMPANION_TTS_VOICE", "").strip()
+            or self.config.tts_voice
+        )
+        rate_text = os.environ.get("JARVIS_COMPANION_TTS_RATE", "").strip()
+        if rate_text:
+            try:
+                rate = int(rate_text)
+            except ValueError as exc:
+                raise VoiceError(
+                    "local speech rate must be an integer between -10 and 10."
+                ) from exc
+            if not -10 <= rate <= 10:
+                raise VoiceError(
+                    "local speech rate must be an integer between -10 and 10."
+                )
+        else:
+            rate = self.config.tts_rate
+        env["JARVIS_COMPANION_TTS_VOICE"] = voice
+        env["JARVIS_COMPANION_TTS_RATE"] = str(rate)
         kwargs: dict[str, object] = {
             "input": cleaned.encode("utf-8"),
             "stdout": subprocess.PIPE,

@@ -453,8 +453,8 @@ jarvis_ext/companion/
 
 - Approval tiers: trivial/low/medium/high; high always asks and ignores memory.
 - Any action requires companion enabled + an explicit allowlist entry and a policy check.
-- Remembered allow/deny applies only to low/medium; approval claim is atomic and revalidates.
-- Pending actions expire after 24h; audit events are append-only; payloads/summaries are redacted and bounded.
+- Remembered allow/deny applies only to low/medium; `CompanionService.claim` revalidates enabled + allowlist before the store's internal atomic single-use claim.
+- Pending and approved actions expire 24h after creation; audit events are append-only; payloads/summaries are redacted and bounded.
 - Local offline TTS uses built-in Windows SAPI (`System.Speech`) and is the only voice path; STT, online TTS, and Telegram voice are deferred.
 - No PC/browser control, no cloud router, no file mutation, no executor.
 - No new dependencies; no OpenUltron code was copied for this slice.

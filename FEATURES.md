@@ -181,7 +181,7 @@ history, outcome review, alerts, monitor scheduling and a read-only dashboard.
 
 ### P3 - companion approvals/policy + local TTS (IMPLEMENTED, ADR-067; executors/STT/online voice deferred)
 
-- [x] Default-off approval store, four-tier policy, allowlist, permission memory, lazy expiry, single-use atomic claims, append-only audit, and recursive redaction (`jarvis_ext/companion/`).
+- [x] Default-off approval store, four-tier policy, allowlist, permission memory, lazy expiry for pending/approved actions, `CompanionService.claim` revalidation before the internal atomic store claim, append-only audit, recursive redaction, and repo-path/`:memory:` guards (`jarvis_ext/companion/`).
 - [x] Offline local Windows SAPI TTS behind `enabled + voice`, no new dependency; `jarvis companion` CLI.
 - [ ] STT, online/Edge TTS, Telegram voice, any executor, PC/browser control, cloud router, or orb/HUD remain deferred/out of scope.
 
