@@ -9,7 +9,10 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from jarvis_ext.intel.errors import IntelCacheError
-from jarvis_ext.intel.paths import default_cb_reserves_cache_path
+from jarvis_ext.intel.paths import (
+    default_cb_reserves_cache_path,
+    reject_repo_path,
+)
 from jarvis_ext.intel.types import (
     INTEL_CACHE_VERSION,
     CbReserves,
@@ -102,7 +105,7 @@ def _resolve_path(path: str | Path | None) -> Path:
         return default_cb_reserves_cache_path()
     if not str(path).strip():
         raise IntelCacheError("Intel cache path must not be empty.")
-    return Path(path).expanduser().resolve()
+    return reject_repo_path(Path(path).expanduser())
 
 
 __all__ = [

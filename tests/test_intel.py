@@ -647,6 +647,10 @@ def test_cache_paths_resolve_env_and_reject_repo(
     monkeypatch.setenv("JARVIS_INTEL_CACHE_DIR", str(repo_path))
     with pytest.raises(IntelCacheError, match="inside the repository"):
         default_cb_reserves_cache_path()
+    with pytest.raises(IntelCacheError, match="inside the repository"):
+        save_cb_reserves(_section(), repo_path / "cb_reserves.json")
+    with pytest.raises(IntelCacheError, match="inside the repository"):
+        load_cb_reserves(repo_path / "cb_reserves.json")
 
 
 def test_load_intel_config_defaults_and_repo_config() -> None:

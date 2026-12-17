@@ -15,10 +15,10 @@ _REPO_ROOT = Path(__file__).resolve().parents[2]
 def default_intel_cache_dir() -> Path:
     override = os.environ.get(INTEL_CACHE_DIR_ENV, "").strip()
     if override:
-        return _reject_repo_path(Path(override).expanduser())
+        return reject_repo_path(Path(override).expanduser())
     base = os.environ.get("LOCALAPPDATA", "").strip()
     root = Path(base) if base else Path.home() / ".local" / "share"
-    return _reject_repo_path(root / "JARVIS" / "intel")
+    return reject_repo_path(root / "JARVIS" / "intel")
 
 
 def default_cb_reserves_cache_path(
@@ -36,12 +36,12 @@ def default_cb_reserves_cache_path(
         else:
             return default_intel_cache_dir() / CB_RESERVES_CACHE_FILENAME
     return (
-        _reject_repo_path(directory).resolve()
+        reject_repo_path(directory).resolve()
         / CB_RESERVES_CACHE_FILENAME
     )
 
 
-def _reject_repo_path(path: Path) -> Path:
+def reject_repo_path(path: Path) -> Path:
     resolved = path.resolve()
     try:
         resolved.relative_to(_REPO_ROOT)
@@ -55,4 +55,5 @@ __all__ = [
     "INTEL_CACHE_DIR_ENV",
     "default_cb_reserves_cache_path",
     "default_intel_cache_dir",
+    "reject_repo_path",
 ]
