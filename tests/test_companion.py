@@ -25,6 +25,7 @@ from jarvis_ext.companion import (
     render_permissions,
     render_status,
 )
+from jarvis_ext.companion import approvals as companion_approvals
 from jarvis_ext.companion.approvals import MAX_PAYLOAD_BYTES
 
 NOW = datetime(2026, 12, 17, 8, 0, tzinfo=timezone.utc)
@@ -612,6 +613,7 @@ def test_cli_status_pending_approve_deny_permissions_and_revoke(
     monkeypatch.setenv("JARVIS_COMPANION_DB", str(db_path))
     monkeypatch.setenv("JARVIS_CONFIG_PATH", str(config_path))
     clock = FakeClock()
+    monkeypatch.setattr(companion_approvals, "_utc_now", clock)
     service = CompanionService(
         load_companion_config(config_path),
         now=clock,
