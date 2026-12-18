@@ -1769,31 +1769,91 @@ def _cmd_dashboard(args: argparse.Namespace) -> int:
     return 0
 
 
-def _cmd_ask(args: argparse.Namespace) -> int:
+def _ask_local(
+    query: str,
+    *,
+    agent: str | None,
+    tools: str | None,
+    max_tokens: int,
+) -> tuple[str, str | None, str | None]:
     from openjarvis import Jarvis
 
     from jarvis_ext.routing import route_query
 
-    agent = args.agent
+    route: str | None = None
     if agent == "auto":
-        decision = route_query(args.query)
+        decision = route_query(query)
         agent = decision.agent
-        print(f"route: {decision.reason}", file=sys.stderr)
+        route = decision.reason
 
     client = Jarvis(config_path=str(_config_path()), engine_key="llamacpp")
     try:
-        tools = args.tools.split(",") if args.tools else None
-        if agent in _SNAPSHOT_AGENTS and not tools:
-            tools = ["gold_snapshot"]
+        tool_list = tools.split(",") if tools else None
+        if agent in _SNAPSHOT_AGENTS and not tool_list:
+            tool_list = ["gold_snapshot"]
         answer = client.ask(
-            args.query,
+            query,
             agent=agent,
-            tools=tools,
-            max_tokens=args.max_tokens,
+            tools=tool_list,
+            max_tokens=max_tokens,
         )
     finally:
         client.close()
+    return answer, agent, route
+
+
+def _cmd_ask(args: argparse.Namespace) -> int:
+    answer, _, route = _ask_local(
+        args.query,
+        agent=args.agent,
+        tools=args.tools,
+        max_tokens=args.max_tokens,
+    )
+    if route is not None:
+        print(f"route: {route}", file=sys.stderr)
     print(answer)
+    return 0 if answer.strip() else 1
+
+
+def _cmd_companion_converse(args: argparse.Namespace) -> int:
+    from jarvis_ext.companion import (
+        LocalSpeechToText,
+        load_companion_config,
+    )
+    from jarvis_ext.security.redaction import redact_text
+
+    if getattr(args, "json", False):
+        args.format = "json"
+    try:
+        config = load_companion_config(_config_path())
+        transcript = LocalSpeechToText(config).listen()
+        answer, agent, route = _ask_local(
+            transcript,
+            agent=args.agent,
+            tools=args.tools,
+            max_tokens=args.max_tokens,
+        )
+    except Exception as exc:
+        print(f"error: {redact_text(str(exc))}", file=sys.stderr)
+        return 1
+    route_label = route if route is not None else "explicit"
+    if args.format == "json":
+        print(
+            json.dumps(
+                {
+                    "transcript": transcript,
+                    "agent": agent,
+                    "route": route_label,
+                    "answer": answer,
+                },
+                ensure_ascii=True,
+                indent=2,
+            )
+        )
+    else:
+        print(f"transcript: {transcript}", file=sys.stderr)
+        print(f"route: {route_label}", file=sys.stderr)
+        print(answer)
     return 0 if answer.strip() else 1
 
 
@@ -2309,6 +2369,25 @@ def main(argv: list[str] | None = None) -> int:
         "--json", action="store_true", help="Alias for --format json."
     )
     companion_listen.set_defaults(func=_cmd_companion_listen)
+
+    companion_converse = companion_sub.add_parser(
+        "converse",
+        help="Listen once, route the transcript, and print the answer",
+    )
+    companion_converse.add_argument(
+        "--agent",
+        default="auto",
+        help="Agent name, or 'auto' for deterministic phrase routing.",
+    )
+    companion_converse.add_argument("--tools", default=None)
+    companion_converse.add_argument("--max-tokens", type=int, default=256)
+    companion_converse.add_argument(
+        "--format", choices=["text", "json"], default="text"
+    )
+    companion_converse.add_argument(
+        "--json", action="store_true", help="Alias for --format json."
+    )
+    companion_converse.set_defaults(func=_cmd_companion_converse)
 
     companion_memory = companion_sub.add_parser(
         "memory",
