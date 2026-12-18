@@ -57,6 +57,37 @@ def _service(
     return service, clock, path
 
 
+def test_memory_count_is_gated_and_read_only(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    disabled = CompanionMemoryService(
+        CompanionConfig(enabled=True, memory=False)
+    )
+    with pytest.raises(CompanionError, match="disabled"):
+        disabled.count()
+
+    service, _, path = _service(
+        monkeypatch, tmp_path / "count-memory.sqlite3"
+    )
+    assert service.count() == 0
+    assert not path.exists()
+    service.add("Lives in Lisbon", tags=("home",))
+    service.add("Likes green tea", kind="preference")
+    assert service.count() == 2
+    assert path.exists()
+
+
+def test_memory_count_handles_absent_table(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    path = tmp_path / "empty-memory.sqlite3"
+    sqlite3.connect(path).close()
+    service, _, _ = _service(monkeypatch, path)
+    assert service.count() == 0
+
+
 def _audit_rows(path: Path) -> list[tuple[object, ...]]:
     conn = sqlite3.connect(path)
     try:
@@ -456,9 +487,13 @@ def test_cli_memory_commands_and_disabled_gating(
     status = json.loads(capsys.readouterr().out)
     assert status["enabled"] is True
     assert status["memory"] is True
+    assert status["memory_database_present"] is False
+    assert status["memory_count"] == 0
     assert not db_path.exists()
     assert cli.main(["companion", "status"]) == 0
-    assert "Memory: enabled" in capsys.readouterr().out
+    output = capsys.readouterr().out
+    assert "Memory: enabled" in output
+    assert "Memory entries: 0" in output
     assert not db_path.exists()
 
     assert cli.main(["companion", "memory", "list"]) == 0

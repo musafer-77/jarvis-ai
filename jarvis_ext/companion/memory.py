@@ -187,6 +187,13 @@ class _MemoryStore:
         )
         return _row_to_memory(rows[0]) if rows else None
 
+    def count(self) -> int:
+        rows = self._read(
+            "SELECT COUNT(*) AS total FROM memories WHERE namespace = ?",
+            (MEMORY_NAMESPACE,),
+        )
+        return int(rows[0]["total"]) if rows else 0
+
     def list(
         self,
         *,
@@ -403,6 +410,10 @@ class CompanionMemoryService:
         self._require_enabled()
         _validate_memory_id(memory_id)
         return self._store.get(memory_id)
+
+    def count(self) -> int:
+        self._require_enabled()
+        return self._store.count()
 
     def list(
         self,

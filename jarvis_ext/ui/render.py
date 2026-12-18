@@ -9,6 +9,7 @@ from datetime import datetime, timezone
 from typing import Any
 
 from jarvis_ext.analogs.types import ANALOG_FIELD_LABELS, AnalogReport
+from jarvis_ext.companion.approvals import CompanionStatus
 from jarvis_ext.cot.types import CotContext
 from jarvis_ext.evidence.types import EvidenceManifest
 from jarvis_ext.explanations.types import ExplanationRecord
@@ -213,6 +214,11 @@ def render_dashboard(
         + "</div>"
     )
     parts.append(
+        '<div class="columns columns-wide">'
+        + _companion_panel(data.companion)
+        + "</div>"
+    )
+    parts.append(
         '<div class="columns">'
         + _diagnostics_panel(data.diagnostics)
         + "</div>"
@@ -229,7 +235,8 @@ def render_dashboard(
             "<p>Analysis only. This is not investment advice, a forecast, "
             "or a trade instruction; JARVIS never executes trades.</p>",
             "<p>Read-only dashboard. Data comes from local snapshot, COT "
-            "cache, intel cache, alert, monitor, and log state.</p>",
+            "cache, intel cache, companion state, alert, monitor, and log "
+            "state.</p>",
             "</footer>",
             "</main>",
             "</body>",
@@ -1695,6 +1702,67 @@ def _convergence_panel(report: ConvergenceReport | None) -> str:
         )
     body.append('<p class="micro">' + _e(report.notice) + "</p>")
     return _panel("Context convergence", "".join(body), subtitle)
+
+
+def _companion_panel(status: CompanionStatus | None) -> str:
+    subtitle = (
+        "Read-only companion flags and local counts; "
+        "no memory contents or actions here."
+    )
+    if status is None:
+        return _panel(
+            "Companion",
+            '<p class="empty"><span class="badge muted">unavailable</span> '
+            "Companion status is unavailable; see warnings.</p>",
+            subtitle,
+        )
+    flags = (
+        '<div class="metric-row">'
+        f"<div><span>Companion</span><strong>"
+        f"{'enabled' if status.enabled else 'disabled'}</strong></div>"
+        f"<div><span>Voice</span><strong>"
+        f"{'on' if status.voice else 'off'}</strong></div>"
+        f"<div><span>Speech-to-text</span><strong>"
+        f"{'on' if status.stt else 'off'}</strong></div>"
+        f"<div><span>Memory</span><strong>"
+        f"{'on' if status.memory else 'off'}</strong></div>"
+        f"<div><span>Memory context</span><strong>"
+        f"{'on' if status.memory_context else 'off'}</strong></div>"
+        "</div>"
+    )
+    databases = (
+        '<p class="panel-copy"><strong>Databases:</strong> '
+        + _e(
+            "approval "
+            + ("present" if status.database_present else "absent")
+            + "; memory "
+            + ("present" if status.memory_database_present else "absent")
+        )
+        + "</p>"
+    )
+    counts = (
+        '<div class="metric-row">'
+        f"<div><span>Pending approvals</span><strong>{status.pending}</strong></div>"
+        f"<div><span>Approved</span><strong>{status.approved}</strong></div>"
+        f"<div><span>Executed</span><strong>{status.executed}</strong></div>"
+        f"<div><span>Denied</span><strong>{status.denied}</strong></div>"
+        f"<div><span>Expired</span><strong>{status.expired}</strong></div>"
+        f"<div><span>Remembered permissions</span><strong>{status.permissions}</strong></div>"
+        f"<div><span>Allowlisted actions</span><strong>{status.allowlisted}</strong></div>"
+        "<div><span>Memory entries</span><strong>"
+        + _e(
+            str(status.memory_count)
+            if status.memory_count is not None
+            else "n/a"
+        )
+        + "</strong></div>"
+        "</div>"
+    )
+    return _panel(
+        "Companion",
+        flags + databases + counts,
+        subtitle,
+    )
 
 
 def _diagnostics_panel(report: DecisionDiagnosticsReport | None) -> str:

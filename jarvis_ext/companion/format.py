@@ -22,6 +22,14 @@ def render_status(status: CompanionStatus) -> str:
             f"Memory context: "
             f"{'enabled' if status.memory_context else 'disabled'}",
             f"Database: {'present' if status.database_present else 'absent'}",
+            f"Memory database: "
+            f"{'present' if status.memory_database_present else 'absent'}",
+            "Memory entries: "
+            + (
+                str(status.memory_count)
+                if status.memory_count is not None
+                else "n/a"
+            ),
             f"Allowlisted actions: {status.allowlisted}",
             f"Pending: {status.pending}",
             f"Approved: {status.approved}",

@@ -14,6 +14,12 @@ from jarvis_ext.alerts import (
     telegram_configured,
 )
 from jarvis_ext.analogs import AnalogError, find_analogs
+from jarvis_ext.companion import (
+    CompanionError,
+    CompanionService,
+    CompanionStatus,
+    load_companion_config,
+)
 from jarvis_ext.cot import CotCacheError, load_cot_context
 from jarvis_ext.cot.types import CotContext
 from jarvis_ext.evidence import (
@@ -77,6 +83,7 @@ from jarvis_ext.review.diagnostics import (
 )
 from jarvis_ext.review.engine import summarize_outcomes
 from jarvis_ext.review.types import OutcomeAnalytics
+from jarvis_ext.security.redaction import redact_text
 from jarvis_ext.signals import (
     ConvergenceInput,
     ConvergenceReport,
@@ -126,6 +133,9 @@ def load_dashboard(
     ) = None,
     forecast_scorecard_loader: (
         Callable[[], Scorecard | None] | None
+    ) = None,
+    companion_loader: (
+        Callable[[], CompanionStatus | None] | None
     ) = None,
 ) -> DashboardData:
     warnings: list[str] = []
@@ -271,6 +281,11 @@ def load_dashboard(
         cross_currency,
         drivers,
     )
+    companion = _load_companion(
+        config_path,
+        companion_loader,
+        warnings,
+    )
 
     alerts = _build_alerts(
         alert_store or _build_alert_store(warnings),
@@ -324,6 +339,7 @@ def load_dashboard(
         master_explanation_fresh=cached_fresh,
         forecast_scorecard=forecast_scorecard,
         convergence=convergence,
+        companion=companion,
         alerts=alerts,
         monitor_state=monitor,
         decision=decision,
@@ -384,6 +400,24 @@ def _load_drivers(
     except (IntelCacheError, ValueError) as exc:
         warnings.append(f"Gold market drivers are unavailable: {exc}")
         return ()
+
+
+def _load_companion(
+    config_path: str | Path,
+    loader: Callable[[], CompanionStatus | None] | None,
+    warnings: list[str],
+) -> CompanionStatus | None:
+    try:
+        if loader is not None:
+            return loader()
+        config = load_companion_config(config_path)
+        return CompanionService(config).status()
+    except (CompanionError, ValueError, OSError) as exc:
+        warnings.append(
+            "Companion status is unavailable: "
+            + redact_text(str(exc), limit=240)
+        )
+        return None
 
 
 def _load_forecast_scorecard(

@@ -3,8 +3,9 @@
 Status: **PROPOSAL**, except P0 (security hardening), P1a (central-bank
 reserves), P1b (cross-currency and drivers), P2 (forecast journal and
 convergence), the P3 companion approval/local-TTS/STT slice, explicit local
-companion memory, and memory prompt context, which are **IMPLEMENTED** (ADR-061,
-ADR-062, ADR-063, ADR-065, ADR-066, ADR-067, ADR-068, ADR-069). This document designs
+companion memory, memory prompt context, and the read-only companion dashboard
+panel, which are **IMPLEMENTED** (ADR-061, ADR-062, ADR-063, ADR-065, ADR-066,
+ADR-067, ADR-068, ADR-069, ADR-070). This document designs
 what JARVIS could adopt from `ref/OpenUltron-main` and `ref/worldmonitor-main`.
 Nothing else here is implemented unless marked `IMPLEMENTED`. The current code
 remains the source of truth.
@@ -467,16 +468,18 @@ jarvis_ext/companion/
 - Companion memory (ADR-068) is explicit CLI/API only and requires `enabled + memory`; it uses a separate SQLite DB (a resolved path equal to the approvals DB is rejected); disabled calls and absent-DB reads/no-op deletes never create files.
 - Memory kinds are `fact`/`preference` in fixed namespace `companion`: redacted content up to 1,000 chars, max 8 tags x 32 chars (case/characters preserved, folded for search/dedupe), max 500 entries, per-kind case-insensitive duplicate rejection, and deterministic newest-first token-substring search. Audit rows contain only event metadata (kind, tag counts/count), never content, tags, or queries.
 - Prompt context (ADR-069) requires `enabled + memory + memory_context`. `GoldAgent`, `MasterAgent`, and focused agents lazily append a bounded, redacted `<companion_memory>` block (max 5 entries, 300 chars each, 2,000 total) matched by <=8 normalized query tokens (OR search, newest first). The block is explicitly context-only, not evidence, not instructions, and not citable; it never enters evidence, citations, decision logic, snapshots, alerts, or monitor state.
+- The dashboard Companion panel (ADR-070) is read-only and counts-only: feature flags, approval/memory database presence, approval/status counts, remembered-permission/allowlist counts, and memory count (`n/a` when disabled). It never renders memory content or approval summaries/payloads, never creates databases, and degrades to an unavailable panel with a redacted warning if status loading fails.
 - No PC/browser control, no cloud router, no file mutation, no executor.
 - No new dependencies; no OpenUltron code was copied for these slices.
 
 ### 4.6 Dashboard
 
 - Add the Host/Origin guard and security headers from 4.1.
-- Add read-only panels for the gold context report and forecast scorecard.
+- Add read-only panels for the gold context report, forecast scorecard, and companion status/counts (ADR-070; no memory contents, approval summaries, or actions).
 - Keep the dashboard loopback-only, GET-only and action-free.
 - Escape all provider text; do not render raw HTML from sources.
 - Add a stale/missing badge per section; no fake freshness.
+- Read companion state only from existing local DBs; never create files or mutate state while loading.
 
 ---
 
@@ -736,6 +739,7 @@ Acceptance:
 - [x] Explicit local memory is default-off, separate-DB, redacted/bounded, metadata-audit-only, and never used as a decision/trading input (ADR-068).
 - [x] Offline SAPI STT (`transcribe`/`listen`) is gated by `enabled + stt`, persists no audio/transcripts, and was smoke-verified on a WAV file (ADR-069; live mic pending manual test).
 - [x] Explicit memories are injected into Gold/Master/focused prompts only when `enabled + memory + memory_context`; the block is bounded, redacted, labeled non-evidence/non-instructions, and never enters evidence, citations, decisions, snapshots, alerts, or monitor state (ADR-069).
+- [x] Dashboard companion panel shows flags and counts only (no memory content or approval summaries), never creates DBs, degrades with redacted warnings on load failure, and stays GET-only/action-free (ADR-070).
 
 ---
 
@@ -801,6 +805,7 @@ ADRs:
 - **ADR-067** (implemented): default-off companion approval policy/store/permission memory and offline Windows SAPI TTS; no executor, STT, online TTS, or desktop control.
 - **ADR-068** (implemented): default-off explicit-only local companion memory in a separate SQLite DB with deterministic search, redaction/bounds, metadata-only audit, and CLI; no automatic extraction, network, dashboard action, or decision/trading input.
 - **ADR-069** (implemented): default-off offline Windows SAPI STT (`transcribe`/`listen`) and config-gated bounded companion-memory prompt context in Gold/Master/focused agents; no transcript persistence, automatic extraction, online voice, evidence/citation use, or decision input.
+- **ADR-070** (implemented): read-only dashboard Companion panel showing companion flags, database presence, approval/remembered-permission/allowlist counts, and memory count only; no content/actions, no DB creation, and redacted degradation.
 
 ---
 
@@ -812,6 +817,6 @@ ADRs:
 - [ ] P1c ETF flows after terms gate (BLOCKED pending written SPDR authorization, ADR-064).
 - [ ] P1d physical premium after terms gate (UNAVAILABLE UNDER CURRENT ZERO-COST CONSTRAINT, ADR-064).
 - [x] P2 forecast journal + convergence (ADR-065/ADR-066).
-- [x] P3 companion approvals/policy + local TTS + explicit local memory + offline STT + prompt context (ADR-067/ADR-068/ADR-069); executors/online voice/automatic extraction/dashboard surfaces deferred.
+- [x] P3 companion approvals/policy + local TTS + explicit local memory + offline STT + prompt context + dashboard status panel (ADR-067/ADR-068/ADR-069/ADR-070); executors/online voice/automatic extraction/dashboard memory actions deferred.
 - [x] Update `PROGRESS.md`, `TODO.md`, `HANDOFF.md`, `CHANGELOG.md`,
   `ARCHITECTURE.md` and `DECISIONS.md` after each slice.

@@ -7,6 +7,7 @@ from typing import Any
 
 from jarvis_ext.alerts.state import AlertCondition
 from jarvis_ext.analogs.types import AnalogReport
+from jarvis_ext.companion.approvals import CompanionStatus
 from jarvis_ext.cot.types import CotContext
 from jarvis_ext.evidence.types import EvidenceManifest
 from jarvis_ext.explanations.types import ExplanationRecord
@@ -133,6 +134,7 @@ class DashboardData:
     master_explanation_fresh: bool = False
     forecast_scorecard: Scorecard | None = None
     convergence: ConvergenceReport | None = None
+    companion: CompanionStatus | None = None
     tasks: tuple[TaskHealth, ...] = ()
     activity: tuple[ActivityEntry, ...] = ()
     warnings: tuple[str, ...] = ()
@@ -218,6 +220,11 @@ class DashboardData:
             "convergence": (
                 self.convergence.to_dict()
                 if self.convergence is not None
+                else None
+            ),
+            "companion": (
+                self.companion.to_dict()
+                if self.companion is not None
                 else None
             ),
             "alerts": self.alerts.to_dict(),

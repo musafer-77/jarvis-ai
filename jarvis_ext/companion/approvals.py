@@ -167,6 +167,8 @@ class CompanionStatus:
     memory: bool
     memory_context: bool
     database_present: bool
+    memory_database_present: bool
+    memory_count: int | None
     pending: int
     approved: int
     executed: int
@@ -183,6 +185,8 @@ class CompanionStatus:
             "memory": self.memory,
             "memory_context": self.memory_context,
             "database_present": self.database_present,
+            "memory_database_present": self.memory_database_present,
+            "memory_count": self.memory_count,
             "pending": self.pending,
             "approved": self.approved,
             "executed": self.executed,
@@ -728,20 +732,32 @@ class CompanionService:
         )
 
     def status(self) -> CompanionStatus:
+        from jarvis_ext.companion.memory import (
+            CompanionMemoryService,
+            default_memory_path,
+        )
+
         now = self._current_time()
         counts = self._store.counts(now=now)
         permissions = self._store.list_permissions()
+        memory_enabled = bool(self.config.enabled and self.config.memory)
+        memory_present = default_memory_path(
+            self.config.memory_db_path
+        ).exists()
+        memory_count: int | None = None
+        if memory_enabled:
+            memory_count = CompanionMemoryService(self.config).count()
         return CompanionStatus(
             enabled=self.config.enabled,
             voice=bool(self.config.enabled and self.config.voice),
             stt=bool(self.config.enabled and self.config.stt),
-            memory=bool(self.config.enabled and self.config.memory),
+            memory=memory_enabled,
             memory_context=bool(
-                self.config.enabled
-                and self.config.memory
-                and self.config.memory_context
+                memory_enabled and self.config.memory_context
             ),
             database_present=self._store.path.exists(),
+            memory_database_present=memory_present,
+            memory_count=memory_count,
             pending=counts.get("pending", 0),
             approved=counts.get("approved", 0),
             executed=counts.get("executed", 0),
