@@ -17,7 +17,10 @@ def render_status(status: CompanionStatus) -> str:
         [
             f"Companion: {'enabled' if status.enabled else 'disabled'}",
             f"Voice: {'enabled' if status.voice else 'disabled'}",
+            f"Speech-to-text: {'enabled' if status.stt else 'disabled'}",
             f"Memory: {'enabled' if status.memory else 'disabled'}",
+            f"Memory context: "
+            f"{'enabled' if status.memory_context else 'disabled'}",
             f"Database: {'present' if status.database_present else 'absent'}",
             f"Allowlisted actions: {status.allowlisted}",
             f"Pending: {status.pending}",

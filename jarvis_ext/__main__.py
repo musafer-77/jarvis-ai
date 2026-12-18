@@ -990,6 +990,64 @@ def _cmd_companion_speak(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_companion_transcribe(args: argparse.Namespace) -> int:
+    from jarvis_ext.companion import (
+        LocalSpeechToText,
+        SpeechToTextError,
+        load_companion_config,
+    )
+    from jarvis_ext.security.redaction import redact_text
+
+    if getattr(args, "json", False):
+        args.format = "json"
+    try:
+        config = load_companion_config(_config_path())
+        transcript = LocalSpeechToText(config).transcribe_file(args.wav)
+    except (SpeechToTextError, ValueError, TypeError) as exc:
+        print(f"error: {redact_text(str(exc))}", file=sys.stderr)
+        return 1
+    if args.format == "json":
+        print(
+            json.dumps(
+                {"transcript": transcript, "source": "file"},
+                ensure_ascii=True,
+                indent=2,
+            )
+        )
+    else:
+        print(transcript)
+    return 0
+
+
+def _cmd_companion_listen(args: argparse.Namespace) -> int:
+    from jarvis_ext.companion import (
+        LocalSpeechToText,
+        SpeechToTextError,
+        load_companion_config,
+    )
+    from jarvis_ext.security.redaction import redact_text
+
+    if getattr(args, "json", False):
+        args.format = "json"
+    try:
+        config = load_companion_config(_config_path())
+        transcript = LocalSpeechToText(config).listen()
+    except (SpeechToTextError, ValueError) as exc:
+        print(f"error: {redact_text(str(exc))}", file=sys.stderr)
+        return 1
+    if args.format == "json":
+        print(
+            json.dumps(
+                {"transcript": transcript, "source": "microphone"},
+                ensure_ascii=True,
+                indent=2,
+            )
+        )
+    else:
+        print(transcript)
+    return 0
+
+
 def _cmd_companion_memory_add(args: argparse.Namespace) -> int:
     from jarvis_ext.companion import (
         CompanionError,
@@ -2148,7 +2206,7 @@ def main(argv: list[str] | None = None) -> int:
 
     companion = sub.add_parser(
         "companion",
-        help="Default-off companion approvals, policy and local voice",
+        help="Default-off companion approvals, policy, voice and STT",
     )
     companion_sub = companion.add_subparsers(
         dest="companion_command", required=True
@@ -2226,6 +2284,31 @@ def main(argv: list[str] | None = None) -> int:
     )
     companion_speak.add_argument("text", nargs="+")
     companion_speak.set_defaults(func=_cmd_companion_speak)
+
+    companion_transcribe = companion_sub.add_parser(
+        "transcribe",
+        help="Transcribe a local WAV file through offline Windows SAPI",
+    )
+    companion_transcribe.add_argument("wav")
+    companion_transcribe.add_argument(
+        "--format", choices=["text", "json"], default="text"
+    )
+    companion_transcribe.add_argument(
+        "--json", action="store_true", help="Alias for --format json."
+    )
+    companion_transcribe.set_defaults(func=_cmd_companion_transcribe)
+
+    companion_listen = companion_sub.add_parser(
+        "listen",
+        help="Transcribe one utterance from the default microphone",
+    )
+    companion_listen.add_argument(
+        "--format", choices=["text", "json"], default="text"
+    )
+    companion_listen.add_argument(
+        "--json", action="store_true", help="Alias for --format json."
+    )
+    companion_listen.set_defaults(func=_cmd_companion_listen)
 
     companion_memory = companion_sub.add_parser(
         "memory",

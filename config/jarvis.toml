@@ -74,10 +74,14 @@ db_path = ""
 [companion]
 enabled = false
 voice = false
+stt = false
 memory = false
+memory_context = false
 db_path = ""
 memory_db_path = ""
 tts_voice = ""
 tts_rate = 0
+stt_language = ""
+stt_timeout_seconds = 30.0
 
 [companion.allowlist]

@@ -232,6 +232,32 @@ class _MemoryStore:
         rows = self._read(query, tuple(params))
         return tuple(_row_to_memory(row) for row in rows)
 
+    def search_any(
+        self,
+        tokens: tuple[str, ...],
+        *,
+        kind: MemoryKind | None,
+        limit: int,
+    ) -> tuple[MemoryEntry, ...]:
+        clauses = ["namespace = ?"]
+        params: list[object] = [MEMORY_NAMESPACE]
+        if kind is not None:
+            clauses.append("kind = ?")
+            params.append(kind)
+        token_clauses: list[str] = []
+        for token in tokens:
+            token_clauses.append("instr(search_text, ?) > 0")
+            params.append(token)
+        clauses.append("(" + " OR ".join(token_clauses) + ")")
+        params.append(limit)
+        query = (
+            "SELECT * FROM memories WHERE "
+            + " AND ".join(clauses)
+            + " ORDER BY id DESC LIMIT ?"
+        )
+        rows = self._read(query, tuple(params))
+        return tuple(_row_to_memory(row) for row in rows)
+
     def delete(self, memory_id: int, *, now: datetime) -> bool:
         if not self.path.exists():
             return False
@@ -401,6 +427,23 @@ class CompanionMemoryService:
         cleaned_kind = _validate_kind(kind) if kind is not None else None
         _validate_limit(limit, maximum=MAX_SEARCH_LIMIT, label="search")
         return self._store.search(
+            tokens,
+            kind=cleaned_kind,
+            limit=limit,
+        )
+
+    def search_any(
+        self,
+        query: str,
+        *,
+        kind: MemoryKind | None = None,
+        limit: int = DEFAULT_SEARCH_LIMIT,
+    ) -> tuple[MemoryEntry, ...]:
+        self._require_enabled()
+        tokens = _query_tokens(query)
+        cleaned_kind = _validate_kind(kind) if kind is not None else None
+        _validate_limit(limit, maximum=MAX_SEARCH_LIMIT, label="search")
+        return self._store.search_any(
             tokens,
             kind=cleaned_kind,
             limit=limit,

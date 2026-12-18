@@ -60,6 +60,12 @@ def _decode(content: Any) -> dict[str, Any] | None:
     return payload if isinstance(payload, dict) else None
 
 
+def _memory_block(query: str) -> str:
+    from jarvis_ext.companion.context import memory_context_for
+
+    return memory_context_for(query)
+
+
 def _is_invalid_explanation(content: str) -> bool:
     stripped = content.strip()
     if not stripped:
@@ -114,11 +120,14 @@ class GoldAgent(ToolUsingAgent):
                 if message.role != Role.SYSTEM
             )
         question = user_input.strip() or "Give the current Gold briefing."
+        memory_block = _memory_block(question)
+        memory_part = f"{memory_block}\n\n" if memory_block else ""
         messages.append(
             Message(
                 role=Role.USER,
                 content=(
                     f"User question:\n{question}\n\n"
+                    f"{memory_part}"
                     f"<gold_snapshot>\n{snapshot_json}\n</gold_snapshot>"
                 ),
             )

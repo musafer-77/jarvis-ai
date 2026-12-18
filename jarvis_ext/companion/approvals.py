@@ -163,7 +163,9 @@ class ApprovalSubmission:
 class CompanionStatus:
     enabled: bool
     voice: bool
+    stt: bool
     memory: bool
+    memory_context: bool
     database_present: bool
     pending: int
     approved: int
@@ -177,7 +179,9 @@ class CompanionStatus:
         return {
             "enabled": self.enabled,
             "voice": self.voice,
+            "stt": self.stt,
             "memory": self.memory,
+            "memory_context": self.memory_context,
             "database_present": self.database_present,
             "pending": self.pending,
             "approved": self.approved,
@@ -730,7 +734,13 @@ class CompanionService:
         return CompanionStatus(
             enabled=self.config.enabled,
             voice=bool(self.config.enabled and self.config.voice),
+            stt=bool(self.config.enabled and self.config.stt),
             memory=bool(self.config.enabled and self.config.memory),
+            memory_context=bool(
+                self.config.enabled
+                and self.config.memory
+                and self.config.memory_context
+            ),
             database_present=self._store.path.exists(),
             pending=counts.get("pending", 0),
             approved=counts.get("approved", 0),

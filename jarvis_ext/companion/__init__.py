@@ -21,7 +21,14 @@ from jarvis_ext.companion.approvals import (
 )
 from jarvis_ext.companion.config import (
     CompanionConfig,
+    MAX_STT_TIMEOUT_SECONDS,
     load_companion_config,
+)
+from jarvis_ext.companion.context import (
+    MAX_CONTEXT_CHARS,
+    MAX_CONTEXT_ENTRIES,
+    MAX_ENTRY_CHARS,
+    memory_context_for,
 )
 from jarvis_ext.companion.format import (
     memories_json,
@@ -76,6 +83,12 @@ from jarvis_ext.companion.voice import (
     MAX_SPEAK_CHARS,
     VoiceError,
 )
+from jarvis_ext.companion.stt import (
+    LocalSpeechToText,
+    MAX_TRANSCRIPT_CHARS,
+    MAX_WAV_BYTES,
+    SpeechToTextError,
+)
 
 __all__ = [
     "APPROVAL_STATUSES",
@@ -101,17 +114,24 @@ __all__ = [
     "DEFAULT_SEARCH_LIMIT",
     "DEFAULT_TIMEOUT_SECONDS",
     "DEFAULT_TTL_HOURS",
+    "LocalSpeechToText",
     "LocalVoice",
+    "MAX_CONTEXT_CHARS",
+    "MAX_CONTEXT_ENTRIES",
     "MAX_CONTENT_CHARS",
     "MAX_ENTRIES",
+    "MAX_ENTRY_CHARS",
     "MAX_LIST_LIMIT",
     "MAX_PAYLOAD_BYTES",
     "MAX_QUERY_CHARS",
     "MAX_QUERY_TOKENS",
     "MAX_SEARCH_LIMIT",
     "MAX_SPEAK_CHARS",
+    "MAX_STT_TIMEOUT_SECONDS",
     "MAX_TAGS",
     "MAX_TAG_CHARS",
+    "MAX_TRANSCRIPT_CHARS",
+    "MAX_WAV_BYTES",
     "MEMORY_KINDS",
     "MEMORY_NAMESPACE",
     "MEMORY_SCHEMA_VERSION",
@@ -122,11 +142,13 @@ __all__ = [
     "PolicyDecision",
     "PolicyOutcome",
     "SCHEMA_VERSION",
+    "SpeechToTextError",
     "VoiceError",
     "default_companion_path",
     "default_memory_path",
     "load_companion_config",
     "memories_json",
+    "memory_context_for",
     "memory_json",
     "pending_json",
     "permissions_json",

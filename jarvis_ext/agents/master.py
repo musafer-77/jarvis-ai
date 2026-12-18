@@ -9,7 +9,7 @@ from openjarvis.agents._stubs import AgentContext, AgentResult
 from openjarvis.core.registry import AgentRegistry
 from openjarvis.core.types import Message, Role, ToolResult
 
-from jarvis_ext.agents.gold import GoldAgent, _decode
+from jarvis_ext.agents.gold import GoldAgent, _decode, _memory_block
 from jarvis_ext.analogs import AnalogReport
 from jarvis_ext.evidence import (
     CitationAudit,
@@ -193,11 +193,14 @@ class MasterAgent(GoldAgent):
                 if message.role != Role.SYSTEM
             )
         question = user_input.strip() or "Give the current Gold briefing."
+        memory_block = _memory_block(question)
+        memory_part = f"{memory_block}\n\n" if memory_block else ""
         messages.append(
             Message(
                 role=Role.USER,
                 content=(
                     f"User question:\n{question}\n\n"
+                    f"{memory_part}"
                     f"<gold_snapshot>\n{snapshot_json}\n</gold_snapshot>\n\n"
                     f"<evidence_sources>\n{manifest_json}\n"
                     "</evidence_sources>\n\n"

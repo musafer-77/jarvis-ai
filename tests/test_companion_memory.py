@@ -264,6 +264,11 @@ def test_memory_crud_list_search_tags_and_duplicates(
     assert service.search("lisbon", kind="fact") == (second,)
     assert service.search("lisbon", kind="preference") == ()
     assert service.search("HOME", limit=1) == (second,)
+    assert service.search_any("coffee lisbon") == (second, first)
+    assert service.search_any("oat coffee") == (first,)
+    assert service.search_any("lisbon", kind="fact") == (second,)
+    assert service.search_any("lisbon", kind="preference") == ()
+    assert service.search_any("HOME", limit=1) == (second,)
 
     with pytest.raises(CompanionError, match="already exists"):
         service.add(

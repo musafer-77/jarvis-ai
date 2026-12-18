@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 import os
 import re
 from dataclasses import dataclass
@@ -21,25 +22,35 @@ _CONFIG_PATH = Path(__file__).resolve().parents[2] / "config" / "jarvis.toml"
 _ALLOWED_KEYS = {
     "enabled",
     "voice",
+    "stt",
     "memory",
+    "memory_context",
     "db_path",
     "memory_db_path",
     "tts_voice",
     "tts_rate",
+    "stt_language",
+    "stt_timeout_seconds",
     "allowlist",
 }
 _TIER_PATTERN = re.compile(r"^[a-z]+$")
+_LANGUAGE_PATTERN = re.compile(r"^[a-z]{2,3}(-[A-Za-z0-9]{2,8})?$")
+MAX_STT_TIMEOUT_SECONDS = 120.0
 
 
 @dataclass(frozen=True, slots=True)
 class CompanionConfig:
     enabled: bool = False
     voice: bool = False
+    stt: bool = False
     db_path: str | None = None
     tts_voice: str = ""
     tts_rate: int = 0
+    stt_language: str = ""
+    stt_timeout_seconds: float = 30.0
     allowlist: tuple[tuple[str, str], ...] = ()
     memory: bool = False
+    memory_context: bool = False
     memory_db_path: str | None = None
 
     def __post_init__(self) -> None:
@@ -47,8 +58,14 @@ class CompanionConfig:
             raise ValueError("[companion] enabled must be a boolean.")
         if not isinstance(self.voice, bool):
             raise ValueError("[companion] voice must be a boolean.")
+        if not isinstance(self.stt, bool):
+            raise ValueError("[companion] stt must be a boolean.")
         if not isinstance(self.memory, bool):
             raise ValueError("[companion] memory must be a boolean.")
+        if not isinstance(self.memory_context, bool):
+            raise ValueError(
+                "[companion] memory_context must be a boolean."
+            )
         if self.db_path is not None:
             if not isinstance(self.db_path, str) or not self.db_path.strip():
                 raise ValueError(
@@ -72,6 +89,24 @@ class CompanionConfig:
         ):
             raise ValueError(
                 "[companion] tts_rate must be an integer between -10 and 10."
+            )
+        if not isinstance(self.stt_language, str):
+            raise ValueError("[companion] stt_language must be a string.")
+        if self.stt_language and not _LANGUAGE_PATTERN.match(
+            self.stt_language
+        ):
+            raise ValueError(
+                "[companion] stt_language must look like en-US or en."
+            )
+        if (
+            isinstance(self.stt_timeout_seconds, bool)
+            or not isinstance(self.stt_timeout_seconds, (int, float))
+            or not math.isfinite(self.stt_timeout_seconds)
+            or not 0 < self.stt_timeout_seconds <= MAX_STT_TIMEOUT_SECONDS
+        ):
+            raise ValueError(
+                "[companion] stt_timeout_seconds must be a number between "
+                f"0 and {int(MAX_STT_TIMEOUT_SECONDS)}."
             )
         seen: set[str] = set()
         for item in self.allowlist:
@@ -103,11 +138,15 @@ class CompanionConfig:
         return {
             "enabled": self.enabled,
             "voice": self.voice,
+            "stt": self.stt,
             "memory": self.memory,
+            "memory_context": self.memory_context,
             "db_path": self.db_path,
             "memory_db_path": self.memory_db_path,
             "tts_voice": self.tts_voice,
             "tts_rate": self.tts_rate,
+            "stt_language": self.stt_language,
+            "stt_timeout_seconds": self.stt_timeout_seconds,
             "allowlist": {
                 action_type: tier
                 for action_type, tier in self.allowlist
@@ -145,9 +184,20 @@ def load_companion_config(
     voice = section.get("voice", defaults.voice)
     if not isinstance(voice, bool):
         raise ValueError("[companion] voice must be a boolean.")
+    stt = section.get("stt", defaults.stt)
+    if not isinstance(stt, bool):
+        raise ValueError("[companion] stt must be a boolean.")
     memory = section.get("memory", defaults.memory)
     if not isinstance(memory, bool):
         raise ValueError("[companion] memory must be a boolean.")
+    memory_context = section.get(
+        "memory_context",
+        defaults.memory_context,
+    )
+    if not isinstance(memory_context, bool):
+        raise ValueError(
+            "[companion] memory_context must be a boolean."
+        )
     db_path = section.get("db_path", defaults.db_path)
     if db_path is not None:
         if not isinstance(db_path, str):
@@ -172,6 +222,23 @@ def load_companion_config(
         raise ValueError(
             "[companion] tts_rate must be an integer between -10 and 10."
         )
+    stt_language = section.get("stt_language", defaults.stt_language)
+    if not isinstance(stt_language, str):
+        raise ValueError("[companion] stt_language must be a string.")
+    stt_language = stt_language.strip()
+    stt_timeout_seconds = section.get(
+        "stt_timeout_seconds",
+        defaults.stt_timeout_seconds,
+    )
+    if (
+        isinstance(stt_timeout_seconds, bool)
+        or not isinstance(stt_timeout_seconds, (int, float))
+    ):
+        raise ValueError(
+            "[companion] stt_timeout_seconds must be a number between "
+            f"0 and {int(MAX_STT_TIMEOUT_SECONDS)}."
+        )
+    stt_timeout_seconds = float(stt_timeout_seconds)
     allowlist_raw = section.get("allowlist", {})
     if not isinstance(allowlist_raw, dict):
         raise ValueError("[companion.allowlist] must be a table.")
@@ -194,11 +261,15 @@ def load_companion_config(
     return CompanionConfig(
         enabled=enabled,
         voice=voice,
+        stt=stt,
         db_path=db_path,
         tts_voice=tts_voice,
         tts_rate=tts_rate,
+        stt_language=stt_language,
+        stt_timeout_seconds=stt_timeout_seconds,
         allowlist=tuple(allowlist),
         memory=memory,
+        memory_context=memory_context,
         memory_db_path=memory_db_path,
     )
 
@@ -212,4 +283,8 @@ def _resolve_path(path: str | Path | None) -> Path:
     return _CONFIG_PATH
 
 
-__all__ = ["CompanionConfig", "load_companion_config"]
+__all__ = [
+    "CompanionConfig",
+    "MAX_STT_TIMEOUT_SECONDS",
+    "load_companion_config",
+]
