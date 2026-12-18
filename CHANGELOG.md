@@ -4,6 +4,9 @@ Append-only. Newest under "Unreleased".
 
 ## Unreleased
 
+### 2026-12-18 - Fix Unicode console output and verify live-microphone companion smoke (ADR-072)
+- Added `_configure_console()` at CLI startup to reconfigure stdout/stderr to UTF-8 with replacement errors; prevents `UnicodeEncodeError` when model answers or transcripts contain characters outside legacy Windows code pages. Added a regression test; full suite passes at 795. Manual live-microphone smoke verified `companion listen` text/JSON, `companion converse` default/auto and `--agent gold --json`, redacted no-speech failure, and default-off disabled gate exit 1; recognition accuracy varied with microphone/recognizer quality and nothing was persisted. Docs updated: ADR-072, `RESEARCH.md` §22, `DESIGN.md`, `ARCHITECTURE.md`, `FEATURES.md`, `PROGRESS.md`, `TODO.md`, `TASKS.md`, `HANDOFF.md`.
+
 ### 2026-12-18 - Code-review follow-up for companion dashboard and converse
 - Restored `jarvis ask` auto-route stderr output before client construction by having `_ask_local` emit the route immediately unless `converse` suppresses it for JSON. Guarded `CompanionService.status()` memory DB presence behind `enabled + memory`, broadened dashboard companion loader degradation to any exception with a redacted warning, and rendered DB presence as present/absent warning badges in the Companion panel. Extended `tests/test_companion_dashboard.py` for DB badges and unexpected loader errors; full suite still passes.
 

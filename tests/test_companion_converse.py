@@ -59,6 +59,26 @@ def _write_config(path: Path, *, enabled: bool, stt: bool) -> None:
     )
 
 
+def test_main_configures_console_error_replacement(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    calls: list[dict[str, str]] = []
+
+    class _Stream:
+        def reconfigure(self, **kwargs: str) -> None:
+            calls.append(kwargs)
+
+    monkeypatch.setattr(cli.sys, "stdout", _Stream())
+    monkeypatch.setattr(cli.sys, "stderr", _Stream())
+
+    cli._configure_console()
+
+    assert calls == [
+        {"encoding": "utf-8", "errors": "replace"},
+        {"encoding": "utf-8", "errors": "replace"},
+    ]
+
+
 def test_cli_converse_auto_routes_and_splits_streams(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,

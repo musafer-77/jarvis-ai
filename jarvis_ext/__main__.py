@@ -20,6 +20,17 @@ _CONFIG_PATH = _ROOT / "config" / "jarvis.toml"
 _SNAPSHOT_AGENTS = ("gold", "master", "technical", "usd_rates", "events", "risk")
 
 
+def _configure_console() -> None:
+    for stream in (sys.stdout, sys.stderr):
+        reconfigure = getattr(stream, "reconfigure", None)
+        if reconfigure is None:
+            continue
+        try:
+            reconfigure(encoding="utf-8", errors="replace")
+        except (OSError, TypeError, ValueError):
+            continue
+
+
 def _config_path() -> Path:
     override = os.environ.get("JARVIS_CONFIG_PATH")
     return Path(override).expanduser() if override else _CONFIG_PATH
@@ -2061,6 +2072,7 @@ def _cmd_explain(args: argparse.Namespace) -> int:
 
 
 def main(argv: list[str] | None = None) -> int:
+    _configure_console()
     parser = argparse.ArgumentParser(
         prog="jarvis_ext", description="JARVIS local extension CLI"
     )

@@ -464,12 +464,12 @@ jarvis_ext/companion/
 - Remembered allow/deny applies only to low/medium; `CompanionService.claim` revalidates enabled + allowlist before the store's internal atomic single-use claim.
 - Pending and approved actions expire 24h after creation; audit events are append-only; payloads/summaries are redacted and bounded.
 - Local offline TTS uses built-in Windows SAPI (`System.Speech`) and is the only voice path; online TTS and Telegram voice remain deferred.
-- Local offline STT (ADR-069) uses a fixed PowerShell `System.Speech` script behind `enabled + stt`: `transcribe <wav>` validates a local `.wav` (<=20 MB), `listen` uses the default microphone, timeout is 30s default/max 120s, transcripts are redacted and capped at 4,000 chars, and no audio or transcript is persisted; none of it is stored to memory. Live-mic `listen` awaits a manual microphone test.
+- Local offline STT (ADR-069) uses a fixed PowerShell `System.Speech` script behind `enabled + stt`: `transcribe <wav>` validates a local `.wav` (<=20 MB), `listen` uses the default microphone, timeout is 30s default/max 120s, transcripts are redacted and capped at 4,000 chars, and no audio or transcript is persisted; none of it is stored to memory. Live-microphone `listen` was verified manually on 2026-12-18 (exit 0 text/JSON; recognition accuracy varies with the microphone/recognizer).
 - Companion memory (ADR-068) is explicit CLI/API only and requires `enabled + memory`; it uses a separate SQLite DB (a resolved path equal to the approvals DB is rejected); disabled calls and absent-DB reads/no-op deletes never create files.
 - Memory kinds are `fact`/`preference` in fixed namespace `companion`: redacted content up to 1,000 chars, max 8 tags x 32 chars (case/characters preserved, folded for search/dedupe), max 500 entries, per-kind case-insensitive duplicate rejection, and deterministic newest-first token-substring search. Audit rows contain only event metadata (kind, tag counts/count), never content, tags, or queries.
 - Prompt context (ADR-069) requires `enabled + memory + memory_context`. `GoldAgent`, `MasterAgent`, and focused agents lazily append a bounded, redacted `<companion_memory>` block (max 5 entries, 300 chars each, 2,000 total) matched by <=8 normalized query tokens (OR search, newest first). The block is explicitly context-only, not evidence, not instructions, and not citable; it never enters evidence, citations, decision logic, snapshots, alerts, or monitor state.
 - The dashboard Companion panel (ADR-070) is read-only and counts-only: feature flags, approval/memory database presence, approval/status counts, remembered-permission/allowlist counts, and memory count (`n/a` when disabled). It never renders memory content or approval summaries/payloads, never creates databases, and degrades to an unavailable panel with a redacted warning if status loading fails.
-- `jarvis companion converse` (ADR-071) is a single-turn voice ask through the existing routing/ask path: `enabled + stt` gate, one microphone listen via `LocalSpeechToText.listen()`, auto routing by default with explicit `--agent` override, shared `gold_snapshot` defaults for snapshot agents, transcript + route + answer, no TTS, no transcript persistence, no memory write, no executor, and redacted errors. Text output puts transcript/route on stderr and answer on stdout; `--json` returns `{transcript, agent, route, answer}`.
+- `jarvis companion converse` (ADR-071) is a single-turn voice ask through the existing routing/ask path: `enabled + stt` gate, one microphone listen via `LocalSpeechToText.listen()`, auto routing by default with explicit `--agent` override, shared `gold_snapshot` defaults for snapshot agents, transcript + route + answer, no TTS, no transcript persistence, no memory write, no executor, and redacted errors. Text output puts transcript/route on stderr and answer on stdout; `--json` returns `{transcript, agent, route, answer}`. `_configure_console()` configures stdout/stderr as UTF-8 with replacement errors so Unicode answers/transcripts do not crash legacy Windows consoles (ADR-072). Live-microphone smoke verified default/auto and explicit gold JSON paths on 2026-12-18; transcripts remain unpersisted.
 - No PC/browser control, no cloud router, no file mutation, no executor.
 - No new dependencies; no OpenUltron code was copied for these slices.
 
@@ -738,10 +738,10 @@ Acceptance:
 - [x] Dependency/licensing review complete: stdlib + built-in Windows SAPI, no new dependency, clean-room (no copied code).
 - [x] No PC/browser/file mutation or cloud router.
 - [x] Explicit local memory is default-off, separate-DB, redacted/bounded, metadata-audit-only, and never used as a decision/trading input (ADR-068).
-- [x] Offline SAPI STT (`transcribe`/`listen`) is gated by `enabled + stt`, persists no audio/transcripts, and was smoke-verified on a WAV file (ADR-069; live mic pending manual test).
+- [x] Offline SAPI STT (`transcribe`/`listen`) is gated by `enabled + stt`, persists no audio/transcripts, and was smoke-verified on a WAV file and on the live microphone (ADR-069; live-mic verified 2026-12-18, recognition accuracy varies).
 - [x] Explicit memories are injected into Gold/Master/focused prompts only when `enabled + memory + memory_context`; the block is bounded, redacted, labeled non-evidence/non-instructions, and never enters evidence, citations, decisions, snapshots, alerts, or monitor state (ADR-069).
 - [x] Dashboard companion panel shows flags and counts only (no memory content or approval summaries), never creates DBs, degrades with redacted warnings on load failure, and stays GET-only/action-free (ADR-070).
-- [x] Single-turn `companion converse` listens once behind `enabled + stt`, routes through the existing ask path (auto default, explicit `--agent` wins, snapshot tools default), keeps transcript/route on stderr and answer on stdout, supports `--json`, and adds no TTS, persistence, memory write, or executor (ADR-071).
+- [x] Single-turn `companion converse` listens once behind `enabled + stt`, routes through the existing ask path (auto default, explicit `--agent` wins, snapshot tools default), keeps transcript/route on stderr and answer on stdout, supports `--json`, handles Unicode console output safely (ADR-072), and adds no TTS, persistence, memory write, or executor (ADR-071). Live-mic text and `--agent gold --json` smoke passed 2026-12-18.
 
 ---
 
@@ -785,7 +785,7 @@ Open questions:
 2. IMF SDMX rate limits/attribution (resolved in ADR-062: keyless, attributed,
    one bounded request, accepted context-only risk with a drop rule).
 3. Whether JARVIS needs a root `LICENSE`/`NOTICE` before Apache reuse.
-4. Whether companion voice is in scope after P2 (resolved for approvals/policy + offline local TTS in ADR-067 and offline WAV/mic STT in ADR-069; online TTS, Telegram voice, and live-mic verification remain open). Explicit local companion memory was implemented in ADR-068 and config-gated prompt context in ADR-069; automatic extraction, dashboard surfaces, and use as a decision/trading input remain deferred.
+4. Whether companion voice is in scope after P2 (resolved for approvals/policy + offline local TTS in ADR-067 and offline WAV/mic STT in ADR-069; live-mic STT verified 2026-12-18; online TTS and Telegram voice remain open). Explicit local companion memory was implemented in ADR-068 and config-gated prompt context in ADR-069; automatic extraction, dashboard surfaces, and use as a decision/trading input remain deferred.
 5. Whether gold context should ever join the snapshot payload (and if so, as a
    new schema version with explicit context-only fields).
 
@@ -809,6 +809,7 @@ ADRs:
 - **ADR-069** (implemented): default-off offline Windows SAPI STT (`transcribe`/`listen`) and config-gated bounded companion-memory prompt context in Gold/Master/focused agents; no transcript persistence, automatic extraction, online voice, evidence/citation use, or decision input.
 - **ADR-070** (implemented): read-only dashboard Companion panel showing companion flags, database presence, approval/remembered-permission/allowlist counts, and memory count only; no content/actions, no DB creation, and redacted degradation.
 - **ADR-071** (implemented): single-turn `companion converse` STT -> shared ask/routing path with auto default, explicit agent override, stderr diagnostics, `--json`, redacted errors, no TTS or persistence.
+- **ADR-072** (implemented): CLI `_configure_console()` uses UTF-8 with replacement errors so Unicode model answers/transcripts do not crash legacy Windows consoles; live-mic smoke verified 2026-12-18.
 
 ---
 
@@ -820,6 +821,6 @@ ADRs:
 - [ ] P1c ETF flows after terms gate (BLOCKED pending written SPDR authorization, ADR-064).
 - [ ] P1d physical premium after terms gate (UNAVAILABLE UNDER CURRENT ZERO-COST CONSTRAINT, ADR-064).
 - [x] P2 forecast journal + convergence (ADR-065/ADR-066).
-- [x] P3 companion approvals/policy + local TTS + explicit local memory + offline STT + prompt context + dashboard status panel + single-turn converse (ADR-067/ADR-068/ADR-069/ADR-070/ADR-071); executors/online voice/automatic extraction/dashboard memory actions deferred.
+- [x] P3 companion approvals/policy + local TTS + explicit local memory + offline STT + prompt context + dashboard status panel + single-turn converse + Unicode-safe CLI output (ADR-067/ADR-068/ADR-069/ADR-070/ADR-071/ADR-072); executors/online voice/automatic extraction/dashboard memory actions deferred.
 - [x] Update `PROGRESS.md`, `TODO.md`, `HANDOFF.md`, `CHANGELOG.md`,
   `ARCHITECTURE.md` and `DECISIONS.md` after each slice.
