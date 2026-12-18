@@ -336,7 +336,7 @@ launcher at logon and every 15 minutes with `StartWhenAvailable` and `IgnoreNew`
 sleep is delegated to Task Scheduler. The registered monitor task was re-registered on 2026-12-08
 through `pythonw.exe`, so heartbeats do not open a console window; launcher output goes to
 `%LOCALAPPDATA%\JARVIS\scheduled-tasks.log`. A separate `JARVIS Gold Outcome Review` task invokes the `daily-review` launcher mode daily at 07:00 local time, which runs `review outcomes --limit 500 --horizons 1,5,10,20 --save` and then `intel gold --refresh --save` as separate child processes, also through
-`pythonw.exe` and with `StartWhenAvailable`. The installer script now targets `daily-review`; the registered task still needs an elevated re-registration to pick up the daily gold refresh. Both installers share
+`pythonw.exe` and with `StartWhenAvailable`, `IgnoreNew`, and battery-friendly settings. The installed task was re-registered elevated on 2026-12-18 to `daily-review` and verified (`LastTaskResult=0`; 568 outcome rows across 142 snapshots; central-bank, cross-currency, and driver caches refreshed). Both installers share
 `scripts/scheduled-task-common.ps1` for interpreter/launcher resolution, uninstall, and principal
 setup; `scripts/check.ps1` py-compiles and lints the launcher, and `tests/test_task_launcher.py`
 smoke-tests its import/log path. The 07:00 review can coincide with a monitor heartbeat; both write

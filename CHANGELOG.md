@@ -4,6 +4,11 @@ Append-only. Newest under "Unreleased".
 
 ## Unreleased
 
+### 2026-12-18 - Re-register daily review scheduled task
+- Re-registered `JARVIS Gold Outcome Review` from an elevated PowerShell with `scripts\install-review-task.ps1`. The installed action now runs `pythonw.exe "...\scripts\run-jarvis-task.pyw" daily-review` daily at 07:00 local, hidden, with `StartWhenAvailable`, `IgnoreNew`, battery-allowed, and Interactive/Limited principal; no code, config, monitor-credit, alert-policy, decision-path, or trade change.
+- Immediate verification run exited `0`: log header `2026-12-18T14:38:45.606065+00:00 daily-review`; `review outcomes --limit 500 --horizons 1,5,10,20 --save` saved 568 outcome rows across 142 snapshots; `intel gold --refresh --save` refreshed central-bank, cross-currency, and driver caches. `NextRunTime` is 2026-12-19 07:00 local and missed runs = 0. No production code or config change.
+- Stabilized the time-dependent companion CLI test (`90098a2`): pinned the CLI default companion clock to the test `FakeClock` so pending approvals do not expire against wall-clock time; full `scripts\check.ps1` passes 769 tests with ruff/compileall clean.
+
 ### 2026-12-17 - Add default-off local companion memory for explicit facts and preferences (ADR-068)
 - Added `jarvis_ext/companion/memory.py` (`CompanionMemoryService`, `MemoryEntry`): separate SQLite schema v1 (`memories`, `memory_events`) for explicit `fact`/`preference` entries in fixed namespace `companion`, gated by `enabled + memory`, with absent-DB reads/no-op deletes/clear never creating files. Content is redacted before storage and bounded to 1,000 chars, 8 tags x 32 chars, 500 entries, and case-insensitive per-kind duplicates rejected.
 - Added deterministic newest-first whitespace-token AND substring search over folded content and tags (query <=200 chars, <=8 distinct terms; list default 50/max 100; search default 10/max 50), metadata-only append-only audit (`memory_added` kind/tag_count, `memory_deleted`, `memory_cleared` count; never content/tags/queries), schema-version checks, repo-path/`:memory:` rejection, same-path approvals-DB collision refusal, and default `%LOCALAPPDATA%\JARVIS\companion-memory.sqlite3` with `JARVIS_COMPANION_MEMORY_DB`/`[companion] memory_db_path` override.

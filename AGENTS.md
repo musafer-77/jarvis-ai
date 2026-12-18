@@ -18,7 +18,7 @@ Read it fully before starting any task. It overrides convenience.
 - Disk: ~682 GB free on C:.
 - Python: 3.11.9 (system). `uv` is NOT installed yet.
 - The laptop is **not** on 24/7. Design for interruption and catch-up.
-- Scheduled tasks: `JARVIS Gold Monitor` runs every 15 minutes and `JARVIS Gold Outcome Review` runs daily at 07:00 local. Both use `pythonw.exe` and `scripts\run-jarvis-task.pyw`; do not reintroduce a visible console. Launcher output goes to `%LOCALAPPDATA%\JARVIS\scheduled-tasks.log`. Re-registration requires an elevated PowerShell. The 07:00 review is best-effort while the laptop sleeps or is off; `StartWhenAvailable` catch-up is verified, but `WakeToRun` is false.
+- Scheduled tasks: `JARVIS Gold Monitor` runs every 15 minutes and `JARVIS Gold Outcome Review` runs daily at 07:00 local with action `daily-review` (outcomes then gold intel refresh). Both use `pythonw.exe` and `scripts\run-jarvis-task.pyw`; do not reintroduce a visible console. Launcher output goes to `%LOCALAPPDATA%\JARVIS\scheduled-tasks.log`. The review task was re-registered elevated and verified on 2026-12-18 (`LastTaskResult=0`). Re-registration requires an elevated PowerShell. The 07:00 review is best-effort while the laptop sleeps or is off; `StartWhenAvailable` catch-up is verified, but `WakeToRun` is false.
 - Local dashboard: optional read-only `jarvis dashboard` on IPv4 loopback `127.0.0.1:8765`. It is not a scheduled task, never fetches data, writes state, sends alerts, or executes trades, and is not a decision input.
 
 ---
