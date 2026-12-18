@@ -69,6 +69,8 @@ def test_dashboard_companion_default_disabled_creates_no_databases(
     assert "Companion" in text
     assert "Memory entries" in text
     assert "n/a" in text
+    assert "approval DB absent" in text
+    assert "memory DB absent" in text
     payload = data.to_dict()["companion"]
     assert payload["enabled"] is False
     assert payload["memory_count"] is None
@@ -142,6 +144,10 @@ def test_dashboard_companion_shows_only_counts_and_no_content(
     assert "PRIVATE-MEMORY-CONTENT" not in str(payload)
     assert "PRIVATE-APPROVAL-SUMMARY" not in str(payload)
     assert "Pending approvals" in text
+    assert "approval DB present" in text
+    assert "memory DB present" in text
+    assert "approval DB absent" not in text
+    assert "memory DB absent" not in text
     assert "<form" not in text
     assert "method=\"post\"" not in text
 
@@ -163,6 +169,19 @@ def test_dashboard_companion_degrades_when_loader_fails(
     assert "abcdefghijklmnop" not in " ".join(data.warnings)
     assert "Companion status is unavailable; see warnings." in text
     assert data.to_dict()["companion"] is None
+
+    def unexpected():
+        raise RuntimeError("Authorization: Bearer abcdefghijklmnop")
+
+    unexpected_data = _load(tmp_path, config_path, companion_loader=unexpected)
+    unexpected_text = render_dashboard(unexpected_data)
+    assert unexpected_data.companion is None
+    assert any(
+        "Companion status is unavailable" in item
+        for item in unexpected_data.warnings
+    )
+    assert "abcdefghijklmnop" not in " ".join(unexpected_data.warnings)
+    assert "Companion status is unavailable; see warnings." in unexpected_text
 
 
 def test_dashboard_companion_memory_disabled_reports_absent_count(

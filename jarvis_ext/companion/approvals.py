@@ -741,11 +741,12 @@ class CompanionService:
         counts = self._store.counts(now=now)
         permissions = self._store.list_permissions()
         memory_enabled = bool(self.config.enabled and self.config.memory)
-        memory_present = default_memory_path(
-            self.config.memory_db_path
-        ).exists()
+        memory_present = False
         memory_count: int | None = None
         if memory_enabled:
+            memory_present = default_memory_path(
+                self.config.memory_db_path
+            ).exists()
             memory_count = CompanionMemoryService(self.config).count()
         return CompanionStatus(
             enabled=self.config.enabled,

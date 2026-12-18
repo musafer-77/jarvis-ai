@@ -4,6 +4,9 @@ Append-only. Newest under "Unreleased".
 
 ## Unreleased
 
+### 2026-12-18 - Code-review follow-up for companion dashboard and converse
+- Restored `jarvis ask` auto-route stderr output before client construction by having `_ask_local` emit the route immediately unless `converse` suppresses it for JSON. Guarded `CompanionService.status()` memory DB presence behind `enabled + memory`, broadened dashboard companion loader degradation to any exception with a redacted warning, and rendered DB presence as present/absent warning badges in the Companion panel. Extended `tests/test_companion_dashboard.py` for DB badges and unexpected loader errors; full suite still passes.
+
 ### 2026-12-18 - Add single-turn companion voice converse (ADR-071)
 - Extracted shared `_ask_local` ask/routing helper and added `jarvis companion converse` (`--agent`, `--tools`, `--max-tokens`, `--format text|json`, `--json`): listens once through the existing `enabled + stt` gate, auto-routes by default (explicit agent wins), reuses snapshot-agent `gold_snapshot` defaults, prints `transcript:`/`route:` to stderr and the answer to stdout, emits `{transcript, agent, route, answer}` in JSON, redacts errors and exits 1, and sends no TTS or persists nothing. Tests added in `tests/test_companion_converse.py` (4); full suite passes. Live-mic `converse` smoke remains manual. No TTS, wake word, transcript persistence, memory write, executor, scheduler, decision-path, trading, or dependency change. Docs: ADR-071, `DESIGN.md`, `ARCHITECTURE.md`, `FEATURES.md`, `PROGRESS.md`, `TODO.md`, `TASKS.md`, `HANDOFF.md`.
 

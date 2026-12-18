@@ -15,7 +15,6 @@ from jarvis_ext.alerts import (
 )
 from jarvis_ext.analogs import AnalogError, find_analogs
 from jarvis_ext.companion import (
-    CompanionError,
     CompanionService,
     CompanionStatus,
     load_companion_config,
@@ -412,7 +411,7 @@ def _load_companion(
             return loader()
         config = load_companion_config(config_path)
         return CompanionService(config).status()
-    except (CompanionError, ValueError, OSError) as exc:
+    except Exception as exc:
         warnings.append(
             "Companion status is unavailable: "
             + redact_text(str(exc), limit=240)

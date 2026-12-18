@@ -1730,14 +1730,15 @@ def _companion_panel(status: CompanionStatus | None) -> str:
         f"{'on' if status.memory_context else 'off'}</strong></div>"
         "</div>"
     )
+    database_badges = (
+        f'<span class="badge {"positive" if status.database_present else "warning"}">'
+        f'approval DB {"present" if status.database_present else "absent"}</span> '
+        f'<span class="badge {"positive" if status.memory_database_present else "warning"}">'
+        f'memory DB {"present" if status.memory_database_present else "absent"}</span>'
+    )
     databases = (
         '<p class="panel-copy"><strong>Databases:</strong> '
-        + _e(
-            "approval "
-            + ("present" if status.database_present else "absent")
-            + "; memory "
-            + ("present" if status.memory_database_present else "absent")
-        )
+        + database_badges
         + "</p>"
     )
     counts = (

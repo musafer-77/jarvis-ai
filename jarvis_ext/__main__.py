@@ -1775,6 +1775,7 @@ def _ask_local(
     agent: str | None,
     tools: str | None,
     max_tokens: int,
+    emit_route: bool = True,
 ) -> tuple[str, str | None, str | None]:
     from openjarvis import Jarvis
 
@@ -1785,6 +1786,8 @@ def _ask_local(
         decision = route_query(query)
         agent = decision.agent
         route = decision.reason
+        if emit_route:
+            print(f"route: {route}", file=sys.stderr)
 
     client = Jarvis(config_path=str(_config_path()), engine_key="llamacpp")
     try:
@@ -1803,14 +1806,12 @@ def _ask_local(
 
 
 def _cmd_ask(args: argparse.Namespace) -> int:
-    answer, _, route = _ask_local(
+    answer, _, _ = _ask_local(
         args.query,
         agent=args.agent,
         tools=args.tools,
         max_tokens=args.max_tokens,
     )
-    if route is not None:
-        print(f"route: {route}", file=sys.stderr)
     print(answer)
     return 0 if answer.strip() else 1
 
@@ -1832,6 +1833,7 @@ def _cmd_companion_converse(args: argparse.Namespace) -> int:
             agent=args.agent,
             tools=args.tools,
             max_tokens=args.max_tokens,
+            emit_route=False,
         )
     except Exception as exc:
         print(f"error: {redact_text(str(exc))}", file=sys.stderr)
