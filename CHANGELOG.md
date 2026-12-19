@@ -5,6 +5,7 @@ Append-only. Newest under "Unreleased".
 ## Unreleased
 
 ### 2026-12-19 - Replace FRED with official Fed H.15, Treasury, and EIA providers (ADR-074)
+- Implementation commit: `6b8b9b9` (`feat(data): replace FRED with official H.15, Treasury, and EIA providers`). Verification: 815 tests pass, ruff/compileall clean; EIA live smoke, artifact cleanup, and task re-enable remain pending.
 - Added `FedH15MacroProvider` (keyless public-domain H.15 XML zip, all five yields, T+1 in-memory runtime cache), `TreasuryMacroProvider` (keyless public-domain daily CSV fallback, T+0 par yields and 13-week bank-discount bill rate), `EiaMacroProvider` (official API v2 `PET.RWTC.D`, environment-only `EIA_API_KEY`, credential-safe errors), and updated `get_macro_provider()` composition: DXY to Yahoo `DX-Y.NYB`, yields to H.15→Treasury fallback, OIL to EIA, SPX dropped as `UNAVAILABLE UNDER CURRENT ZERO-COST CONSTRAINT`.
 - Deleted `jarvis_ext/data/fred.py` and `tests/test_fred.py`; removed stale FRED constants/mappings, added source-specific license notes, updated driver source URLs/attribution and macro tool descriptions. No new dependencies and no secrets in config/logs.
 - Updated provider/routing/driver tests, including DXY-only Yahoo handling and source-URL metadata preference. Fixed a time-sensitive dashboard companion expiry failure by forwarding dashboard `now` into `CompanionService`. `.\scripts\check.ps1` passes 815 tests with ruff/compileall clean.

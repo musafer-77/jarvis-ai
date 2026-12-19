@@ -532,7 +532,7 @@ added. Per-asset/outcome-validated calibration remains deferred.
 
 ## ADR-074 - Replace FRED with official Fed H.15, Treasury, and EIA providers
 - **Date:** 2026-12-19
-- **Status:** Accepted (implemented and tested; EIA live smoke, artifact cleanup, and task re-enable pending)
+- **Status:** Accepted (implemented, tested, and committed as `6b8b9b9`; EIA live smoke, artifact cleanup, and task re-enable pending)
 - **Context:** FRED's Terms of Use prohibit caching/storing FRED content and AI/ML use, and the SPX series also carries an S&P Dow Jones Indices restriction. ADR-073 paused FRED-producing scheduled tasks and directed source research before migration. Official terms are silent on AI/LLM use, so the approved policy is to prefer public-domain official releases with honest provenance and no claims of explicit AI permission.
 - **Decision:** Implement the approved zero-cost source plan:
   - Yields `US2Y`/`US5Y`/`US10Y`/`US30Y`/`US13W`: `FedH15MacroProvider` (`fed_h15_macro`) primary from the keyless public-domain H.15 release XML zip, T+1 with an in-memory runtime cache and dated snapshots retained locally; `TreasuryMacroProvider` (`treasury_macro`) keyless public-domain daily CSV fallback (T+0 par yields and 13-week bank-discount bill rate). `get_macro_provider()` composes them with `FallbackMacroProvider`.
