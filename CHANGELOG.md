@@ -4,6 +4,11 @@ Append-only. Newest under "Unreleased".
 
 ## Unreleased
 
+### 2026-12-19 - Purge FRED-derived artifacts in place with approval (ADR-074 follow-up)
+- Added `scripts/purge_fred.py` (dry-run default, `--apply`, optional `--history`/`--log`; single SQLite transaction with hash-collision guards and atomic log replacement) and `tests/test_purge_fred.py` (8 tests); `scripts/check.ps1` now compiles and lints the script.
+- Applied with explicit approval: all 150 snapshot payloads scrubbed (300 FRED macro entries, 150 sources, 300 evidence entries, 618 strings removed), payload SHA-256 recomputed and 600 outcome hashes updated in `snapshot_history.sqlite3`, followed by `VACUUM` and WAL truncate; `scheduled-tasks.log` scrubbed (729 FRED/derived lines dropped, 120 tokens removed); deleted old `intel/drivers.json` and `master_explanation.json`; regenerated the #150 explanation with llama-server (`fallback=False`, 25 sources, 0 unknown citations, 33 citations) and stopped it. Byte/SQL scans of `%USERPROFILE%\.openjarvis` and `%LOCALAPPDATA%\JARVIS` found no FRED/US2Y/US10Y tokens. Historical probe values scrubbed from living docs; no git-history rewrite.
+- `.\scripts\check.ps1` passes 823 tests (ruff/compileall clean). Remaining: set `EIA_API_KEY`, live `OIL` smoke, regenerate `drivers.json` via `jarvis intel gold --refresh --save`; both scheduled tasks stay disabled pending explicit re-enable approval.
+
 ### 2026-12-19 - Replace FRED with official Fed H.15, Treasury, and EIA providers (ADR-074)
 - Implementation commit: `6b8b9b9` (`feat(data): replace FRED with official H.15, Treasury, and EIA providers`). Verification: 815 tests pass, ruff/compileall clean; EIA live smoke, artifact cleanup, and task re-enable remain pending.
 - Added `FedH15MacroProvider` (keyless public-domain H.15 XML zip, all five yields, T+1 in-memory runtime cache), `TreasuryMacroProvider` (keyless public-domain daily CSV fallback, T+0 par yields and 13-week bank-discount bill rate), `EiaMacroProvider` (official API v2 `PET.RWTC.D`, environment-only `EIA_API_KEY`, credential-safe errors), and updated `get_macro_provider()` composition: DXY to Yahoo `DX-Y.NYB`, yields to H.15→Treasury fallback, OIL to EIA, SPX dropped as `UNAVAILABLE UNDER CURRENT ZERO-COST CONSTRAINT`.
