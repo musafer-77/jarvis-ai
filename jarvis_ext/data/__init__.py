@@ -9,7 +9,11 @@ from jarvis_ext.data.calendar import (
     ShowMyTradesCalendarProvider,
 )
 from jarvis_ext.data.cot import CftcCotProvider, CotProvider
-from jarvis_ext.data.macro import FallbackMacroProvider, MacroProvider
+from jarvis_ext.data.macro import (
+    FallbackMacroProvider,
+    MacroProvider,
+    RoutedMacroProvider,
+)
 from jarvis_ext.data.news import (
     GDELTNewsProvider,
     NewsProvider,
@@ -35,10 +39,25 @@ def get_price_provider() -> PriceProvider:
 def get_macro_provider() -> MacroProvider:
     """Build the configured macro provider at the composition root."""
 
-    from jarvis_ext.data.fred import FredMacroProvider
+    from jarvis_ext.data.eia import EiaMacroProvider
+    from jarvis_ext.data.h15 import FedH15MacroProvider
     from jarvis_ext.data.macro import YahooMacroProvider
+    from jarvis_ext.data.treasury import TreasuryMacroProvider
 
-    return FallbackMacroProvider(FredMacroProvider(), YahooMacroProvider())
+    yields = FallbackMacroProvider(
+        FedH15MacroProvider(), TreasuryMacroProvider()
+    )
+    return RoutedMacroProvider(
+        {
+            "DXY": YahooMacroProvider(),
+            "US2Y": yields,
+            "US5Y": yields,
+            "US10Y": yields,
+            "US30Y": yields,
+            "US13W": yields,
+            "OIL": EiaMacroProvider(),
+        }
+    )
 
 
 def get_calendar_provider() -> CalendarProvider:

@@ -284,6 +284,7 @@ def load_dashboard(
         config_path,
         companion_loader,
         warnings,
+        now,
     )
 
     alerts = _build_alerts(
@@ -405,12 +406,13 @@ def _load_companion(
     config_path: str | Path,
     loader: Callable[[], CompanionStatus | None] | None,
     warnings: list[str],
+    now: Callable[[], datetime] | None = None,
 ) -> CompanionStatus | None:
     try:
         if loader is not None:
             return loader()
         config = load_companion_config(config_path)
-        return CompanionService(config).status()
+        return CompanionService(config, now=now).status()
     except Exception as exc:
         warnings.append(
             "Companion status is unavailable: "

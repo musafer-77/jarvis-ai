@@ -295,7 +295,8 @@ class CbReservesProvider(Protocol):
 #### `cross_currency.py` (IMPLEMENTED, ADR-063)
 
 - Convert XAU/USD into EUR, GBP, JPY, CNY, INR, CHF.
-- Prefer daily official/reference FX or existing FRED/yahoo series; do not spend
+- Prefer daily official/reference FX, official H.15/Treasury yields, or Yahoo
+  DXY proxy series; do not spend
   6 extra Twelve Data credits per 15-minute run.
 - Cache daily; refresh in the daily review pass, not the monitor heartbeat.
 - State `stale` when the FX date is older than 3 calendar days.
@@ -599,7 +600,7 @@ dashboard_host_guard = true
 Environment variables:
 
 - `IMF_API_KEY` (optional; keyless default).
-- `FRED_API_KEY` / `EIA_API_KEY` only if a future adapter requires them.
+- `EIA_API_KEY` only for the implemented WTI adapter (environment-only, never repo/config/logs). No `FRED_API_KEY` is used.
 - `JARVIS_FORECAST_DB` overrides the local forecast journal path.
 - `JARVIS_COMPANION_DB` overrides the companion approval DB path.
 - `JARVIS_COMPANION_MEMORY_DB` overrides the companion memory DB path.

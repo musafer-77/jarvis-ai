@@ -39,8 +39,17 @@ ECB_EXR_LICENSE_NOTE = (
     "cross-currency gold values are calculations by JARVIS. ECB accepts "
     "no liability for use of the rates."
 )
-FRED_LICENSE_NOTE = (
-    "Federal Reserve Bank of St. Louis FRED public data; FRED terms apply."
+FED_H15_LICENSE_NOTE = (
+    "Federal Reserve Board H.15 public-domain data; T+1 release lag; "
+    "no explicit AI/LLM clause found."
+)
+TREASURY_LICENSE_NOTE = (
+    "U.S. Treasury daily interest rates public-domain data; "
+    "no explicit AI/LLM clause found."
+)
+EIA_LICENSE_NOTE = (
+    "U.S. Energy Information Administration public-domain data; "
+    "no explicit AI/LLM clause found."
 )
 YAHOO_LICENSE_NOTE = "Yahoo Finance market data; existing JARVIS proxy source."
 TWELVE_DATA_LICENSE_NOTE = (
@@ -900,7 +909,8 @@ __all__ = [
     "ECB_EXR_LICENSE_NOTE",
     "ECB_EXR_SOURCE",
     "ECB_EXR_SOURCE_URL",
-    "FRED_LICENSE_NOTE",
+    "EIA_LICENSE_NOTE",
+    "FED_H15_LICENSE_NOTE",
     "FX_STALE_AFTER_DAYS",
     "IMF_IRFCL_SOURCE",
     "IMF_IRFCL_SOURCE_URL",
@@ -909,6 +919,7 @@ __all__ = [
     "INTEL_CACHE_VERSION",
     "SUPPORTED_INTEL_CACHE_VERSIONS",
     "TARGET_CURRENCIES",
+    "TREASURY_LICENSE_NOTE",
     "TWELVE_DATA_LICENSE_NOTE",
     "YAHOO_LICENSE_NOTE",
     "CbHolder",

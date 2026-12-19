@@ -42,9 +42,11 @@ jarvis_ext/
   db.py                  # shared SQLite connections, WAL + busy_timeout, bounded write retries (ADR-055)
   data/price.py          # PriceProvider protocol + quote/bar/series types + validation
   data/twelve_data.py    # TwelveDataProvider (free-tier, credential-safe)
-  data/yahoo.py          # YahooChartProvider (keyless DXY/yield feed; undocumented endpoint, accepted risk per ADR-056)
-  data/fred.py           # FredMacroProvider (FRED CSV yields, daily)
-  data/macro.py          # MacroProvider + MacroSpec + fallback + DXY/US2Y/US5Y/US10Y/US30Y/US13W mapping
+  data/yahoo.py          # YahooChartProvider (DXY chart feed; undocumented endpoint, accepted risk per ADR-056)
+  data/h15.py            # FedH15MacroProvider (official H.15 XML zip yields, T+1, ADR-074)
+  data/treasury.py       # TreasuryMacroProvider (official daily CSV yields/bill fallback, T+0, ADR-074)
+  data/eia.py            # EiaMacroProvider (official EIA API v2 WTI, environment-only key, ADR-074)
+  data/macro.py          # MacroProvider + MacroSpec + routed/fallback composition + DXY/OIL/yield mapping
   data/calendar.py       # CalendarProvider + ShowMyTrades/FXMacroData adapters + fallback
   data/news.py           # NewsProvider + RSS/Atom aggregation + optional GDELT
   data/releases.py       # ReleaseProvider/ReleaseEvent + keyless biquote actual/forecast adapter
@@ -186,14 +188,15 @@ Provider-independent, one interface each. Primary / fallback:
 | Need | Primary | Fallback | Notes |
 |---|---|---|---|
 | Gold/FX price | Twelve Data (free 800/day) | yfinance, Stooq | **IMPLEMENTED** (`market_price`); `1day`/`1week`/`4h` verified for Gold; fallbacks PLANNED |
-| Yields | FRED CSV (`DGS2`/`DGS5`/`DGS10`/`DGS30`, `DTB3`) | Yahoo `^TNX`/`^TYX`/`^FVX`/`^IRX`; `2YY=F` for 2Y | **IMPLEMENTED** (`macro`, FRED primary + Yahoo fallback); daily only; negative values allowed; 2Y fallback is futures-labeled |
-| DXY proxy | Yahoo `DX-Y.NYB` | FRED `DTWEXBGS` — PLANNED | **IMPLEMENTED** (`macro`); undocumented keyless endpoint kept as an accepted risk (ADR-056); unofficial/delayed feed — label as proxy, never official ICE DXY |
+| Yields | Fed H.15 release XML zip (`RIFLGFCY02_N.B`/`05_N.B`/`10_N.B`/`30_N.B`, `RIFSGFSM03_N.B`) | US Treasury daily par-yield/bill CSVs | **IMPLEMENTED** (`macro`, ADR-074); keyless public-domain sources; H.15 T+1 in-memory runtime cache, Treasury T+0 fallback, 13W labeled bank-discount basis; SPX `UNAVAILABLE UNDER CURRENT ZERO-COST CONSTRAINT` |
+| DXY proxy | Yahoo `DX-Y.NYB` | none | **IMPLEMENTED** (`macro`); undocumented keyless endpoint kept as an accepted risk (ADR-056); unofficial/delayed feed — label as proxy, never official ICE DXY |
+| WTI oil | EIA API v2 `PET.RWTC.D` (`EIA_API_KEY` env only) | none | **IMPLEMENTED** (`macro`, ADR-074); credential-safe missing-key error; no FRED provider remains |
 | Econ calendar | ShowMyTrades public API | FXMacroData USD API | **IMPLEMENTED** (`economic_calendar` + Gold Snapshot event risk); fallback only on provider failure; attribution/ToS open; Forex Factory excluded |
 | News | RSS/Atom (Fed/BLS/BEA/CNBC/Forexlive) | GDELT (optional); WorldMonitor PLANNED | **IMPLEMENTED** (`news` + snapshot context); deterministic relevance/dedupe plus exact-source provenance and category coverage; context-only, never a veto |
 | Release surprises | biquote public calendar (free, keyless) | none (context-only) | **IMPLEMENTED** (`surprises` + snapshot context); high-impact USD actual/forecast, 72h default, context-only; third-party aggregator, no SLA; provider failure warns rather than blocking the decision |
 | Post-release moves | Twelve Data 15-minute `XAU/USD` bars | none (context-only) | **IMPLEMENTED** (`snapshot/reactions.py` + `surprises --with-reactions`); completed bars only, first completed bar at/after each 30m/2h window, overlap detection, context-only; one extra credit when releases exist |
 | CB gold reserves | IMF IRFCL SDMX 3.0 (keyless) | none (context-only) | **IMPLEMENTED** (`jarvis intel gold` + dashboard cache panel, ADR-062); monthly `IRFCLDT1_IRFCL56V_FTO`, ISO3 holders only, >10,000 t outliers dropped with warning, states/staleness, never a decision input |
-| FedWatch | `cme-fedwatch` (derived from free CME settlement + FRED EFFR) | — | derived, ~5-day history |
+| FedWatch | `cme-fedwatch` (derived from free CME settlement + official Fed EFFR) | — | derived, ~5-day history; not implemented, no FRED adapter remains |
 | Geopolitics | WorldMonitor self-host API (on-demand) | — | optional, AGPL, separate service |
 
 Calendar scope: the Gold Snapshot evaluates **high-impact USD** events only; the `economic_calendar` tool can return high/medium events. A valid empty calendar is returned as-is; the fallback is used only when the primary provider fails or returns malformed data.

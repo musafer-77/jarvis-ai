@@ -27,8 +27,10 @@ from jarvis_ext.intel.types import (
     CROSS_CURRENCY_METHODOLOGY_VERSION,
     DRIVERS_METHODOLOGY_VERSION,
     ECB_EXR_LICENSE_NOTE,
-    FRED_LICENSE_NOTE,
+    EIA_LICENSE_NOTE,
+    FED_H15_LICENSE_NOTE,
     IMF_LICENSE_NOTE,
+    TREASURY_LICENSE_NOTE,
     TWELVE_DATA_LICENSE_NOTE,
     YAHOO_LICENSE_NOTE,
     CbReserves,
@@ -351,8 +353,12 @@ def _license_for_source(source: str) -> str:
         return IMF_LICENSE_NOTE
     if "ecb" in lowered:
         return ECB_EXR_LICENSE_NOTE
-    if "fred" in lowered:
-        return FRED_LICENSE_NOTE
+    if "h15" in lowered or "federal reserve" in lowered:
+        return FED_H15_LICENSE_NOTE
+    if "treasury" in lowered:
+        return TREASURY_LICENSE_NOTE
+    if "eia" in lowered or "energy information" in lowered:
+        return EIA_LICENSE_NOTE
     if "yahoo" in lowered:
         return YAHOO_LICENSE_NOTE
     if "twelve" in lowered:

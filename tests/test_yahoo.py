@@ -160,9 +160,11 @@ def test_yahoo_http_429_is_raised() -> None:
 
 def test_macro_symbol_mapping() -> None:
     assert normalize_macro("10y") == "US10Y"
-    assert normalize_macro("^TNX") == "US10Y"
     assert normalize_macro("DX-Y.NYB") == "DXY"
     assert normalize_macro("dxy") == "DXY"
+    for removed in ("^TNX", "2YY=F", "SPX", "DGS10"):
+        with pytest.raises(ValueError):
+            normalize_macro(removed)
     with pytest.raises(ValueError):
         normalize_macro("")
 
@@ -173,14 +175,17 @@ def test_macro_provider_annotates_quote() -> None:
             client=_client(lambda request: httpx.Response(200, json=_quote_payload()))
         )
     )
-    quote = provider.quote("10y")
+    quote = provider.quote("dxy")
 
-    assert quote.symbol == "US10Y"
+    assert quote.symbol == "DXY"
     assert quote.price == 5.05
     assert quote.source == "yahoo_macro"
-    assert quote.extra["kind"] == "yield"
-    assert quote.extra["unit"] == "percent"
-    assert quote.extra["tenor"] == "10y"
+    assert quote.extra["kind"] == "dollar_index"
+    assert quote.extra["unit"] == "index"
+    assert quote.extra["instrument"] == "US Dollar Index proxy"
+    assert quote.extra["source_url"] == (
+        "https://finance.yahoo.com/quote/DX-Y.NYB/"
+    )
 
 
 def test_macro_provider_annotates_series() -> None:
@@ -189,14 +194,27 @@ def test_macro_provider_annotates_series() -> None:
             client=_client(lambda request: httpx.Response(200, json=_quote_payload()))
         )
     )
-    series = provider.time_series("10y", range_="5d", interval="1d")
+    series = provider.time_series("DXY", range_="5d", interval="1d")
 
-    assert series.symbol == "US10Y"
+    assert series.symbol == "DXY"
     assert series.interval == "1day"
     assert series.source == "yahoo_macro"
-    assert series.meta["kind"] == "yield"
-    assert series.meta["unit"] == "percent"
-    assert series.meta["tenor"] == "10y"
+    assert series.meta["kind"] == "dollar_index"
+    assert series.meta["unit"] == "index"
+    assert series.meta["source_url"] == (
+        "https://finance.yahoo.com/quote/DX-Y.NYB/"
+    )
+
+
+def test_macro_provider_rejects_yield_keys_without_request() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        raise AssertionError("Yahoo should not be requested")
+
+    provider = YahooMacroProvider(
+        provider=YahooChartProvider(client=_client(handler))
+    )
+    with pytest.raises(PriceError, match="no proxy"):
+        provider.quote("US10Y")
 
 
 class _FakeMacroProvider:

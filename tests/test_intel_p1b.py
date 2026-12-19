@@ -9,7 +9,6 @@ import httpx
 import pytest
 
 from jarvis_ext.__main__ import main
-from jarvis_ext.data.fred import FredMacroProvider
 from jarvis_ext.data.macro import MACRO_SYMBOLS
 from jarvis_ext.data.price import PriceBar, PriceError, PriceSeries
 from jarvis_ext.intel.config import IntelGoldConfig, load_intel_gold_config
@@ -239,7 +238,12 @@ class _FakeMacroProvider:
         returns = _returns()
         if key in self._inverse:
             returns = [-change for change in returns]
-        source = "yahoo_macro" if key == "DXY" else "fred_macro"
+        if key == "DXY":
+            source = "yahoo_macro"
+        elif key == "OIL":
+            source = "eia_macro"
+        else:
+            source = "fed_h15_macro"
         return _series(key, _closes(100.0, returns), source=source)
 
     def close(self) -> None:
@@ -591,7 +595,7 @@ def test_drivers_correlations_change_percent_and_optional_silver() -> None:
     macro = _FakeMacroProvider(inverse={"OIL"})
     drivers = _driver_entries(price_provider=provider, macro_provider=macro)
     by_symbol = {driver.symbol: driver for driver in drivers}
-    assert tuple(by_symbol) == ("DXY", "US10Y", "OIL", "SPX", "XAG/USD")
+    assert tuple(by_symbol) == ("DXY", "US10Y", "OIL", "XAG/USD")
     for driver in drivers:
         assert driver.state is DataState.OK
         assert driver.observations == 30
@@ -614,8 +618,42 @@ def test_drivers_correlations_change_percent_and_optional_silver() -> None:
         "DXY",
         "US10Y",
         "OIL",
-        "SPX",
     )
+
+
+def test_drivers_prefer_series_source_url_metadata() -> None:
+    class SourceUrlMacro(_FakeMacroProvider):
+        def time_series(
+            self,
+            key: str,
+            *,
+            range_: str = "5d",
+            interval: str = "1d",
+        ) -> PriceSeries:
+            series = super().time_series(
+                key, range_=range_, interval=interval
+            )
+            if key == "US10Y":
+                return replace(
+                    series,
+                    meta={
+                        "source_url": (
+                            "https://home.treasury.gov/resource-center/"
+                            "data-chart-center/interest-rates/"
+                        )
+                    },
+                )
+            return series
+
+    drivers = _driver_entries(macro_provider=SourceUrlMacro())
+    by_symbol = {driver.symbol: driver for driver in drivers}
+    assert by_symbol["US10Y"].source == "fed_h15_macro"
+    assert by_symbol["US10Y"].source_url == (
+        "https://home.treasury.gov/resource-center/"
+        "data-chart-center/interest-rates/"
+    )
+    assert by_symbol["OIL"].source_url == "https://www.eia.gov/opendata/"
+    assert "SPX" not in by_symbol
 
 
 def test_drivers_insufficient_history_and_degradation() -> None:
@@ -645,7 +683,7 @@ def test_drivers_insufficient_history_and_degradation() -> None:
     gold_error = _driver_entries(
         price_provider=_FakePriceProvider(failures={"XAU/USD"}),
     )
-    assert len(gold_error) == 4
+    assert len(gold_error) == 3
     assert all(driver.state is DataState.ERROR for driver in gold_error)
     assert all(driver.value is None for driver in gold_error)
 
@@ -720,20 +758,21 @@ def test_service_merges_sections_sources_and_cache_reads(tmp_path: Path) -> None
     assert report.cb_reserves is not None
     assert report.cb_reserves.state is DataState.OK
     assert len(report.cross_currency) == len(TARGET_CURRENCIES)
-    assert len(report.drivers) == 5
+    assert len(report.drivers) == 4
     assert report.provenance.state is DataState.OK
     names = {source.name for source in report.provenance.sources}
     assert IMF_IRFCL_SOURCE in names
     assert ECB_EXR_SOURCE in names
     assert "twelve_data" in names
-    assert "fred_macro" in names
+    assert "fed_h15_macro" in names
+    assert "eia_macro" in names
     assert "yahoo_macro" in names
     assert ECB_EXR_LICENSE_NOTE in {
         source.license_note for source in report.provenance.sources
     }
     payload = report.to_dict()
     assert len(payload["cross_currency"]) == 6
-    assert len(payload["drivers"]) == 5
+    assert len(payload["drivers"]) == 4
 
     cache_dir = tmp_path / "intel"
     cb_path = cache_dir / "cb_reserves.json"
@@ -775,7 +814,7 @@ def test_service_degrades_sections_and_reports_missing(tmp_path: Path) -> None:
     assert report.cb_reserves.state is DataState.OK
     assert all(entry.state is DataState.ERROR for entry in report.cross_currency)
     assert all(entry.value is None for entry in report.cross_currency)
-    assert len(report.drivers) == 5
+    assert len(report.drivers) == 4
     assert report.provenance.state is DataState.OK
     assert any("Bearer ***" in warning for warning in report.provenance.warnings)
     assert not any(
@@ -856,35 +895,12 @@ def test_render_gold_text_includes_cross_currency_and_drivers() -> None:
     assert "Gold market drivers (30-observation correlations): missing" in missing_text
 
 
-def test_fred_supports_oil_and_spx_symbols() -> None:
-    assert MACRO_SYMBOLS["OIL"].fred_series == "DCOILWTICO"
-    assert MACRO_SYMBOLS["SPX"].fred_series == "SP500"
+def test_macro_mapping_for_oil_and_removed_spx() -> None:
+    assert MACRO_SYMBOLS["OIL"].eia_series == "PET.RWTC.D"
     assert MACRO_SYMBOLS["OIL"].yahoo_symbol is None
-    assert MACRO_SYMBOLS["SPX"].yahoo_symbol is None
-
-    def handler(request: httpx.Request) -> httpx.Response:
-        series_id = request.url.params["id"]
-        values = {"DCOILWTICO": "77.73", "SP500": "6974.08"}
-        text = (
-            f"observation_date,{series_id}\n"
-            f"2026-12-15,{values[series_id]}\n"
-        )
-        return httpx.Response(200, text=text)
-
-    client = httpx.Client(
-        base_url="https://fred.stlouisfed.org",
-        transport=httpx.MockTransport(handler),
-    )
-    provider = FredMacroProvider(client=client)
-    oil = provider.time_series("OIL", range_="3mo", interval="1d")
-    spx = provider.time_series("SPX", range_="3mo", interval="1d")
-    assert oil.symbol == "OIL"
-    assert oil.source == "fred_macro"
-    assert oil.bars[-1].close == 77.73
-    assert oil.meta["provider_series"] == "DCOILWTICO"
-    assert spx.symbol == "SPX"
-    assert spx.bars[-1].close == 6974.08
-    assert spx.meta["provider_series"] == "SP500"
+    assert "SPX" not in MACRO_SYMBOLS
+    assert MACRO_SYMBOLS["US10Y"].h15_series == "RIFLGFCY10_N.B"
+    assert MACRO_SYMBOLS["US10Y"].treasury_column == "10 Yr"
 
 
 def test_cli_refreshes_and_saves_all_sections(
@@ -956,7 +972,7 @@ def test_cli_refreshes_and_saves_all_sections(
     assert payload["cb_reserves"]["state"] == "ok"
     assert len(payload["cross_currency"]) == 6
     assert payload["cross_currency"][0]["state"] == "ok"
-    assert len(payload["drivers"]) == 5
+    assert len(payload["drivers"]) == 4
     assert payload["drivers"][0]["state"] == "ok"
     assert payload["saved_path"] == str(cache_dir.resolve() / "cb_reserves.json")
     assert payload["saved_paths"]["cross_currency"] == str(
@@ -1057,11 +1073,11 @@ def test_dashboard_loads_cross_currency_and_drivers_read_only(
     data = _dashboard()
     assert data.cb_reserves is not None
     assert len(data.cross_currency) == 6
-    assert len(data.drivers) == 5
+    assert len(data.drivers) == 4
     assert all(entry.state is DataState.OK for entry in data.cross_currency)
     payload = data.to_dict()
     assert len(payload["cross_currency"]) == 6
-    assert len(payload["drivers"]) == 5
+    assert len(payload["drivers"]) == 4
     text = render_dashboard(data)
     assert "Cross-currency gold (daily)" in text
     assert "XAU/EUR" in text

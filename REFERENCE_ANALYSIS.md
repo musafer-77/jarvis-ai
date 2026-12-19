@@ -432,6 +432,8 @@ subset most relevant to JARVIS is:
 - official SGE pages only if terms allow,
 - SPDR GLD archive only if terms allow.
 
+**Current JARVIS update (2026-12-19, ADR-074):** FRED is removed from runtime; yields use keyless official Fed H.15 XML primary with Treasury daily CSV fallback, WTI uses official EIA API v2 `PET.RWTC.D` with environment-only `EIA_API_KEY`, DXY retains the accepted-risk Yahoo `DX-Y.NYB` proxy, and `SPX` is dropped as `UNAVAILABLE UNDER CURRENT ZERO-COST CONSTRAINT`. The lists above remain historical WorldMonitor reference analysis.
+
 `UNRESOLVED QUESTION`: the WorldMonitor `.env.example` is evidence of what the
 project uses, not proof that every source is free for JARVIS's use. Each adapter
 needs its own terms/free-tier review.
@@ -524,8 +526,9 @@ Weaknesses:
    AGPL obligations on JARVIS. Enforce clean-room review in code review.
 2. **OpenUltron attribution.** Any copied Apache code needs notices and modified-
    file marking; third-party voice/model notices also apply.
-3. **Data-source terms.** SGE, SPDR, IMF and FRED/EIA each need a free-tier and
-   automated-access check before implementation.
+3. **Data-source terms.** SGE, SPDR, IMF, and current official macro sources
+   (H.15/Treasury/EIA) each need a free-tier and automated-access check before
+   further expansion; FRED was removed after the ADR-074 terms review.
 4. **Fragile scraping.** SGE/SPDR HTML/XLSX formats can change; adapters need
    bounded parsers, health checks and drop rules.
 5. **Editorial weights.** CII/supply vulnerability weights are not empirical;

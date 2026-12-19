@@ -42,10 +42,10 @@ class MacroTool(BaseTool):
         return ToolSpec(
             name=_TOOL_NAME,
             description=(
-                "Read a DXY proxy (Yahoo DX-Y.NYB) or US Treasury yields "
-                "from FRED with Yahoo fallback. This is third-party, "
-                "unofficial/delayed market data, not official ICE data and "
-                "not an official JARVIS value."
+                "Read a DXY proxy (Yahoo DX-Y.NYB), US Treasury yield proxies "
+                "(Fed H.15 with Treasury fallback), or an EIA WTI crude proxy. "
+                "This is third-party, unofficial/delayed market data, not "
+                "official ICE data and not an official JARVIS value."
             ),
             parameters={
                 "type": "object",

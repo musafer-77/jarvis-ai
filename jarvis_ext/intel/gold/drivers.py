@@ -42,19 +42,13 @@ _DRIVER_SPECS: tuple[_DriverSpec, ...] = (
         key="US10Y",
         symbol="US10Y",
         label="10-year Treasury constant maturity",
-        source_url="https://fred.stlouisfed.org/series/DGS10",
+        source_url="https://www.federalreserve.gov/releases/h15/",
     ),
     _DriverSpec(
         key="OIL",
         symbol="OIL",
         label="WTI crude oil spot",
-        source_url="https://fred.stlouisfed.org/series/DCOILWTICO",
-    ),
-    _DriverSpec(
-        key="SPX",
-        symbol="SPX",
-        label="S&P 500 index",
-        source_url="https://fred.stlouisfed.org/series/SP500",
+        source_url="https://www.eia.gov/opendata/",
     ),
     _DriverSpec(
         key="XAG/USD",
@@ -193,7 +187,9 @@ def _build_driver(
             fetched_at=fetched_at_dt,
         )
     source = series.source or "unknown"
-    source_url = spec.source_url
+    meta = getattr(series, "meta", None)
+    actual_url = meta.get("source_url") if isinstance(meta, dict) else None
+    source_url = actual_url if isinstance(actual_url, str) and actual_url else spec.source_url
     latest_date, latest_value = points[-1]
     if len(points) < 2 or points[-2][1] == 0:
         return _error_driver(

@@ -210,8 +210,7 @@ history, outcome review, alerts, monitor scheduling and a read-only dashboard.
 1. SGE automated-access and redistribution terms for physical premiums (BLOCKED: license required, ADR-064).
 2. SPDR Gold Shares XLSX endpoint terms and automated-access posture (BLOCKED: written authorization required, ADR-064).
 3. IMF SDMX IRFCL rate limits, attribution and redistribution terms.
-4. Whether FRED/EIA free keys are acceptable for a future adapter (zero-cost is
-   fine; keys must stay local and optional).
+4. Whether the EIA free key is acceptable remains settled for the implemented WTI adapter (environment-only, zero-cost); FRED is removed under ADR-074.
 5. Whether companion voice is in scope for the next phase or remains a reference.
 6. Whether any OpenUltron Apache code will be copied (requires notice retention
    and a NOTICE update) or only reimplemented as patterns.
