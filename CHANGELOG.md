@@ -4,6 +4,10 @@ Append-only. Newest under "Unreleased".
 
 ## Unreleased
 
+### 2026-12-19 - FRED 403 investigation (docs-only)
+- Investigated the FRED `fredgraph.csv` HTTP 403: initial probes returned 403 from `AkamaiGHost` (no `Retry-After`) for `DGS10`, `DCOILWTICO`, `SP500`, `DGS2`, and `DTWEXBGS`; minutes later the same requests returned 200 from `Apache` and `FredMacroProvider` returned `US10Y`, `OIL`, and `SPX` (no cache or code changes). Classified as a transient Akamai edge block; `OPEN_QUESTIONS.md` #27 resolved.
+- Re-verified FRED's official Terms of Use: they prohibit storing/caching/archiving FRED content and using FRED Services/Content in connection with ML/AI development or training. Added `OPEN_QUESTIONS.md` #28 and a TODO review item; existing `drivers.json`/FRED-derived persistence must be reviewed before any further FRED caching or refresh.
+
 ### 2026-12-19 - Freshness pass (outcomes, COT, explanation, dashboard, tasks)
 - Refreshed outcomes with `review outcomes --limit 500 --horizons 1,5,10,20 --save`: 600 rows across 150 snapshots (`+1d` 140 complete/10 pending; `+5d` 86/64; `+10d` 38/112; `+20d` 0/150 pending; 0 unavailable; 0 directional). The scheduled daily review ran at 09:01 local and also saved 600 rows (`LastTaskResult=0`).
 - Refreshed COT to the 2026-12-14 report (lag 4d, fetched `2026-12-18T16:30:58Z`): OI 364,820, non-commercial net +167,713 (+45.97% OI), weekly net +7,453.
