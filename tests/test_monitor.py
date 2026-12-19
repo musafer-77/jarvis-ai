@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import datetime as datetime_module
 import json
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
@@ -72,6 +73,20 @@ class _SnapshotBuilder:
     def __call__(self, **kwargs: object) -> _Snapshot:
         self.calls.append(kwargs)
         return self.snapshot
+
+
+def _freeze_monitor_cli_clock(monkeypatch) -> None:
+    moment = datetime(2026, 12, 4, 12, 0, tzinfo=timezone.utc)
+
+    class _FixedDatetime(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            if tz is None:
+                return moment.replace(tzinfo=None)
+            return moment.astimezone(tz)
+
+    monkeypatch.setattr(datetime_module, "datetime", _FixedDatetime)
+    monkeypatch.setattr("jarvis_ext.monitor.runner.datetime", _FixedDatetime)
 
 
 class _TimeoutSnapshotBuilder:
@@ -410,6 +425,7 @@ def test_monitor_cli_json(monkeypatch, capsys, tmp_path) -> None:
         "jarvis_ext.monitor.runner.build_snapshot",
         _SnapshotBuilder(_Snapshot(bias="buy_bias", confidence="high")),
     )
+    _freeze_monitor_cli_clock(monkeypatch)
 
     code = main(["monitor", "run", "--format", "json"])
 
@@ -531,6 +547,7 @@ def test_monitor_cli_status_after_run(monkeypatch, capsys, tmp_path) -> None:
         "jarvis_ext.monitor.runner.build_snapshot",
         _SnapshotBuilder(_Snapshot()),
     )
+    _freeze_monitor_cli_clock(monkeypatch)
     assert main(["monitor", "run", "--format", "json"]) == 0
     capsys.readouterr()
 
