@@ -41,3 +41,5 @@ Unresolved items requiring research or user input.
 
 26. ~~**Free physical-premium source.**~~ **RESOLVED (2026-12-17, ADR-064):** SGE's terms confirm historical/delayed benchmark data requires a license and prohibits unauthorized dissemination, operation, or use. WorldMonitor's physical-premium endpoints are Pro-gated under a separate EULA. No zero-cost licensed machine-readable physical-premium source was found, so P1d is `UNAVAILABLE UNDER CURRENT ZERO-COST CONSTRAINT`. (Owner: future P1 gold-intel slice/user.)
 
+27. **FRED CSV HTTP 403 (observed 2026-12-19).** `FredMacroProvider` received HTTP 403 for `DCOILWTICO`, `SP500`, and `DGS10` during the freshness pass; yields (`US10Y`) fall back to Yahoo and worked, but `OIL`/`SPX` have no Yahoo proxy, so driver refresh reports errors and preserves the last valid 2026-12-18 cache. Recheck whether the block is transient, rate-limit-related, or an endpoint policy change; do not add credentials, scrape, change providers, or drop the saved cache without a verified fix and approval. (Owner: user/engineering, future intel/ops review.)
+

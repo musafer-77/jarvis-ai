@@ -4,6 +4,14 @@ Append-only. Newest under "Unreleased".
 
 ## Unreleased
 
+### 2026-12-19 - Freshness pass (outcomes, COT, explanation, dashboard, tasks)
+- Refreshed outcomes with `review outcomes --limit 500 --horizons 1,5,10,20 --save`: 600 rows across 150 snapshots (`+1d` 140 complete/10 pending; `+5d` 86/64; `+10d` 38/112; `+20d` 0/150 pending; 0 unavailable; 0 directional). The scheduled daily review ran at 09:01 local and also saved 600 rows (`LastTaskResult=0`).
+- Refreshed COT to the 2026-12-14 report (lag 4d, fetched `2026-12-18T16:30:58Z`): OI 364,820, non-commercial net +167,713 (+45.97% OI), weekly net +7,453.
+- Started llama-server (`/health` 200), saved the master explanation for #150 (`fallback=False`, 21 cited IDs, 0 unknown; recorded `2026-12-19T03:30:39Z`, payload hash matches), then stopped it.
+- Verified scheduled tasks (`JARVIS Gold Monitor` and `JARVIS Gold Outcome Review` both `LastTaskResult=0`; monitor next 09:15, review next `2026-12-20 07:00` local, missed runs 0) and the dashboard (`/healthz` 200, `/api/dashboard.json` 200 with 150 snapshots, root 200 with Companion/Diagnostics/Evidence/Calibration/Convergence/Forecast panels), then stopped it.
+- Freshness caveat: FRED CSV returned HTTP 403 for `DCOILWTICO`, `SP500`, and `DGS10`; `US10Y` fell back to Yahoo, but OIL/SPX have no Yahoo proxy, so `drivers.json` kept its last valid 2026-12-18 cache and `intel gold --refresh --save` declined to overwrite it. Diagnostics over 150 snapshots: 118 technical-neutral, 19 macro-inverse-conflict, 11 event-blackout, 2 missing-macro; 0 directional. No runtime code/config changes.
+- Test fix: pinned the two monitor CLI run/status tests in `tests/test_monitor.py` to a fixed open-market moment (`2026-12-04T12:00:00Z`) so they no longer fail on weekends or closed sessions; `.\scripts\check.ps1` passes 795 tests with ruff and compileall clean.
+
 ### 2026-12-18 - Fix Unicode console output and verify live-microphone companion smoke (ADR-072)
 - Added `_configure_console()` at CLI startup to reconfigure stdout/stderr to UTF-8 with replacement errors; prevents `UnicodeEncodeError` when model answers or transcripts contain characters outside legacy Windows code pages. Added a regression test; full suite passes at 795. Manual live-microphone smoke verified `companion listen` text/JSON, `companion converse` default/auto and `--agent gold --json`, redacted no-speech failure, and default-off disabled gate exit 1; recognition accuracy varied with microphone/recognizer quality and nothing was persisted. Docs updated: ADR-072, `RESEARCH.md` §22, `DESIGN.md`, `ARCHITECTURE.md`, `FEATURES.md`, `PROGRESS.md`, `TODO.md`, `TASKS.md`, `HANDOFF.md`.
 
