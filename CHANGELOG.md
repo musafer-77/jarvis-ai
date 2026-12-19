@@ -4,6 +4,10 @@ Append-only. Newest under "Unreleased".
 
 ## Unreleased
 
+### 2026-12-19 - FRED terms compliance and persistence audit (docs-only)
+- Completed the `OPEN_QUESTIONS.md` #28 review: current official FRED Terms of Use prohibit storing/caching/archiving FRED content and using FRED Services/Content for AI/ML development or training; `SP500` also has an express S&P Dow Jones Indices copyright/reproduction restriction. Audit found FRED-derived persistence in 150/150 snapshots (300 FRED macro records), `intel/drivers.json` (3 drivers), `master_explanation.json` (sources/content and local LLM use), `scheduled-tasks.log`, repo docs, `tests/test_intel_p1b.py`, and git history; alert state/log, monitor state, and the absent forecast DB had no current FRED values.
+- Recommended replacing FRED yields with official Treasury/Federal Reserve Board H.15 sources, WTI with EIA, and dropping or licensing `SP500` after terms verification, then cleaning persisted artifacts/fixtures per user decision. No provider, cache, scheduler, runtime, test, or config change and no new FRED observations added to docs; next daily review remains `2026-12-20 07:00` local. Docs: `RESEARCH.md` §23, `OPEN_QUESTIONS.md` #28, `PROGRESS.md`, `HANDOFF.md`, `TODO.md`, `TASKS.md`.
+
 ### 2026-12-19 - FRED 403 investigation (docs-only)
 - Investigated the FRED `fredgraph.csv` HTTP 403: initial probes returned 403 from `AkamaiGHost` (no `Retry-After`) for `DGS10`, `DCOILWTICO`, `SP500`, `DGS2`, and `DTWEXBGS`; minutes later the same requests returned 200 from `Apache` and `FredMacroProvider` returned `US10Y`, `OIL`, and `SPX` (no cache or code changes). Classified as a transient Akamai edge block; `OPEN_QUESTIONS.md` #27 resolved.
 - Re-verified FRED's official Terms of Use: they prohibit storing/caching/archiving FRED content and using FRED Services/Content in connection with ML/AI development or training. Added `OPEN_QUESTIONS.md` #28 and a TODO review item; existing `drivers.json`/FRED-derived persistence must be reviewed before any further FRED caching or refresh.
