@@ -910,6 +910,13 @@ def test_cli_refreshes_and_saves_all_sections(
 ) -> None:
     import jarvis_ext.intel.gold as gold_package
 
+    real_service = gold_package.GoldContextService
+    monkeypatch.setattr(
+        gold_package,
+        "GoldContextService",
+        lambda **kwargs: real_service(now=lambda: NOW, **kwargs),
+    )
+
     cache_dir = tmp_path / "cache"
     config = tmp_path / "jarvis.toml"
     config.write_text(

@@ -230,3 +230,33 @@ def test_eia_time_series_filters_out_of_range_and_invalid_rows() -> None:
 def test_eia_mapping_has_no_fred_or_spx() -> None:
     assert MACRO_SYMBOLS["OIL"].eia_series == "PET.RWTC.D"
     assert "SPX" not in MACRO_SYMBOLS
+
+
+def test_eia_user_agent_includes_project_contact_url(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    expected = "JARVIS/0.1 (+https://github.com/musafer-77/jarvis-ai)"
+    assert eia_module._USER_AGENT == expected
+    real_client = httpx.Client
+    captured: dict[str, object] = {}
+
+    def factory(*args, **kwargs) -> httpx.Client:
+        captured["headers"] = kwargs.get("headers")
+        kwargs["transport"] = httpx.MockTransport(
+            lambda request: httpx.Response(
+                200, json=_payload([_row("2026-12-18", "71.20")])
+            )
+        )
+        return real_client(*args, **kwargs)
+
+    monkeypatch.setattr(eia_module.httpx, "Client", factory)
+    provider = EiaMacroProvider(api_key=SECRET, today=lambda: TODAY)
+    try:
+        assert provider.quote("OIL").price == 71.20
+    finally:
+        provider.close()
+
+    assert captured["headers"] == {
+        "User-Agent": expected,
+        "Accept": "application/json",
+    }
