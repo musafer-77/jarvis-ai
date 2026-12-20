@@ -4,6 +4,10 @@ Append-only. Newest under "Unreleased".
 
 ## Unreleased
 
+### 2026-12-20 - Refresh living docs for new-session pickup (docs-only)
+- Reworked `HANDOFF.md`, `PROGRESS.md`, `TODO.md`, and `TASKS.md` so the current post-FRED state and the next operational verification checklist are at the top; dated history is retained with superseded markers.
+- Updated `AGENTS.md` (EIA User-Agent requirement, CLI wrapper/`PYTHONPATH` note), `OPEN_QUESTIONS.md` #7 (removed FRED reference), `RESEARCH.md` §24 and `DECISIONS.md` ADR-074 (historical/current labels), and `ROADMAP.md` (operational next item). No code/runtime changes; `.\scripts\check.ps1` passes 824 tests.
+
 ### 2026-12-20 - EIA live OIL smoke passed, drivers rebuilt, scheduled tasks re-enabled (operational; `6fee01f`)
 - Root-caused the EIA edge 403: Akamai rejected browser/bare User-Agents (`JARVIS/0.1 (local research)` and a browser UA returned HTTP 403 HTML `Access Denied`), while a descriptive UA with a project contact URL (`JARVIS/0.1 (+https://github.com/musafer-77/jarvis-ai)`) returned 200 JSON. Updated `jarvis_ext/data/eia.py`, added a regression test in `tests/test_eia.py`, and fixed a time-sensitive `tests/test_intel_p1b.py` CLI test by injecting a fixed clock; committed as `6fee01f`.
 - Live `OIL` smoke passed: `eia_macro`, price 77.73, as of 2026-12-15 (`PET.RWTC.D`), EIA attribution. Rebuilt `%LOCALAPPDATA%\JARVIS\intel\drivers.json` via `.\scripts\jarvis.ps1 intel gold --refresh --save` (`saved_at 2026-12-20T10:16:38+00:00`): DXY `yahoo_macro` ok 2026-12-18, US10Y `treasury_macro` ok 2026-12-18, OIL `eia_macro` ok 2026-12-15; no FRED/SPX tokens and no key leak.

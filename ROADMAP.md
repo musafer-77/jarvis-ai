@@ -77,6 +77,7 @@ saved history had 0 daily directional calls and 0 weekly vetoes. 497 tests pass.
 40. (Done) OpenJarvis path fallback (`3414b1e`): `scripts/check.ps1`, `scripts/jarvis.ps1`, and `scripts/run-jarvis-task.pyw` prefer `openjarvis/src` and fall back to `ref/openjarvis/src`; missing paths fail clearly, with scheduled-task errors logged. `check.ps1` passed 577 tests; CLI and task-launcher smoke tests exited 0 on 2026-12-15.
 41. (Done) End LFM3 thinking with a zero reasoning budget (ADR-059): `scripts/start-llama-server.ps1` passes `--reasoning-budget 0` when thinking is disabled (`-1` when `-EnableThinking`); per-request `chat_template_kwargs` was ignored by llama.cpp b12900 and `reasoning_effort: none` was unreliable. A launcher contract test guards the flag; live `explain --save` on #105 returned `fallback=False` with 24 cited ids. 588 tests pass.
 42. (Next, needs approval) No active coding slice. Exact counterfactual replay remains deferred until a technical-direction candidate exists and raw OHLC is available. Candlesticks require a new OHLC source/cache and license review. Optional Bonsai re-test at recommended sampling or thinking mode.
+43. (Next, operational; no coding slice) After gold opens Sunday 18:00 ET (about Monday 04:30 local), verify the first post-FRED live snapshot and the Monday 07:00 local daily review (monitor status/log/drivers/outcomes); record results.
 
 ## First milestone (v0) — why
 
