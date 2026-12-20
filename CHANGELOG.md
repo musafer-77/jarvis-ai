@@ -4,6 +4,11 @@ Append-only. Newest under "Unreleased".
 
 ## Unreleased
 
+### 2026-12-20 - EIA live OIL smoke blocked by EIA edge 403 (operational attempt; docs-only)
+- Prerequisites verified: `EIA_API_KEY` set in Process and User environments (non-empty, 40 alphanumeric chars; value never printed) and shell elevated.
+- `EiaMacroProvider().quote("OIL")` failed with HTTP 403 Akamai HTML `Access Denied`; direct probes with the configured key (route, `/v2/`, browser UA, query param, and `X-Api-Key` header) also returned 403 HTML, while no-key/fake-key probes returned JSON `API_KEY_MISSING`/`API_KEY_INVALID`. This points to the configured key being rejected/blocked at EIA's edge.
+- No runtime change; `drivers.json` remains absent; both tasks remain `Disabled`; 823-test baseline unchanged. Next: user verifies/regenerates the EIA Open Data API key, updates User env, restarts opencode; then re-run the smoke and continue the `HANDOFF.md` next-session plan.
+
 ### 2026-12-19 - Plan next-session EIA smoke, driver rebuild, and task enable (docs-only)
 - Recorded the next-session plan in `HANDOFF.md` and aligned `PROGRESS.md`, `TODO.md`, `TASKS.md`, `AGENTS.md`, `OPEN_QUESTIONS.md` #28, `RESEARCH.md` §24, and `DECISIONS.md` ADR-074.
 - State at session end: `EIA_API_KEY` absent from Process/User/Machine environments; shell non-elevated; `drivers.json` absent; both tasks `Disabled`. Re-enable was approved 2026-12-19 but remains gated on live `OIL` smoke, `intel gold --refresh --save`, and an elevated `Enable-ScheduledTask`.
