@@ -4,7 +4,13 @@ Append-only. Newest under "Unreleased".
 
 ## Unreleased
 
-### 2026-12-20 - EIA live OIL smoke blocked by EIA edge 403 (operational attempt; docs-only)
+### 2026-12-20 - EIA live OIL smoke passed, drivers rebuilt, scheduled tasks re-enabled (operational; `6fee01f`)
+- Root-caused the EIA edge 403: Akamai rejected browser/bare User-Agents (`JARVIS/0.1 (local research)` and a browser UA returned HTTP 403 HTML `Access Denied`), while a descriptive UA with a project contact URL (`JARVIS/0.1 (+https://github.com/musafer-77/jarvis-ai)`) returned 200 JSON. Updated `jarvis_ext/data/eia.py`, added a regression test in `tests/test_eia.py`, and fixed a time-sensitive `tests/test_intel_p1b.py` CLI test by injecting a fixed clock; committed as `6fee01f`.
+- Live `OIL` smoke passed: `eia_macro`, price 77.73, as of 2026-12-15 (`PET.RWTC.D`), EIA attribution. Rebuilt `%LOCALAPPDATA%\JARVIS\intel\drivers.json` via `.\scripts\jarvis.ps1 intel gold --refresh --save` (`saved_at 2026-12-20T10:16:38+00:00`): DXY `yahoo_macro` ok 2026-12-18, US10Y `treasury_macro` ok 2026-12-18, OIL `eia_macro` ok 2026-12-15; no FRED/SPX tokens and no key leak.
+- Enabled both scheduled tasks elevated and triggered them manually: `LastTaskResult=0`, `State=Ready`, MissedRuns=0, no leftover `pythonw`. Monitor ran `market_closed` (Sunday) with no new snapshot and healthy closed age; daily-review refreshed intel caches. Next runs: monitor 16:00 local 2026-12-20; review 07:00 local 2026-12-21. Snapshots remain 150 / outcomes 600; runtime key/FRED-token scans clean.
+- `.\scripts\check.ps1` passes **824 tests** (ruff/compileall clean). Living docs updated (HANDOFF, PROGRESS, TODO, TASKS, AGENTS, OPEN_QUESTIONS #28, RESEARCH §24, DECISIONS ADR-074).
+
+### 2026-12-20 - EIA live OIL smoke blocked by EIA edge 403 (operational attempt; docs-only; superseded)
 - Prerequisites verified: `EIA_API_KEY` set in Process and User environments (non-empty, 40 alphanumeric chars; value never printed) and shell elevated.
 - `EiaMacroProvider().quote("OIL")` failed with HTTP 403 Akamai HTML `Access Denied`; direct probes with the configured key (route, `/v2/`, browser UA, query param, and `X-Api-Key` header) also returned 403 HTML, while no-key/fake-key probes returned JSON `API_KEY_MISSING`/`API_KEY_INVALID`. This points to the configured key being rejected/blocked at EIA's edge.
 - No runtime change; `drivers.json` remains absent; both tasks remain `Disabled`; 823-test baseline unchanged. Next: user verifies/regenerates the EIA Open Data API key, updates User env, restarts opencode; then re-run the smoke and continue the `HANDOFF.md` next-session plan.
