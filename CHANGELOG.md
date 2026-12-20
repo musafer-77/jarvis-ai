@@ -4,6 +4,11 @@ Append-only. Newest under "Unreleased".
 
 ## Unreleased
 
+### 2026-12-19 - Plan next-session EIA smoke, driver rebuild, and task enable (docs-only)
+- Recorded the next-session plan in `HANDOFF.md` and aligned `PROGRESS.md`, `TODO.md`, `TASKS.md`, `AGENTS.md`, `OPEN_QUESTIONS.md` #28, `RESEARCH.md` §24, and `DECISIONS.md` ADR-074.
+- State at session end: `EIA_API_KEY` absent from Process/User/Machine environments; shell non-elevated; `drivers.json` absent; both tasks `Disabled`. Re-enable was approved 2026-12-19 but remains gated on live `OIL` smoke, `intel gold --refresh --save`, and an elevated `Enable-ScheduledTask`.
+- No code/runtime change; baseline 823 tests pass with ruff/compileall clean.
+
 ### 2026-12-19 - Purge FRED-derived artifacts in place with approval (ADR-074 follow-up)
 - Added `scripts/purge_fred.py` (dry-run default, `--apply`, optional `--history`/`--log`; single SQLite transaction with hash-collision guards and atomic log replacement) and `tests/test_purge_fred.py` (8 tests); `scripts/check.ps1` now compiles and lints the script.
 - Applied with explicit approval: all 150 snapshot payloads scrubbed (300 FRED macro entries, 150 sources, 300 evidence entries, 618 strings removed), payload SHA-256 recomputed and 600 outcome hashes updated in `snapshot_history.sqlite3`, followed by `VACUUM` and WAL truncate; `scheduled-tasks.log` scrubbed (729 FRED/derived lines dropped, 120 tokens removed); deleted old `intel/drivers.json` and `master_explanation.json`; regenerated the #150 explanation with llama-server (`fallback=False`, 25 sources, 0 unknown citations, 33 citations) and stopped it. Byte/SQL scans of `%USERPROFILE%\.openjarvis` and `%LOCALAPPDATA%\JARVIS` found no FRED/US2Y/US10Y tokens. Historical probe values scrubbed from living docs; no git-history rewrite.
