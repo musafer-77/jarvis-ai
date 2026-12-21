@@ -846,6 +846,16 @@ def _companion_memory_service():
     return CompanionMemoryService(config)
 
 
+def _companion_transcript_service():
+    from jarvis_ext.companion import (
+        CompanionTranscriptService,
+        load_companion_config,
+    )
+
+    config = load_companion_config(_config_path())
+    return CompanionTranscriptService(config)
+
+
 def _cmd_companion_status(args: argparse.Namespace) -> int:
     from jarvis_ext.companion import (
         CompanionError,
@@ -1208,6 +1218,121 @@ def _cmd_companion_memory_clear(args: argparse.Namespace) -> int:
         print(json.dumps({"cleared": count}, ensure_ascii=True, indent=2))
     else:
         print(f"Cleared {count} companion memories.")
+    return 0
+
+
+def _cmd_companion_transcript_list(args: argparse.Namespace) -> int:
+    from jarvis_ext.companion import (
+        CompanionError,
+        render_transcripts,
+        transcripts_json,
+    )
+    from jarvis_ext.security.redaction import redact_text
+
+    if getattr(args, "json", False):
+        args.format = "json"
+    try:
+        entries = _companion_transcript_service().list(limit=args.limit)
+    except (CompanionError, ValueError) as exc:
+        print(f"error: {redact_text(str(exc))}", file=sys.stderr)
+        return 1
+    if args.format == "json":
+        print(
+            json.dumps(
+                transcripts_json(entries),
+                ensure_ascii=True,
+                indent=2,
+            )
+        )
+    else:
+        print(render_transcripts(entries))
+    return 0
+
+
+def _cmd_companion_transcript_search(args: argparse.Namespace) -> int:
+    from jarvis_ext.companion import (
+        CompanionError,
+        render_transcripts,
+        transcripts_json,
+    )
+    from jarvis_ext.security.redaction import redact_text
+
+    if getattr(args, "json", False):
+        args.format = "json"
+    try:
+        entries = _companion_transcript_service().search(
+            " ".join(args.query),
+            limit=args.limit,
+        )
+    except (CompanionError, ValueError) as exc:
+        print(f"error: {redact_text(str(exc))}", file=sys.stderr)
+        return 1
+    if args.format == "json":
+        print(
+            json.dumps(
+                transcripts_json(entries),
+                ensure_ascii=True,
+                indent=2,
+            )
+        )
+    else:
+        print(
+            render_transcripts(
+                entries,
+                heading="Matching companion transcripts",
+                empty="No matching companion transcripts.",
+            )
+        )
+    return 0
+
+
+def _cmd_companion_transcript_delete(args: argparse.Namespace) -> int:
+    from jarvis_ext.companion import CompanionError
+    from jarvis_ext.security.redaction import redact_text
+
+    if getattr(args, "json", False):
+        args.format = "json"
+    try:
+        removed = _companion_transcript_service().delete(args.transcript_id)
+    except (CompanionError, ValueError) as exc:
+        print(f"error: {redact_text(str(exc))}", file=sys.stderr)
+        return 1
+    if args.format == "json":
+        print(
+            json.dumps(
+                {"deleted": removed, "id": args.transcript_id},
+                ensure_ascii=True,
+                indent=2,
+            )
+        )
+    elif removed:
+        print(f"Deleted companion transcript #{args.transcript_id}.")
+    else:
+        print(f"Companion transcript #{args.transcript_id} was not found.")
+    return 0
+
+
+def _cmd_companion_transcript_clear(args: argparse.Namespace) -> int:
+    from jarvis_ext.companion import CompanionError
+    from jarvis_ext.security.redaction import redact_text
+
+    if getattr(args, "json", False):
+        args.format = "json"
+    if not args.yes:
+        print(
+            "error: clearing companion transcripts requires --yes.",
+            file=sys.stderr,
+        )
+        return 1
+    try:
+        count = _companion_transcript_service().clear()
+    except (CompanionError, ValueError) as exc:
+        print(f"error: {redact_text(str(exc))}", file=sys.stderr)
+        return 1
+    if args.format == "json":
+        print(json.dumps({"cleared": count}, ensure_ascii=True, indent=2))
+    else:
+        print(f"Cleared {count} companion transcripts.")
     return 0
 
 
@@ -1829,6 +1954,7 @@ def _cmd_ask(args: argparse.Namespace) -> int:
 
 def _cmd_companion_converse(args: argparse.Namespace) -> int:
     from jarvis_ext.companion import (
+        CompanionTranscriptService,
         LocalSpeechToText,
         load_companion_config,
     )
@@ -1838,6 +1964,11 @@ def _cmd_companion_converse(args: argparse.Namespace) -> int:
         args.format = "json"
     try:
         config = load_companion_config(_config_path())
+        transcripts = (
+            CompanionTranscriptService(config)
+            if config.enabled and config.transcripts
+            else None
+        )
         transcript = LocalSpeechToText(config).listen()
         answer, agent, route = _ask_local(
             transcript,
@@ -1850,6 +1981,20 @@ def _cmd_companion_converse(args: argparse.Namespace) -> int:
         print(f"error: {redact_text(str(exc))}", file=sys.stderr)
         return 1
     route_label = route if route is not None else "explicit"
+    if transcripts is not None and answer.strip():
+        try:
+            transcripts.record(
+                transcript,
+                answer,
+                agent=agent if agent is not None else "unknown",
+                route=route_label,
+            )
+        except Exception as exc:
+            print(
+                "warning: transcript was not saved: "
+                f"{redact_text(str(exc))}",
+                file=sys.stderr,
+            )
     if args.format == "json":
         print(
             json.dumps(
@@ -2487,6 +2632,66 @@ def main(argv: list[str] | None = None) -> int:
         "--json", action="store_true", help="Alias for --format json."
     )
     memory_clear.set_defaults(func=_cmd_companion_memory_clear)
+
+    companion_transcript = companion_sub.add_parser(
+        "transcript",
+        help="Default-off local companion conversation transcripts",
+    )
+    transcript_sub = companion_transcript.add_subparsers(
+        dest="transcript_command", required=True
+    )
+    transcript_list = transcript_sub.add_parser(
+        "list", help="List recent saved companion transcripts"
+    )
+    transcript_list.add_argument("--limit", type=int, default=50)
+    transcript_list.add_argument(
+        "--format", choices=["text", "json"], default="text"
+    )
+    transcript_list.add_argument(
+        "--json", action="store_true", help="Alias for --format json."
+    )
+    transcript_list.set_defaults(func=_cmd_companion_transcript_list)
+
+    transcript_search = transcript_sub.add_parser(
+        "search", help="Search saved companion transcripts"
+    )
+    transcript_search.add_argument("query", nargs="+")
+    transcript_search.add_argument("--limit", type=int, default=10)
+    transcript_search.add_argument(
+        "--format", choices=["text", "json"], default="text"
+    )
+    transcript_search.add_argument(
+        "--json", action="store_true", help="Alias for --format json."
+    )
+    transcript_search.set_defaults(func=_cmd_companion_transcript_search)
+
+    transcript_delete = transcript_sub.add_parser(
+        "delete", help="Delete one saved companion transcript"
+    )
+    transcript_delete.add_argument("transcript_id", type=int)
+    transcript_delete.add_argument(
+        "--format", choices=["text", "json"], default="text"
+    )
+    transcript_delete.add_argument(
+        "--json", action="store_true", help="Alias for --format json."
+    )
+    transcript_delete.set_defaults(func=_cmd_companion_transcript_delete)
+
+    transcript_clear = transcript_sub.add_parser(
+        "clear", help="Delete every saved companion transcript"
+    )
+    transcript_clear.add_argument(
+        "--yes",
+        action="store_true",
+        help="Confirm deletion of all companion transcripts.",
+    )
+    transcript_clear.add_argument(
+        "--format", choices=["text", "json"], default="text"
+    )
+    transcript_clear.add_argument(
+        "--json", action="store_true", help="Alias for --format json."
+    )
+    transcript_clear.set_defaults(func=_cmd_companion_transcript_clear)
 
     signals = sub.add_parser(
         "signals", help="Show deterministic context-only convergence"

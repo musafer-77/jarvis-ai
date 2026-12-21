@@ -27,6 +27,8 @@ _ALLOWED_KEYS = {
     "memory_context",
     "db_path",
     "memory_db_path",
+    "transcripts",
+    "transcript_db_path",
     "tts_engine",
     "tts_model_path",
     "tts_voice",
@@ -57,6 +59,8 @@ class CompanionConfig:
     memory: bool = False
     memory_context: bool = False
     memory_db_path: str | None = None
+    transcripts: bool = False
+    transcript_db_path: str | None = None
 
     def __post_init__(self) -> None:
         if not isinstance(self.enabled, bool):
@@ -71,6 +75,10 @@ class CompanionConfig:
             raise ValueError(
                 "[companion] memory_context must be a boolean."
             )
+        if not isinstance(self.transcripts, bool):
+            raise ValueError(
+                "[companion] transcripts must be a boolean."
+            )
         if self.db_path is not None:
             if not isinstance(self.db_path, str) or not self.db_path.strip():
                 raise ValueError(
@@ -83,6 +91,15 @@ class CompanionConfig:
             ):
                 raise ValueError(
                     "[companion] memory_db_path must be a non-empty "
+                    "string or null."
+                )
+        if self.transcript_db_path is not None:
+            if (
+                not isinstance(self.transcript_db_path, str)
+                or not self.transcript_db_path.strip()
+            ):
+                raise ValueError(
+                    "[companion] transcript_db_path must be a non-empty "
                     "string or null."
                 )
         if not isinstance(self.tts_engine, str) or self.tts_engine not in TTS_ENGINES:
@@ -154,6 +171,8 @@ class CompanionConfig:
             "memory_context": self.memory_context,
             "db_path": self.db_path,
             "memory_db_path": self.memory_db_path,
+            "transcripts": self.transcripts,
+            "transcript_db_path": self.transcript_db_path,
             "tts_engine": self.tts_engine,
             "tts_model_path": self.tts_model_path,
             "tts_voice": self.tts_voice,
@@ -211,6 +230,9 @@ def load_companion_config(
         raise ValueError(
             "[companion] memory_context must be a boolean."
         )
+    transcripts = section.get("transcripts", defaults.transcripts)
+    if not isinstance(transcripts, bool):
+        raise ValueError("[companion] transcripts must be a boolean.")
     db_path = section.get("db_path", defaults.db_path)
     if db_path is not None:
         if not isinstance(db_path, str):
@@ -226,6 +248,17 @@ def load_companion_config(
                 "string or null."
             )
         memory_db_path = memory_db_path.strip() or None
+    transcript_db_path = section.get(
+        "transcript_db_path",
+        defaults.transcript_db_path,
+    )
+    if transcript_db_path is not None:
+        if not isinstance(transcript_db_path, str):
+            raise ValueError(
+                "[companion] transcript_db_path must be a non-empty "
+                "string or null."
+            )
+        transcript_db_path = transcript_db_path.strip() or None
     tts_engine = section.get("tts_engine", defaults.tts_engine)
     if not isinstance(tts_engine, str):
         raise ValueError(
@@ -300,6 +333,8 @@ def load_companion_config(
         memory=memory,
         memory_context=memory_context,
         memory_db_path=memory_db_path,
+        transcripts=transcripts,
+        transcript_db_path=transcript_db_path,
     )
 
 

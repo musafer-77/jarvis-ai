@@ -1707,7 +1707,7 @@ def _convergence_panel(report: ConvergenceReport | None) -> str:
 def _companion_panel(status: CompanionStatus | None) -> str:
     subtitle = (
         "Read-only companion flags and local counts; "
-        "no memory contents or actions here."
+        "no memory or transcript contents or actions here."
     )
     if status is None:
         return _panel(
@@ -1728,13 +1728,17 @@ def _companion_panel(status: CompanionStatus | None) -> str:
         f"{'on' if status.memory else 'off'}</strong></div>"
         f"<div><span>Memory context</span><strong>"
         f"{'on' if status.memory_context else 'off'}</strong></div>"
+        f"<div><span>Transcripts</span><strong>"
+        f"{'on' if status.transcripts else 'off'}</strong></div>"
         "</div>"
     )
     database_badges = (
         f'<span class="badge {"positive" if status.database_present else "warning"}">'
         f'approval DB {"present" if status.database_present else "absent"}</span> '
         f'<span class="badge {"positive" if status.memory_database_present else "warning"}">'
-        f'memory DB {"present" if status.memory_database_present else "absent"}</span>'
+        f'memory DB {"present" if status.memory_database_present else "absent"}</span> '
+        f'<span class="badge {"positive" if status.transcript_database_present else "warning"}">'
+        f'transcript DB {"present" if status.transcript_database_present else "absent"}</span>'
     )
     databases = (
         '<p class="panel-copy"><strong>Databases:</strong> '
@@ -1754,6 +1758,13 @@ def _companion_panel(status: CompanionStatus | None) -> str:
         + _e(
             str(status.memory_count)
             if status.memory_count is not None
+            else "n/a"
+        )
+        + "</strong></div>"
+        "<div><span>Transcript entries</span><strong>"
+        + _e(
+            str(status.transcript_count)
+            if status.transcript_count is not None
             else "n/a"
         )
         + "</strong></div>"

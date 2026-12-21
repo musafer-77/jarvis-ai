@@ -12,6 +12,7 @@ from jarvis_ext.companion import (
     CompanionError,
     CompanionMemoryService,
     CompanionService,
+    CompanionTranscriptService,
 )
 from jarvis_ext.history import SnapshotStore
 from jarvis_ext.monitor import MonitorStateStore
@@ -56,6 +57,7 @@ def test_dashboard_companion_default_disabled_creates_no_databases(
     config_path.write_text("[companion]\nenabled = false\n", encoding="utf-8")
     companion_db = tmp_path / "test-companion.sqlite3"
     memory_db = tmp_path / "test-companion-memory.sqlite3"
+    transcript_db = tmp_path / "test-companion-transcripts.sqlite3"
 
     data = _load(tmp_path, config_path)
     text = render_dashboard(data)
@@ -66,16 +68,24 @@ def test_dashboard_companion_default_disabled_creates_no_databases(
     assert data.companion.database_present is False
     assert data.companion.memory_database_present is False
     assert data.companion.memory_count is None
+    assert data.companion.transcripts is False
+    assert data.companion.transcript_database_present is False
+    assert data.companion.transcript_count is None
     assert "Companion" in text
     assert "Memory entries" in text
+    assert "Transcript entries" in text
     assert "n/a" in text
     assert "approval DB absent" in text
     assert "memory DB absent" in text
+    assert "transcript DB absent" in text
     payload = data.to_dict()["companion"]
     assert payload["enabled"] is False
     assert payload["memory_count"] is None
+    assert payload["transcripts"] is False
+    assert payload["transcript_count"] is None
     assert not companion_db.exists()
     assert not memory_db.exists()
+    assert not transcript_db.exists()
 
 
 def test_dashboard_companion_shows_only_counts_and_no_content(
@@ -198,3 +208,40 @@ def test_dashboard_companion_memory_disabled_reports_absent_count(
     assert data.companion.memory is False
     assert data.companion.memory_count is None
     assert data.companion.memory_database_present is False
+
+
+def test_dashboard_companion_shows_transcript_count_without_content(
+    tmp_path: Path,
+) -> None:
+    config_path = tmp_path / "jarvis.toml"
+    config_path.write_text(
+        "[companion]\nenabled = true\ntranscripts = true\n",
+        encoding="utf-8",
+    )
+    config = CompanionConfig(enabled=True, transcripts=True)
+    service = CompanionTranscriptService(config, now=lambda: NOW)
+    service.record(
+        "PRIVATE-TRANSCRIPT-USER",
+        "PRIVATE-TRANSCRIPT-ANSWER",
+        agent="technical",
+        route="explicit",
+    )
+
+    data = _load(tmp_path, config_path)
+    text = render_dashboard(data)
+    payload = data.to_dict()["companion"]
+
+    assert data.companion is not None
+    assert data.companion.transcripts is True
+    assert data.companion.transcript_database_present is True
+    assert data.companion.transcript_count == 1
+    assert payload["transcripts"] is True
+    assert payload["transcript_database_present"] is True
+    assert payload["transcript_count"] == 1
+    assert "PRIVATE-TRANSCRIPT-USER" not in text
+    assert "PRIVATE-TRANSCRIPT-ANSWER" not in text
+    assert "PRIVATE-TRANSCRIPT-USER" not in str(payload)
+    assert "PRIVATE-TRANSCRIPT-ANSWER" not in str(payload)
+    assert "transcript DB present" in text
+    assert "transcript DB absent" not in text
+    assert "<form" not in text

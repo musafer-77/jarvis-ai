@@ -5,7 +5,9 @@
 guard**, the **read-only decision diagnostics and dashboard panel**, the **one-pass citation repair**, the **read-only sensitivity gate report**, the **deterministic evidence manifest + citation audit**,
 **historical +1d analog matching**, **official CFTC COT positioning context**, **hidden scheduled-task execution**,
 **daily outcome refresh**, the **read-only local dashboard with an interactive saved-close chart, evidence-source
-panel, analog panel, COT panel, and companion status panel**, **P1a/P1b gold intelligence** (`jarvis_ext/intel/`, ADR-062/ADR-063), **P2 forecast journal + context-only convergence** (`jarvis_ext/forecast/`, `jarvis_ext/signals/`, ADR-065/ADR-066), **default-off P3 companion approvals/policy + offline Windows SAPI/opt-in local Kokoro TTS and SAPI STT** (`jarvis_ext/companion/`, ADR-067/ADR-069/ADR-075), **default-off local companion memory** (`jarvis_ext/companion/memory.py`, ADR-068), and **config-gated companion-memory prompt context** (`jarvis_ext/companion/context.py`, ADR-069) are **IMPLEMENTED** (the
+panel, analog panel, COT panel, and companion status panel**, **P1a/P1b gold intelligence** (`jarvis_ext/intel/`, ADR-062/ADR-063), **P2 forecast journal + context-only convergence** (`jarvis_ext/forecast/`, `jarvis_ext/signals/`, ADR-065/ADR-066), **default-off P3 companion approvals/policy + offline Windows SAPI/opt-in local Kokoro TTS and SAPI STT** (`jarvis_ext/companion/`, ADR-067/ADR-069/ADR-075), **default-off local companion memory** (`jarvis_ext/companion/memory.py`, ADR-068), and **config-gated companion-memory prompt context** 
+(`jarvis_ext/companion/context.py`, ADR-069), and **default-off local companion transcript persistence** 
+(`jarvis_ext/companion/transcripts.py`, ADR-077) are **IMPLEMENTED** (the
 registered monitor task keeps its 15-minute heartbeat; both scheduled tasks run through `pythonw.exe`; re-registered
 elevated on 2026-12-08); every item marked **PLANNED** is not built.
 
@@ -152,17 +154,18 @@ jarvis_ext/
   companion/policy.py    # tiers, allowlist, permission-memory decisions
   companion/approvals.py # SQLite approvals/permissions/audit + redaction + service
   companion/memory.py    # explicit SQLite facts/preferences + search/audit/redaction
-companion/voice.py       # LocalVoice: SAPI default + opt-in local Kokoro TTS
-companion/format.py      # text/JSON companion renderers
-companion/stt.py         # fixed PowerShell Windows SAPI local STT (WAV file + mic)
-companion/context.py     # bounded redacted companion-memory prompt block
+  companion/transcripts.py # default-off SQLite completed converse transcripts + search/audit
+  companion/voice.py     # LocalVoice: SAPI default + opt-in local Kokoro TTS
+  companion/format.py    # text/JSON companion renderers
+  companion/stt.py       # fixed PowerShell Windows SAPI local STT (WAV file + mic)
+  companion/context.py   # bounded redacted companion-memory prompt block
   tools/market_price.py  # BaseTool -> ToolRegistry "market_price" (injected PriceProvider)
   tools/macro.py         # BaseTool -> ToolRegistry "macro" (injected MacroProvider)
   tools/calendar.py      # BaseTool -> ToolRegistry "economic_calendar" (injected CalendarProvider)
   tools/news.py          # BaseTool -> ToolRegistry "news" (injected NewsProvider)
   tools/technical.py     # BaseTool -> ToolRegistry "technical_analysis" (injected PriceProvider)
   tools/gold_snapshot.py # BaseTool -> ToolRegistry "gold_snapshot" (fetch + build + JSON)
-  __main__.py            # doctor / price / macro / calendar / news / surprises / cot / intel gold / forecast / signals / companion (including memory) / ta / snapshot / synthesize / explain / route / history / review outcomes / review analytics / review diagnostics / review sensitivity / monitor / dashboard / ask launcher (ask --agent gold|master|technical|usd_rates|events|risk|auto)
+  __main__.py            # doctor / price / macro / calendar / news / surprises / cot / intel gold / forecast / signals / companion (including memory and transcript) / ta / snapshot / synthesize / explain / route / history / review outcomes / review analytics / review diagnostics / review sensitivity / monitor / dashboard / ask launcher (ask --agent gold|master|technical|usd_rates|events|risk|auto)
 ```
 
 Planned:
@@ -512,8 +515,28 @@ the snapshot plus its specialist synthesis, evidence sources, and analog context
 - P3 companion approvals/policy + local TTS (IMPLEMENTED, ADR-067): default-off four-tier policy with allowlist, remembered permissions, pending approvals, lazy 24h expiry for pending/approved actions, `CompanionService.claim` revalidation before the internal atomic store claim, append-only audit, and redaction in `jarvis_ext/companion/`; offline Windows SAPI TTS via a fixed PowerShell script with validated env overrides and `jarvis companion status|pending|approve|deny|permissions|revoke|speak`. No executor, PC/browser/file mutation, cloud router, STT, online/Telegram voice, dashboard action, decision input, or new dependency.
 - P3 companion memory (IMPLEMENTED, ADR-068): default-off explicit-only local SQLite facts/preferences in a separate DB (`CompanionMemoryService`, fixed `companion` namespace, deterministic newest-first token substring search, redacted/bounded content, metadata-only audit, gated by `enabled + memory`, absent-DB reads/no-op deletes never create files) with `jarvis companion memory add|list|search|delete|clear`. No automatic extraction, network, scheduler, dashboard action, trading/history data, executor, decision input, or new dependency; local SQLite file is not encrypted.
 - P3 companion STT + memory context (IMPLEMENTED, ADR-069): default-off offline Windows SAPI STT (`LocalSpeechToText`, gated by `enabled + stt`) for a local `.wav` file (`companion transcribe`) or default microphone (`companion listen`) via a fixed PowerShell `System.Speech` script; no audio or transcript persistence and no new dependency; live-mic verification pending manual test. `memory_context_for` (gated by `enabled + memory + memory_context`) injects a bounded redacted `<companion_memory>` block (<=5 entries / 300 chars each / 2,000 total) into Gold/Master/focused prompts through `_memory_block()`; the block is labeled non-evidence/non-instructions and never enters evidence, citations, decision logic, snapshots, alerts, or monitor state.
-- Companion dashboard status (IMPLEMENTED, ADR-070): `CompanionStatus` adds `memory_database_present` and gated `memory_count` (`None` when memory disabled); `CompanionService.status()` reports presence/counts without creating files. `jarvis_ext/ui/` exposes `DashboardData.companion` with an injectable loader, renders a read-only Companion panel (flags, DB presence, approval/permission/allowlist/memory counts only; no memory content, approval summaries, forms, or actions), degrades on loader errors with a redacted warning, and never creates DBs. No new dashboard route, mutation, or dependency.
-- Companion voice converse (IMPLEMENTED, ADR-071): `jarvis companion converse` uses the existing `enabled + stt` microphone STT then shared `_ask_local` ask/routing (`--agent` default `auto`, explicit wins, `--tools`, `--max-tokens` 256, snapshot agents default to `gold_snapshot`). Text mode writes transcript/route to stderr and the answer to stdout; JSON returns `{transcript, agent, route, answer}`; errors are redacted and exit 1. No TTS, transcript persistence, memory write, executor, scheduler, or new dependency; live-mic text/JSON and default/`--agent gold --json` smoke verified on 2026-12-18.
+- Companion dashboard status (IMPLEMENTED, ADR-070/ADR-077): `CompanionStatus` includes
+`memory_database_present`, gated `memory_count` (`None` when disabled), `transcripts`,
+`transcript_database_present`, and gated `transcript_count`; `CompanionService.status()` reports
+presence/counts without creating files. `jarvis_ext/ui/` exposes `DashboardData.companion` with an injectable loader,
+renders a read-only Companion panel (flags, DB presence, approval/permission/allowlist/memory/transcript counts only;
+no memory or transcript content, approval summaries, forms, or actions), degrades on loader errors with a redacted
+warning, and never creates DBs. No new dashboard route, mutation, or dependency.
+- Companion voice converse (IMPLEMENTED, ADR-071): `jarvis companion converse` uses the existing 
+`enabled + stt` microphone STT then shared `_ask_local` ask/routing (`--agent` default `auto`, explicit wins, 
+`--tools`, `--max-tokens` 256, snapshot agents default to `gold_snapshot`). Text mode writes transcript/route to 
+stderr and the answer to stdout; JSON returns `{transcript, agent, route, answer}`; errors are redacted and exit 1. No 
+TTS, memory write, executor, scheduler, or new dependency; live-mic text/JSON and default/`--agent gold --json` smoke 
+verified on 2026-12-18. Optional transcript persistence was added later (ADR-077).
 - CLI console safety (IMPLEMENTED, ADR-072): `main()` runs `_configure_console()`, which reconfigures available stdout/stderr streams to UTF-8 with replacement errors so Unicode model answers or transcripts do not raise `UnicodeEncodeError` on legacy Windows consoles. JSON output remains ASCII-escaped; no data, network, scheduler, or decision-path change.
 - Companion local Kokoro TTS (IMPLEMENTED, ADR-075): `LocalVoice.speak()` routes internally between default offline Windows SAPI and opt-in local Kokoro behind `[companion] enabled + voice`; `tts_engine` (`sapi` default/`kokoro`) and `tts_model_path` are validated and present in both profiles, with env overrides for engine/model/voice. Kokoro lazily imports the separately installed global `kokoro` package, validates a local model directory and voice file, caches a CPU `KPipeline`, converts chunks to in-memory mono 24 kHz PCM16 WAV, plays with `winsound`, and reports redacted `VoiceError`; no silent fallback, downloads, new repository dependency, online voice, executor, scheduler, decision-path, or trading change.
-- WorldMonitor remains AGPL-3.0-only and clean-room only. OpenUltron reuse requires Apache-2.0 notices. See ADR-060.
+- Companion transcript persistence (IMPLEMENTED, ADR-077): `jarvis_ext/companion/transcripts.py` stores completed
+non-empty `converse` turns in a separate default-off SQLite schema v1 DB
+(`%LOCALAPPDATA%\JARVIS\companion-transcripts.sqlite3`; `JARVIS_COMPANION_TRANSCRIPT_DB`/`transcript_db_path`) gated
+by `enabled + transcripts`. Redacts content before storage, caps user/assistant/agent/route text, keeps the newest
+500 entries, rejects repo/`:memory:`/approvals-DB/memory-DB collisions, and keeps metadata-only audit events. Adds
+`jarvis companion transcript list|search|delete|clear` (`clear --yes`) and read-only status/dashboard counts. Converse
+preflights the store before listening and warns while preserving the answer if saving fails; `listen`/`transcribe`
+persist nothing and transcripts never feed memory, prompts, evidence, decisions, alerts, monitor state, or trades.
+- WorldMonitor remains AGPL-3.0-only and clean-room only. OpenUltron reuse requires Apache-2.0 
+notices. See ADR-060.

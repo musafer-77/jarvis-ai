@@ -176,6 +176,9 @@ class CompanionStatus:
     expired: int
     permissions: int
     allowlisted: int
+    transcripts: bool = False
+    transcript_database_present: bool = False
+    transcript_count: int | None = None
 
     def to_dict(self) -> dict[str, object]:
         return {
@@ -187,6 +190,9 @@ class CompanionStatus:
             "database_present": self.database_present,
             "memory_database_present": self.memory_database_present,
             "memory_count": self.memory_count,
+            "transcripts": self.transcripts,
+            "transcript_database_present": self.transcript_database_present,
+            "transcript_count": self.transcript_count,
             "pending": self.pending,
             "approved": self.approved,
             "executed": self.executed,
@@ -736,6 +742,10 @@ class CompanionService:
             CompanionMemoryService,
             default_memory_path,
         )
+        from jarvis_ext.companion.transcripts import (
+            CompanionTranscriptService,
+            default_transcript_path,
+        )
 
         now = self._current_time()
         counts = self._store.counts(now=now)
@@ -748,6 +758,16 @@ class CompanionService:
                 self.config.memory_db_path
             ).exists()
             memory_count = CompanionMemoryService(self.config).count()
+        transcript_enabled = bool(
+            self.config.enabled and self.config.transcripts
+        )
+        transcript_present = False
+        transcript_count: int | None = None
+        if transcript_enabled:
+            transcript_present = default_transcript_path(
+                self.config.transcript_db_path
+            ).exists()
+            transcript_count = CompanionTranscriptService(self.config).count()
         return CompanionStatus(
             enabled=self.config.enabled,
             voice=bool(self.config.enabled and self.config.voice),
@@ -766,6 +786,9 @@ class CompanionService:
             expired=counts.get("expired", 0),
             permissions=len(permissions),
             allowlisted=self.policy.allowlisted_count,
+            transcripts=transcript_enabled,
+            transcript_database_present=transcript_present,
+            transcript_count=transcript_count,
         )
 
     def _evaluate_action(self, action: ApprovalAction) -> PolicyDecision:
