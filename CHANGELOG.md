@@ -4,6 +4,10 @@ Append-only. Newest under "Unreleased".
 
 ## Unreleased
 
+### 2026-12-21 - Record ADR-078 closeout and refresh pickup docs (docs-only)
+- Committed the shared Twelve Data rolling limiter (`0a4c6a4`), code-review hardening (`5071bcc`), and approved local reference-checkout ignore (`493efd1`); recorded the hashes in `HANDOFF.md`, `PROGRESS.md`, `TODO.md`, `TASKS.md`, and ADR-078.
+- Refreshed `ROADMAP.md` (Phase 4 status and queue item #51) for ADR-078 and the no-active-slice pickup state. No code/config/runtime-data change; `.\scripts\check.ps1` remains **871 passed** with ruff/compileall clean.
+
 ### 2026-12-21 - Add shared Twelve Data rolling rate limiter (ADR-078)
 - Added `jarvis_ext/data/rate_limit.py` (`RateLimiter`, `SqliteRollingRateLimiter`, `RateLimitError`, `default_twelve_data_limiter()`): one cross-process SQLite rolling-window limiter at `%USERPROFILE%\.openjarvis\twelve_data_rate_limit.sqlite3` (`JARVIS_TWELVE_DATA_RATE_LIMIT_DB` override; repo-local/`:memory:` rejected), schema v1 table `rate_limit_events`, limit 8 credits per 60.5 seconds, atomic cost reservation through `jarvis_ext.db.run_write`, expired-event pruning, and waiting for capacity instead of failing fast.
 - Wired `TwelveDataProvider` to reserve its credit cost before every HTTP request (including `health`), using a lazy shared default limiter; limiter failures fail closed as credential-safe `PriceError`, existing HTTP/429 behavior is unchanged, and there is no automatic 429 retry/cooldown. One API key only; no key pooling/rotation.
