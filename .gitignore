@@ -1,6 +1,7 @@
 # Vendored upstream clone (do not commit)
 openjarvis/
 ref/
+repo/
 
 # Python
 __pycache__/
