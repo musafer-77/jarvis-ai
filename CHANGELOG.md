@@ -4,10 +4,14 @@ Append-only. Newest under "Unreleased".
 
 ## Unreleased
 
+### 2026-12-21 - Gemma-4-E2B IQ3 trial rejected; retain LFM3 default (ADR-076)
+- Ran read-only `scripts/bench_explanations.py` on saved snapshots `#156`, `#151`, and `#150` for `master` + `technical` (6 runs each), comparing default LFM3 with Gemma-4-E2B IQ3 (`ctx=16384`, alias `lfm3`). Gemma loaded in 10.7 s and used 1710 MiB of 2048 MiB VRAM, but fell back on 3/6 runs from context overflow (`16,663`, `18,895`, and `18,433` tokens) and failed one citation repair at 16,438 tokens; its 3 successful runs averaged 41.9 s and 2/3 were citation-compliant. LFM3 completed 6/6 non-fallback (avg 79.4 s, citations compliant 5/6).
+- Decision: keep LFM3 as the default explanation model and stop the Gemma-4-E2B track; no `config/*.toml`, code, or dependency changes. Evidence: `%TEMP%\opencode\gemma_trial_lfm3.json` and `%TEMP%\opencode\gemma_trial_gemma_e2b_iq3_ctx16384.json`; 831 tests remain passing.
+
 ### 2026-12-21 - Add opt-in local Kokoro TTS behind LocalVoice (ADR-075)
 - Extended `LocalVoice.speak()` with an internal TTS-engine seam: `[companion] tts_engine = "sapi"` remains the default, and `"kokoro"` opts into local Kokoro-82M synthesis with `tts_model_path`; both config profiles stay default-disabled and SAPI behavior is unchanged.
 - Added lazy/strict local-only Kokoro loading and validation (`config.json`, `kokoro-v1_0.pth`, `voices/<voice>.pt`), cached CPU `KPipeline` reuse, chunk concatenation to mono 24 kHz PCM16 WAV in memory, `winsound` playback, redacted `VoiceError` failures, and env overrides `JARVIS_COMPANION_TTS_ENGINE`/`JARVIS_COMPANION_TTS_MODEL_PATH` (existing voice override applies; `tts_rate` remains SAPI-only). No new repository dependency; no online/Edge/Telegram TTS, downloads, executor, scheduler, decision-path, or trading change.
-- Added `tests/test_companion_voice_kokoro.py` (7 tests) and updated CLI help; `.\scripts\check.ps1` passes **831 tests** with ruff/compileall clean. Live temp-config smoke passed for Kokoro and SAPI env override; temp config removed. The approved real-config Gemma-4-E2B explanation trial remains next.
+- Added `tests/test_companion_voice_kokoro.py` (7 tests) and updated CLI help; `.\scripts\check.ps1` passes **831 tests** with ruff/compileall clean. Live temp-config smoke passed for Kokoro and SAPI env override; temp config removed. The separate Gemma-4-E2B trial was run and rejected the same day (ADR-076).
 
 ### 2026-12-20 - Refresh living docs for new-session pickup (docs-only)
 - Reworked `HANDOFF.md`, `PROGRESS.md`, `TODO.md`, and `TASKS.md` so the current post-FRED state and the next operational verification checklist are at the top; dated history is retained with superseded markers.
