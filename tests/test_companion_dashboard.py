@@ -245,3 +245,22 @@ def test_dashboard_companion_shows_transcript_count_without_content(
     assert "transcript DB present" in text
     assert "transcript DB absent" not in text
     assert "<form" not in text
+
+    config_path.write_text(
+        "[companion]\nenabled = true\ntranscripts = false\n",
+        encoding="utf-8",
+    )
+    disabled = _load(tmp_path, config_path)
+    disabled_text = render_dashboard(disabled)
+    disabled_payload = disabled.to_dict()["companion"]
+    assert disabled.companion is not None
+    assert disabled.companion.transcripts is False
+    assert disabled.companion.transcript_database_present is True
+    assert disabled.companion.transcript_count is None
+    assert disabled_payload["transcript_database_present"] is True
+    assert disabled_payload["transcript_count"] is None
+    assert "transcript DB present" in disabled_text
+    assert (
+        "<span>Transcript entries</span><strong>n/a</strong>"
+        in disabled_text
+    )

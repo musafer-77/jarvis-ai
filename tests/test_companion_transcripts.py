@@ -402,6 +402,10 @@ def test_transcript_bounds_validation_and_limits(
         service.search(123)  # type: ignore[arg-type]
     with pytest.raises(CompanionError, match="query exceeds"):
         service.search("q" * (MAX_QUERY_CHARS + 1))
+    with pytest.raises(CompanionError, match="query exceeds"):
+        service.search("a" + (" " * MAX_QUERY_CHARS))
+    with pytest.raises(CompanionError, match="query exceeds"):
+        service.search("ß" * (MAX_QUERY_CHARS // 2 + 1))
     with pytest.raises(CompanionError, match="at most"):
         service.search(" ".join(f"term{i}" for i in range(9)))
 
@@ -553,6 +557,28 @@ def test_transcript_renderers_schema_and_absent_table(
     absent_service, _, _ = _service(monkeypatch, absent)
     assert absent_service.count() == 0
     assert absent_service.list() == ()
+    assert absent_service.delete(1) is False
+    assert absent_service.clear() == 0
+    with pytest.raises(CompanionError, match="not initialized"):
+        absent_service.validate()
+    with pytest.raises(CompanionError, match="not initialized"):
+        absent_service.record(
+            "hello",
+            "answer",
+            agent="technical",
+            route="explicit",
+        )
+    conn = sqlite3.connect(absent)
+    try:
+        assert conn.execute("PRAGMA user_version").fetchone()[0] == 0
+        assert (
+            conn.execute(
+                "SELECT name FROM sqlite_master WHERE type = 'table'"
+            ).fetchall()
+            == []
+        )
+    finally:
+        conn.close()
 
     bad_path = tmp_path / "bad-schema.sqlite3"
     conn = sqlite3.connect(bad_path)
@@ -563,6 +589,8 @@ def test_transcript_renderers_schema_and_absent_table(
         conn.close()
     bad, _, _ = _service(monkeypatch, bad_path)
     with pytest.raises(CompanionError, match="schema version 99"):
+        bad.validate()
+    with pytest.raises(CompanionError, match="schema version 99"):
         bad.list()
     with pytest.raises(CompanionError, match="schema version 99"):
         bad.record(
@@ -571,6 +599,70 @@ def test_transcript_renderers_schema_and_absent_table(
             agent="technical",
             route="explicit",
         )
+
+    missing_tables = tmp_path / "missing-tables.sqlite3"
+    conn = sqlite3.connect(missing_tables)
+    try:
+        conn.execute("PRAGMA user_version = 1")
+        conn.commit()
+    finally:
+        conn.close()
+    missing, _, _ = _service(monkeypatch, missing_tables)
+    with pytest.raises(CompanionError, match="missing required tables"):
+        missing.validate()
+    with pytest.raises(CompanionError, match="missing required tables"):
+        missing.clear()
+
+
+def test_transcript_rejects_unrelated_existing_database_without_mutation(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    path = tmp_path / "unrelated.sqlite3"
+    conn = sqlite3.connect(path)
+    try:
+        conn.execute("CREATE TABLE notes (value TEXT NOT NULL)")
+        conn.execute("INSERT INTO notes (value) VALUES ('keep me')")
+        conn.commit()
+    finally:
+        conn.close()
+    service, _, _ = _service(monkeypatch, path)
+    calls = (
+        lambda: service.validate(),
+        lambda: service.record(
+            "hello",
+            "answer",
+            agent="technical",
+            route="explicit",
+        ),
+        service.count,
+        service.list,
+        lambda: service.search("hello"),
+        lambda: service.delete(1),
+        service.clear,
+    )
+    for call in calls:
+        with pytest.raises(CompanionError, match="existing database"):
+            call()
+    conn = sqlite3.connect(path)
+    try:
+        assert conn.execute("PRAGMA user_version").fetchone()[0] == 0
+        assert (
+            conn.execute("PRAGMA journal_mode").fetchone()[0].lower()
+            == "delete"
+        )
+        assert conn.execute("SELECT value FROM notes").fetchall() == [
+            ("keep me",)
+        ]
+        tables = {
+            row[0]
+            for row in conn.execute(
+                "SELECT name FROM sqlite_master WHERE type = 'table'"
+            ).fetchall()
+        }
+    finally:
+        conn.close()
+    assert tables == {"notes"}
 
 
 def test_cli_transcript_commands_status_and_disabled_gating(
@@ -680,6 +772,13 @@ def test_cli_transcript_commands_status_and_disabled_gating(
     status = json.loads(capsys.readouterr().out)
     assert status["transcript_database_present"] is True
     assert status["transcript_count"] == 0
+
+    _write_transcript_config(config_path, enabled=True, transcripts=False)
+    assert cli.main(["companion", "status", "--json"]) == 0
+    status = json.loads(capsys.readouterr().out)
+    assert status["transcripts"] is False
+    assert status["transcript_database_present"] is True
+    assert status["transcript_count"] is None
 
     disabled_db = tmp_path / "disabled-transcripts.sqlite3"
     _write_transcript_config(config_path, enabled=True, transcripts=False)

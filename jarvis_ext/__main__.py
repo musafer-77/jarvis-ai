@@ -1969,6 +1969,8 @@ def _cmd_companion_converse(args: argparse.Namespace) -> int:
             if config.enabled and config.transcripts
             else None
         )
+        if transcripts is not None:
+            transcripts.validate()
         transcript = LocalSpeechToText(config).listen()
         answer, agent, route = _ask_local(
             transcript,

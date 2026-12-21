@@ -164,7 +164,12 @@ class _TranscriptStore:
                 )
             return _row_to_transcript(row)
 
-        return self._write(operation)
+        existed = self.path.exists()
+        if existed and not self._is_initialized_file():
+            raise CompanionError(
+                "companion transcript database is not initialized."
+            )
+        return self._write(operation, initialize=not existed)
 
     def count(self) -> int:
         rows = self._read("SELECT COUNT(*) AS total FROM transcripts", ())
@@ -198,7 +203,7 @@ class _TranscriptStore:
         return tuple(_row_to_transcript(row) for row in rows)
 
     def delete(self, transcript_id: int, *, now: datetime) -> bool:
-        if not self.path.exists():
+        if not self._is_initialized_file():
             return False
         deleted_at = _format_time(now)
 
@@ -219,10 +224,10 @@ class _TranscriptStore:
             _trim_events(conn)
             return True
 
-        return self._write(operation)
+        return self._write(operation, initialize=False)
 
     def clear(self, *, now: datetime) -> int:
-        if not self.path.exists():
+        if not self._is_initialized_file():
             return 0
         cleared_at = _format_time(now)
 
@@ -243,14 +248,43 @@ class _TranscriptStore:
             _trim_events(conn)
             return count
 
-        return self._write(operation)
+        return self._write(operation, initialize=False)
 
-    def _write(self, operation: Callable[[sqlite3.Connection], _T]) -> _T:
+    def validate(self) -> None:
+        if not self._is_initialized_file():
+            if not self.path.exists():
+                return
+            raise CompanionError(
+                "companion transcript database is not initialized."
+            )
+
+    def _is_initialized_file(self) -> bool:
+        if not self.path.exists():
+            return False
+        try:
+            with db.connection(self.path, write=False) as conn:
+                return _check_schema_version(conn)
+        except CompanionError:
+            raise
+        except (db.DatabaseOpenError, sqlite3.Error) as exc:
+            raise CompanionError(
+                "companion transcript database read failed."
+            ) from exc
+
+    def _write(
+        self,
+        operation: Callable[[sqlite3.Connection], _T],
+        *,
+        initialize: bool,
+    ) -> _T:
         try:
             return db.run_write(
                 self.path,
                 operation,
-                prepare=_ensure_schema,
+                prepare=lambda conn: _ensure_schema(
+                    conn,
+                    initialize=initialize,
+                ),
             )
         except CompanionError:
             raise
@@ -273,16 +307,11 @@ class _TranscriptStore:
             return []
         try:
             with db.connection(self.path, write=False) as conn:
-                _check_schema_version(conn)
+                if not _check_schema_version(conn):
+                    return []
                 return list(conn.execute(query, params).fetchall())
         except CompanionError:
             raise
-        except sqlite3.OperationalError as exc:
-            if "no such table" in str(exc).lower():
-                return []
-            raise CompanionError(
-                "companion transcript database read failed."
-            ) from exc
         except (db.DatabaseOpenError, sqlite3.Error) as exc:
             raise CompanionError(
                 "companion transcript database read failed."
@@ -294,16 +323,11 @@ class CompanionTranscriptService:
         self,
         config: CompanionConfig,
         *,
-        store: _TranscriptStore | None = None,
         now: Callable[[], datetime] | None = None,
     ) -> None:
         if not isinstance(config, CompanionConfig):
             raise ValueError("companion transcripts require CompanionConfig.")
-        transcript_path = (
-            store.path
-            if store is not None
-            else default_transcript_path(config.transcript_db_path)
-        )
+        transcript_path = default_transcript_path(config.transcript_db_path)
         approvals_path = default_companion_path(config.db_path)
         memory_path = resolve_local_db_path(
             config.memory_db_path,
@@ -322,8 +346,12 @@ class CompanionTranscriptService:
                 "the companion memory database."
             )
         self.config = config
-        self._store = store or _TranscriptStore(transcript_path)
+        self._store = _TranscriptStore(transcript_path)
         self._now = now or _utc_now
+
+    def validate(self) -> None:
+        self._require_enabled()
+        self._store.validate()
 
     def record(
         self,
@@ -451,6 +479,11 @@ def _clean_value(value: str, *, label: str, limit: int) -> str:
 def _query_tokens(query: str) -> tuple[str, ...]:
     if not isinstance(query, str):
         raise ValueError("companion transcript query must be a string.")
+    if len(query) > MAX_QUERY_CHARS:
+        raise CompanionError(
+            "companion transcript query exceeds "
+            f"{MAX_QUERY_CHARS} characters."
+        )
     normalized = _fold(query)
     if not normalized:
         raise ValueError("companion transcript query must not be empty.")
@@ -491,8 +524,17 @@ def _validate_limit(limit: object, *, maximum: int, label: str) -> None:
         )
 
 
-def _ensure_schema(conn: sqlite3.Connection) -> None:
-    _check_schema_version(conn)
+def _ensure_schema(
+    conn: sqlite3.Connection,
+    *,
+    initialize: bool,
+) -> None:
+    if _check_schema_version(conn):
+        return
+    if not initialize:
+        raise CompanionError(
+            "companion transcript database is not initialized."
+        )
     for statement in _SCHEMA_STATEMENTS:
         conn.execute(statement)
     for statement in _INDEXES:
@@ -500,13 +542,32 @@ def _ensure_schema(conn: sqlite3.Connection) -> None:
     conn.execute(f"PRAGMA user_version = {TRANSCRIPT_SCHEMA_VERSION}")
 
 
-def _check_schema_version(conn: sqlite3.Connection) -> None:
+def _check_schema_version(conn: sqlite3.Connection) -> bool:
     version = int(conn.execute("PRAGMA user_version").fetchone()[0])
     if version not in (0, TRANSCRIPT_SCHEMA_VERSION):
         raise CompanionError(
             "companion transcript database schema version "
             f"{version} is not supported."
         )
+    tables = {
+        str(row[0])
+        for row in conn.execute(
+            "SELECT name FROM sqlite_master WHERE type = 'table' "
+            "AND name NOT LIKE 'sqlite_%'"
+        ).fetchall()
+    }
+    if version == 0:
+        if tables:
+            raise CompanionError(
+                "companion transcript database schema version 0 is not "
+                "supported for an existing database."
+            )
+        return False
+    if not {"transcripts", "transcript_events"}.issubset(tables):
+        raise CompanionError(
+            "companion transcript database is missing required tables."
+        )
+    return True
 
 
 def _log_event(

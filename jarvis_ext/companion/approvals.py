@@ -761,12 +761,11 @@ class CompanionService:
         transcript_enabled = bool(
             self.config.enabled and self.config.transcripts
         )
-        transcript_present = False
+        transcript_present = default_transcript_path(
+            self.config.transcript_db_path
+        ).exists()
         transcript_count: int | None = None
         if transcript_enabled:
-            transcript_present = default_transcript_path(
-                self.config.transcript_db_path
-            ).exists()
             transcript_count = CompanionTranscriptService(self.config).count()
         return CompanionStatus(
             enabled=self.config.enabled,

@@ -307,6 +307,9 @@ def test_cli_converse_warns_but_keeps_answer_when_save_fails(
         def __init__(self, config: object) -> None:
             self.config = config
 
+        def validate(self) -> None:
+            return None
+
         def record(self, *args: object, **kwargs: object) -> None:
             raise RuntimeError(f"database write failed token={secret}")
 
@@ -368,6 +371,39 @@ def test_cli_converse_transcript_path_collision_fails_before_listen(
     assert "separate" in captured.err
     assert runner.calls == []
     assert not shared.exists()
+
+
+def test_cli_converse_transcript_schema_fails_before_listen(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    import sqlite3
+
+    bad_db = tmp_path / "bad-transcripts.sqlite3"
+    conn = sqlite3.connect(bad_db)
+    try:
+        conn.execute("PRAGMA user_version = 99")
+        conn.commit()
+    finally:
+        conn.close()
+    monkeypatch.setenv("JARVIS_COMPANION_TRANSCRIPT_DB", str(bad_db))
+    config_path = tmp_path / "jarvis.toml"
+    _write_config(
+        config_path,
+        enabled=True,
+        stt=True,
+        transcripts=True,
+    )
+    monkeypatch.setenv("JARVIS_CONFIG_PATH", str(config_path))
+    runner = FakeRunner()
+    monkeypatch.setattr("subprocess.run", runner)
+
+    assert cli.main(["companion", "converse"]) == 1
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert "schema version 99" in captured.err
+    assert runner.calls == []
 
 
 def test_cli_converse_explicit_agent_tools_json(
