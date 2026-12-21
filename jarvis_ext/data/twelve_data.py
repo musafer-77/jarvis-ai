@@ -26,6 +26,11 @@ from jarvis_ext.data.price import (
     validate_quote,
     validate_series,
 )
+from jarvis_ext.data.rate_limit import (
+    RateLimitError,
+    RateLimiter,
+    default_twelve_data_limiter,
+)
 from jarvis_ext.security import redact_text
 
 _BASE_URL = "https://api.twelvedata.com"
@@ -82,6 +87,7 @@ class TwelveDataProvider:
         *,
         client: httpx.Client | None = None,
         timeout: float = 30.0,
+        limiter: RateLimiter | None = None,
     ) -> None:
         self._api_key = (api_key or "").strip() or resolve_api_key()
         self._owns_client = client is None
@@ -90,6 +96,7 @@ class TwelveDataProvider:
             timeout=timeout,
             headers={"Accept": "application/json"},
         )
+        self._limiter = limiter
 
     def close(self) -> None:
         if self._owns_client:
@@ -106,6 +113,14 @@ class TwelveDataProvider:
             raise PriceError(
                 f"Twelve Data API key is not configured; set {_API_KEY_ENV}."
             )
+        try:
+            if self._limiter is None:
+                self._limiter = default_twelve_data_limiter()
+            self._limiter.acquire()
+        except RateLimitError as exc:
+            raise PriceError(
+                f"Twelve Data shared rate limiter failed: {exc}"
+            ) from None
         query = {**params, "apikey": self._api_key}
         try:
             response = self._client.get(path, params=query)

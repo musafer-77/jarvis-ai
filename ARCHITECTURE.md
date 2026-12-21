@@ -7,7 +7,7 @@ guard**, the **read-only decision diagnostics and dashboard panel**, the **one-p
 **daily outcome refresh**, the **read-only local dashboard with an interactive saved-close chart, evidence-source
 panel, analog panel, COT panel, and companion status panel**, **P1a/P1b gold intelligence** (`jarvis_ext/intel/`, ADR-062/ADR-063), **P2 forecast journal + context-only convergence** (`jarvis_ext/forecast/`, `jarvis_ext/signals/`, ADR-065/ADR-066), **default-off P3 companion approvals/policy + offline Windows SAPI/opt-in local Kokoro TTS and SAPI STT** (`jarvis_ext/companion/`, ADR-067/ADR-069/ADR-075), **default-off local companion memory** (`jarvis_ext/companion/memory.py`, ADR-068), and **config-gated companion-memory prompt context** 
 (`jarvis_ext/companion/context.py`, ADR-069), and **default-off local companion transcript persistence** 
-(`jarvis_ext/companion/transcripts.py`, ADR-077) are **IMPLEMENTED** (the
+(`jarvis_ext/companion/transcripts.py`, ADR-077), and **shared cross-process Twelve Data rate limiting** (`jarvis_ext/data/rate_limit.py`, ADR-078) are **IMPLEMENTED** (the
 registered monitor task keeps its 15-minute heartbeat; both scheduled tasks run through `pythonw.exe`; re-registered
 elevated on 2026-12-08); every item marked **PLANNED** is not built.
 
@@ -44,6 +44,7 @@ jarvis_ext/
   db.py                  # shared SQLite connections, WAL + busy_timeout, bounded write retries (ADR-055)
   data/price.py          # PriceProvider protocol + quote/bar/series types + validation
   data/twelve_data.py    # TwelveDataProvider (free-tier, credential-safe)
+  data/rate_limit.py     # shared SQLite rolling Twelve Data limiter, 8 credits/60.5s (ADR-078)
   data/yahoo.py          # YahooChartProvider (DXY chart feed; undocumented endpoint, accepted risk per ADR-056)
   data/h15.py            # FedH15MacroProvider (official H.15 XML zip yields, T+1, ADR-074)
   data/treasury.py       # TreasuryMacroProvider (official daily CSV yields/bill fallback, T+0, ADR-074)
@@ -190,7 +191,7 @@ Provider-independent, one interface each. Primary / fallback:
 
 | Need | Primary | Fallback | Notes |
 |---|---|---|---|
-| Gold/FX price | Twelve Data (free 800/day) | yfinance, Stooq | **IMPLEMENTED** (`market_price`); `1day`/`1week`/`4h` verified for Gold; fallbacks PLANNED |
+| Gold/FX price | Twelve Data (free 800/day, 8 credits/min) | yfinance, Stooq | **IMPLEMENTED** (`market_price`); `1day`/`1week`/`4h` verified for Gold; shared 8-credit/60.5s rolling limiter (ADR-078); fallbacks PLANNED |
 | Yields | Fed H.15 release XML zip (`RIFLGFCY02_N.B`/`05_N.B`/`10_N.B`/`30_N.B`, `RIFSGFSM03_N.B`) | US Treasury daily par-yield/bill CSVs | **IMPLEMENTED** (`macro`, ADR-074); keyless public-domain sources; H.15 T+1 in-memory runtime cache, Treasury T+0 fallback, 13W labeled bank-discount basis; SPX `UNAVAILABLE UNDER CURRENT ZERO-COST CONSTRAINT` |
 | DXY proxy | Yahoo `DX-Y.NYB` | none | **IMPLEMENTED** (`macro`); undocumented keyless endpoint kept as an accepted risk (ADR-056); unofficial/delayed feed — label as proxy, never official ICE DXY |
 | WTI oil | EIA API v2 `PET.RWTC.D` (`EIA_API_KEY` env only) | none | **IMPLEMENTED** (`macro`, ADR-074); credential-safe missing-key error; no FRED provider remains |
@@ -203,6 +204,8 @@ Provider-independent, one interface each. Primary / fallback:
 | Geopolitics | WorldMonitor self-host API (on-demand) | — | optional, AGPL, separate service |
 
 Calendar scope: the Gold Snapshot evaluates **high-impact USD** events only; the `economic_calendar` tool can return high/medium events. A valid empty calendar is returned as-is; the fallback is used only when the primary provider fails or returns malformed data.
+
+**Twelve Data pacing (IMPLEMENTED, ADR-078):** Every `TwelveDataProvider` HTTP request (including `health`) reserves its credit cost from one shared SQLite rolling limiter (`8 credits/60.5 seconds`, schema v1 `rate_limit_events`) at `%USERPROFILE%\.openjarvis\twelve_data_rate_limit.sqlite3` (`JARVIS_TWELVE_DATA_RATE_LIMIT_DB` override; repo-local and `:memory:` rejected). Reservations go through `jarvis_ext.db.run_write`; expired rows are pruned and a full window waits for the oldest credit to expire. Limiter failures fail closed as a credential-safe `PriceError`; existing HTTP/429 behavior is unchanged (no automatic 429 retry/cooldown). One API key only; no key pooling/rotation and no Wickline/OpenTick runtime dependency or Yahoo/Node relay.
 
 ## 4. Deterministic engine (CORE IMPLEMENTED)
 

@@ -25,6 +25,17 @@ def _isolate_forecast_journal(
 
 
 @pytest.fixture(autouse=True)
+def _isolate_twelve_data_rate_limiter(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    monkeypatch.setenv(
+        "JARVIS_TWELVE_DATA_RATE_LIMIT_DB",
+        str(tmp_path / "test-twelve-data-rate-limit.sqlite3"),
+    )
+
+
+@pytest.fixture(autouse=True)
 def _isolate_companion_store(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,

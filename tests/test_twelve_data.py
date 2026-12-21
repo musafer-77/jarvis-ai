@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import sqlite3
 
 import httpx
 import pytest
@@ -15,6 +16,7 @@ from jarvis_ext.data.price import (
     validate_interval,
     validate_outputsize,
 )
+from jarvis_ext.data.rate_limit import RateLimitError
 from jarvis_ext.data.twelve_data import TwelveDataProvider
 from jarvis_ext.tools.market_price import MarketPriceTool
 
@@ -24,6 +26,25 @@ def _client(handler) -> httpx.Client:
         base_url="https://api.twelvedata.com",
         transport=httpx.MockTransport(handler),
     )
+
+
+class _RecordingLimiter:
+    def __init__(self) -> None:
+        self.calls: list[int] = []
+        self.events: list[tuple[str, object]] = []
+
+    def acquire(self, cost: int = 1) -> None:
+        self.calls.append(cost)
+        self.events.append(("acquire", cost))
+
+
+class _FailingLimiter:
+    def __init__(self) -> None:
+        self.calls = 0
+
+    def acquire(self, cost: int = 1) -> None:
+        self.calls += 1
+        raise RateLimitError("state unavailable")
 
 
 def test_normalize_symbol() -> None:
@@ -217,6 +238,124 @@ def test_http_429_is_raised() -> None:
     with pytest.raises(PriceError) as exc:
         provider.price("XAU/USD")
     assert "429" in str(exc.value)
+
+
+def test_provider_acquires_one_credit_before_each_request() -> None:
+    limiter = _RecordingLimiter()
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        limiter.events.append(("request", request.url.path))
+        if request.url.path == "/price":
+            return httpx.Response(200, json={"price": "3611.5"})
+        if request.url.path == "/quote":
+            return httpx.Response(200, json={"close": "3611.5"})
+        return httpx.Response(
+            200,
+            json={
+                "values": [
+                    {
+                        "datetime": "2026-12-01",
+                        "open": "3600",
+                        "high": "3620",
+                        "low": "3590",
+                        "close": "3610",
+                    }
+                ]
+            },
+        )
+
+    provider = TwelveDataProvider(
+        "test-key",
+        client=_client(handler),
+        limiter=limiter,
+    )
+
+    assert provider.price("XAU/USD") == 3611.5
+    assert provider.quote("XAU/USD").price == 3611.5
+    assert provider.time_series(
+        "XAU/USD", interval="1day", outputsize=1
+    ).bars[0].close == 3610.0
+    assert provider.health() is True
+
+    assert limiter.calls == [1, 1, 1, 1]
+    assert limiter.events == [
+        ("acquire", 1),
+        ("request", "/price"),
+        ("acquire", 1),
+        ("request", "/quote"),
+        ("acquire", 1),
+        ("request", "/time_series"),
+        ("acquire", 1),
+        ("request", "/price"),
+    ]
+
+
+def test_missing_key_does_not_consume_rate_limit_slot(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.delenv("TWELVE_DATA_API_KEY", raising=False)
+    monkeypatch.setattr(
+        "jarvis_ext.data.twelve_data.load_credentials", lambda: {}
+    )
+    monkeypatch.setattr(
+        "jarvis_ext.data.twelve_data._windows_user_env", lambda name: None
+    )
+    limiter = _RecordingLimiter()
+    provider = TwelveDataProvider(
+        client=_client(lambda request: httpx.Response(200, json={})),
+        limiter=limiter,
+    )
+
+    with pytest.raises(PriceError):
+        provider.price("XAU/USD")
+
+    assert limiter.calls == []
+
+
+def test_limiter_failure_blocks_request_and_redacts_key() -> None:
+    limiter = _FailingLimiter()
+    requests = 0
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        nonlocal requests
+        requests += 1
+        return httpx.Response(200, json={"price": "3611.5"})
+
+    provider = TwelveDataProvider(
+        "secret-key",
+        client=_client(handler),
+        limiter=limiter,
+    )
+
+    with pytest.raises(PriceError) as exc:
+        provider.price("XAU/USD")
+
+    assert requests == 0
+    assert limiter.calls == 1
+    assert "rate limiter" in str(exc.value)
+    assert "secret-key" not in str(exc.value)
+
+
+def test_provider_uses_shared_limiter_file_by_default(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path,
+) -> None:
+    path = tmp_path / "shared-limiter.sqlite3"
+    monkeypatch.setenv("JARVIS_TWELVE_DATA_RATE_LIMIT_DB", str(path))
+    provider = TwelveDataProvider(
+        "test-key",
+        client=_client(
+            lambda request: httpx.Response(200, json={"price": "3611.5"})
+        ),
+    )
+
+    assert provider.price("XAU/USD") == 3611.5
+
+    with sqlite3.connect(str(path)) as conn:
+        count = conn.execute(
+            "SELECT COUNT(*) FROM rate_limit_events"
+        ).fetchone()[0]
+    assert count == 1
 
 
 def test_credentials_file_key_is_used(monkeypatch: pytest.MonkeyPatch) -> None:
