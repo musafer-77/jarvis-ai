@@ -4,6 +4,10 @@ Append-only. Newest under "Unreleased".
 
 ## Unreleased
 
+### 2026-12-21 - Verify post-FRED live snapshot, drivers, and refreshed outcomes (operational)
+- Verified `JARVIS Gold Monitor` healthy (`State=Ready`, `LastTaskResult=0`, MissedRuns=0) with live snapshots through `#157` (`2026-12-21T08:15Z`; 0 missing/warnings); macro payloads show DXY `yahoo_macro` and yields `fed_h15_macro`/`treasury_macro`, with no FRED/SPX tokens.
+- Manually triggered `JARVIS Gold Outcome Review` at 14:21 local (08:51Z, `LastTaskResult=0`): outcomes refreshed to **628 rows across 157 snapshots** (`+1d` 150 complete/7 pending, `+5d` 105/52, `+10d` 76/81, `+20d` 0/157 pending, 0 unavailable); `drivers.json` refreshed `2026-12-21T08:51:23+00:00` (DXY `yahoo_macro` 2026-12-21, US10Y `treasury_macro` 2026-12-18, OIL `eia_macro` 2026-12-15, all `ok`); both tasks remain `State=Ready`, MissedRuns=0, no leftover `pythonw`. No code/config change.
+
 ### 2026-12-21 - Gemma-4-E2B IQ3 trial rejected; retain LFM3 default (ADR-076)
 - Ran read-only `scripts/bench_explanations.py` on saved snapshots `#156`, `#151`, and `#150` for `master` + `technical` (6 runs each), comparing default LFM3 with Gemma-4-E2B IQ3 (`ctx=16384`, alias `lfm3`). Gemma loaded in 10.7 s and used 1710 MiB of 2048 MiB VRAM, but fell back on 3/6 runs from context overflow (`16,663`, `18,895`, and `18,433` tokens) and failed one citation repair at 16,438 tokens; its 3 successful runs averaged 41.9 s and 2/3 were citation-compliant. LFM3 completed 6/6 non-fallback (avg 79.4 s, citations compliant 5/6).
 - Decision: keep LFM3 as the default explanation model and stop the Gemma-4-E2B track; no `config/*.toml`, code, or dependency changes. Evidence: `%TEMP%\opencode\gemma_trial_lfm3.json` and `%TEMP%\opencode\gemma_trial_gemma_e2b_iq3_ctx16384.json`; 831 tests remain passing.
