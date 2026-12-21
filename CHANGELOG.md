@@ -4,6 +4,10 @@ Append-only. Newest under "Unreleased".
 
 ## Unreleased
 
+### 2026-12-21 - Refresh cached master explanation (operational, no code/config change)
+- Started `scripts\start-llama-server.ps1` (LFM3 `lfm3`, `ctx=16384`, `ngl=99`, reasoning off) until `/health` returned 200, ran `.\scripts\jarvis.ps1 explain --save --format json`, and stopped llama-server (verified no `llama-server` process or health endpoint remained).
+- Saved the explanation for latest snapshot `#169` (`2026-12-21T16:00:11+00:00`, recorded `2026-12-21T16:41:10+00:00`) to `C:\Users\rmjaw\.openjarvis\master_explanation.json`: `fallback=false`, `error=false`, no `<think>`, bias `no_clear_direction`/`low`, 24 sources, 14 cited, 0 unknown, 10 uncited, 23 citations, 1,786 chars, and `payload_sha256` matching `#169`. Replaced the stale `#150` cache; no provider fetch, code, config, model, scheduler, or trading change; `.\scripts\check.ps1` not rerun (baseline 871 tests).
+
 ### 2026-12-21 - Record ADR-078 closeout and refresh pickup docs (docs-only)
 - Committed the shared Twelve Data rolling limiter (`0a4c6a4`), code-review hardening (`5071bcc`), and approved local reference-checkout ignore (`493efd1`); recorded the hashes in `HANDOFF.md`, `PROGRESS.md`, `TODO.md`, `TASKS.md`, and ADR-078.
 - Refreshed `ROADMAP.md` (Phase 4 status and queue item #51) for ADR-078 and the no-active-slice pickup state. No code/config/runtime-data change; `.\scripts\check.ps1` remains **871 passed** with ruff/compileall clean.
