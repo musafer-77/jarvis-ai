@@ -439,7 +439,7 @@ Rules:
 - The dashboard may show a card; it must not become a decision input without a
   new ADR.
 
-### 4.5 `jarvis_ext/companion/` (IMPLEMENTED, ADR-067/ADR-068/ADR-069; opt-in, default-off)
+### 4.5 `jarvis_ext/companion/` (IMPLEMENTED, ADR-067/ADR-068/ADR-069; opt-in, default-off; Kokoro ADR-075)
 
 Purpose: a safe, default-off approval seam, offline local voice (TTS + STT), and
 explicit-only local facts/preferences optionally injected as prompt context. No
@@ -454,7 +454,7 @@ jarvis_ext/companion/
   approvals.py   # SQLite pending actions, permission memory, audit, redaction
   memory.py      # explicit SQLite facts/preferences, search, metadata-only audit
   policy.py      # tiers, allowlist, permission-memory decisions
-  voice.py       # fixed PowerShell Windows SAPI local TTS
+  voice.py       # LocalVoice: default Windows SAPI TTS + opt-in local Kokoro TTS
   stt.py         # fixed PowerShell Windows SAPI local STT (WAV file + mic)
   context.py     # bounded companion-memory prompt block
   format.py      # text/JSON companion renderers
@@ -464,7 +464,7 @@ jarvis_ext/companion/
 - Any action requires companion enabled + an explicit allowlist entry and a policy check.
 - Remembered allow/deny applies only to low/medium; `CompanionService.claim` revalidates enabled + allowlist before the store's internal atomic single-use claim.
 - Pending and approved actions expire 24h after creation; audit events are append-only; payloads/summaries are redacted and bounded.
-- Local offline TTS uses built-in Windows SAPI (`System.Speech`) and is the only voice path; online TTS and Telegram voice remain deferred.
+- Local offline TTS uses built-in Windows SAPI (`System.Speech`) as the default or opt-in local Kokoro behind the same `LocalVoice.speak()` seam (ADR-075). Kokoro requires a local `tts_model_path` (validated `config.json`, `kokoro-v1_0.pth`, `voices/<voice>.pt`), lazily imports the separately installed global `kokoro` package (no repository dependency or downloads), runs on CPU, caches its pipeline per instance, converts chunks to in-memory mono 24 kHz PCM16 WAV, and plays with `winsound`; errors are redacted `VoiceError` and there is no silent fallback. Online/Edge TTS and Telegram voice remain deferred.
 - Local offline STT (ADR-069) uses a fixed PowerShell `System.Speech` script behind `enabled + stt`: `transcribe <wav>` validates a local `.wav` (<=20 MB), `listen` uses the default microphone, timeout is 30s default/max 120s, transcripts are redacted and capped at 4,000 chars, and no audio or transcript is persisted; none of it is stored to memory. Live-microphone `listen` was verified manually on 2026-12-18 (exit 0 text/JSON; recognition accuracy varies with the microphone/recognizer).
 - Companion memory (ADR-068) is explicit CLI/API only and requires `enabled + memory`; it uses a separate SQLite DB (a resolved path equal to the approvals DB is rejected); disabled calls and absent-DB reads/no-op deletes never create files.
 - Memory kinds are `fact`/`preference` in fixed namespace `companion`: redacted content up to 1,000 chars, max 8 tags x 32 chars (case/characters preserved, folded for search/dedupe), max 500 entries, per-kind case-insensitive duplicate rejection, and deterministic newest-first token-substring search. Audit rows contain only event metadata (kind, tag counts/count), never content, tags, or queries.
@@ -571,14 +571,16 @@ Implemented for P3 (`[companion]` in both profiles, default-disabled):
 ```toml
 [companion]
 enabled = false                # explicit opt-in required
-voice = false                  # local SAPI TTS requires enabled + voice
+voice = false                  # local TTS (SAPI default or Kokoro) requires enabled + voice
 stt = false                    # local SAPI STT requires enabled + stt
 memory = false                 # explicit local memory requires enabled + memory
 memory_context = false         # prompt injection requires enabled + memory + memory_context
 db_path = ""                   # empty -> %LOCALAPPDATA%/JARVIS/companion.sqlite3
 memory_db_path = ""            # empty -> %LOCALAPPDATA%/JARVIS/companion-memory.sqlite3
-tts_voice = ""                 # empty -> system default; e.g. Microsoft David Desktop
-tts_rate = 0                   # bounded -10..10
+tts_engine = "sapi"            # "sapi" default or "kokoro" (opt-in, local only)
+tts_model_path = ""            # local Kokoro model dir; required when tts_engine="kokoro"
+tts_voice = ""                 # SAPI default voice or Kokoro voice id (Kokoro default af_heart)
+tts_rate = 0                   # SAPI only; bounded -10..10 (Kokoro speed fixed at 1.0)
 stt_language = ""              # empty -> en-US if installed; else first installed recognizer
 stt_timeout_seconds = 30.0     # bounded 1..120
 
@@ -604,7 +606,7 @@ Environment variables:
 - `JARVIS_FORECAST_DB` overrides the local forecast journal path.
 - `JARVIS_COMPANION_DB` overrides the companion approval DB path.
 - `JARVIS_COMPANION_MEMORY_DB` overrides the companion memory DB path.
-- `JARVIS_COMPANION_TTS_VOICE` / `JARVIS_COMPANION_TTS_RATE` override the local SAPI voice/rate.
+- `JARVIS_COMPANION_TTS_ENGINE` / `JARVIS_COMPANION_TTS_MODEL_PATH` override the local TTS engine/model directory; `JARVIS_COMPANION_TTS_VOICE` overrides the selected engine's voice and `JARVIS_COMPANION_TTS_RATE` overrides SAPI rate only (Kokoro speed stays 1.0).
 - `JARVIS_COMPANION_STT_LANGUAGE` / `JARVIS_COMPANION_STT_TIMEOUT` override the speech recognizer culture/timeout (the WAV path/mode env vars are set internally by the fixed script launcher).
 - No secrets in `config/jarvis.toml`, logs, dashboards or commits.
 
@@ -727,7 +729,7 @@ Acceptance:
 - [x] Convergence report is deterministic, context-only and does not alter decisions (stable key over directions keys only; bounded observations/conflicts/missing; conflicts surfaced, not averaged).
 - [x] Alerts are deduplicated and bounded (explicit `signals --alert` only; one medium/normal alert, first 3 conflicts, existing fingerprint/cooldown service; no monitor integration).
 
-### P3 - Companion (IMPLEMENTED: approvals/policy + local TTS + explicit local memory + STT + memory context, ADR-067/ADR-068/ADR-069)
+### P3 - Companion (IMPLEMENTED: approvals/policy + local SAPI/Kokoro TTS + explicit local memory + STT + memory context, ADR-067/ADR-068/ADR-069/ADR-075)
 
 Scope: default-off approval store, policy/permission memory, offline local voice (TTS and WAV/mic STT), explicit-only local facts/preferences, and config-gated prompt context from those memories. Online TTS, Telegram voice, executors, automatic extraction, dashboard surfaces, and desktop controls are deferred/out of scope.
 
@@ -735,7 +737,7 @@ Acceptance:
 
 - [x] Default disabled; no action executor and no side effects without approval.
 - [x] High tier always asks; low/medium permission memory and single-use approval claims are tested.
-- [x] Local Windows SAPI TTS is the only voice path; online TTS is not implemented and needs a new ADR.
+- [x] Local offline TTS uses built-in Windows SAPI by default; opt-in local Kokoro is implemented behind the same `LocalVoice` seam (ADR-075) with no repository dependency or model download. Online TTS is not implemented and needs a new ADR.
 - [x] Dependency/licensing review complete: stdlib + built-in Windows SAPI, no new dependency, clean-room (no copied code).
 - [x] No PC/browser/file mutation or cloud router.
 - [x] Explicit local memory is default-off, separate-DB, redacted/bounded, metadata-audit-only, and never used as a decision/trading input (ADR-068).
@@ -743,6 +745,7 @@ Acceptance:
 - [x] Explicit memories are injected into Gold/Master/focused prompts only when `enabled + memory + memory_context`; the block is bounded, redacted, labeled non-evidence/non-instructions, and never enters evidence, citations, decisions, snapshots, alerts, or monitor state (ADR-069).
 - [x] Dashboard companion panel shows flags and counts only (no memory content or approval summaries), never creates DBs, degrades with redacted warnings on load failure, and stays GET-only/action-free (ADR-070).
 - [x] Single-turn `companion converse` listens once behind `enabled + stt`, routes through the existing ask path (auto default, explicit `--agent` wins, snapshot tools default), keeps transcript/route on stderr and answer on stdout, supports `--json`, handles Unicode console output safely (ADR-072), and adds no TTS, persistence, memory write, or executor (ADR-071). Live-mic text and `--agent gold --json` smoke passed 2026-12-18.
+- [x] Opt-in local Kokoro TTS (ADR-075): SAPI remains default; `tts_engine`/`tts_model_path` config and env overrides, lazy global package import, local-only validation, cached CPU pipeline, in-memory WAV + `winsound`, redacted `VoiceError`, no silent fallback, no new repository dependency; live temp-config Kokoro and SAPI-override smokes passed; 831 tests pass.
 
 ---
 
@@ -811,6 +814,7 @@ ADRs:
 - **ADR-070** (implemented): read-only dashboard Companion panel showing companion flags, database presence, approval/remembered-permission/allowlist counts, and memory count only; no content/actions, no DB creation, and redacted degradation.
 - **ADR-071** (implemented): single-turn `companion converse` STT -> shared ask/routing path with auto default, explicit agent override, stderr diagnostics, `--json`, redacted errors, no TTS or persistence.
 - **ADR-072** (implemented): CLI `_configure_console()` uses UTF-8 with replacement errors so Unicode model answers/transcripts do not crash legacy Windows consoles; live-mic smoke verified 2026-12-18.
+- **ADR-075** (implemented): `LocalVoice` keeps SAPI as default and adds opt-in local-only Kokoro TTS behind `tts_engine`/`tts_model_path`; lazy global package import, local model/voice validation, cached CPU pipeline, in-memory WAV + `winsound`, redacted `VoiceError`, no downloads or new repository dependency; no online voice, executor, scheduler, decision-path, or trading change.
 
 ---
 
@@ -822,6 +826,6 @@ ADRs:
 - [ ] P1c ETF flows after terms gate (BLOCKED pending written SPDR authorization, ADR-064).
 - [ ] P1d physical premium after terms gate (UNAVAILABLE UNDER CURRENT ZERO-COST CONSTRAINT, ADR-064).
 - [x] P2 forecast journal + convergence (ADR-065/ADR-066).
-- [x] P3 companion approvals/policy + local TTS + explicit local memory + offline STT + prompt context + dashboard status panel + single-turn converse + Unicode-safe CLI output (ADR-067/ADR-068/ADR-069/ADR-070/ADR-071/ADR-072); executors/online voice/automatic extraction/dashboard memory actions deferred.
+- [x] P3 companion approvals/policy + local SAPI/Kokoro TTS + explicit local memory + offline STT + prompt context + dashboard status panel + single-turn converse + Unicode-safe CLI output (ADR-067/ADR-068/ADR-069/ADR-070/ADR-071/ADR-072/ADR-075); executors/online voice/automatic extraction/dashboard memory actions deferred.
 - [x] Update `PROGRESS.md`, `TODO.md`, `HANDOFF.md`, `CHANGELOG.md`,
   `ARCHITECTURE.md` and `DECISIONS.md` after each slice.

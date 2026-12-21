@@ -22,6 +22,7 @@ from jarvis_ext.companion.approvals import (
 from jarvis_ext.companion.config import (
     CompanionConfig,
     MAX_STT_TIMEOUT_SECONDS,
+    TTS_ENGINES,
     load_companion_config,
 )
 from jarvis_ext.companion.context import (
@@ -143,6 +144,7 @@ __all__ = [
     "PolicyOutcome",
     "SCHEMA_VERSION",
     "SpeechToTextError",
+    "TTS_ENGINES",
     "VoiceError",
     "default_companion_path",
     "default_memory_path",

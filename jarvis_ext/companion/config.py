@@ -27,6 +27,8 @@ _ALLOWED_KEYS = {
     "memory_context",
     "db_path",
     "memory_db_path",
+    "tts_engine",
+    "tts_model_path",
     "tts_voice",
     "tts_rate",
     "stt_language",
@@ -35,6 +37,7 @@ _ALLOWED_KEYS = {
 }
 _TIER_PATTERN = re.compile(r"^[a-z]+$")
 _LANGUAGE_PATTERN = re.compile(r"^[a-z]{2,3}(-[A-Za-z0-9]{2,8})?$")
+TTS_ENGINES = ("sapi", "kokoro")
 MAX_STT_TIMEOUT_SECONDS = 120.0
 
 
@@ -44,6 +47,8 @@ class CompanionConfig:
     voice: bool = False
     stt: bool = False
     db_path: str | None = None
+    tts_engine: str = "sapi"
+    tts_model_path: str = ""
     tts_voice: str = ""
     tts_rate: int = 0
     stt_language: str = ""
@@ -80,6 +85,12 @@ class CompanionConfig:
                     "[companion] memory_db_path must be a non-empty "
                     "string or null."
                 )
+        if not isinstance(self.tts_engine, str) or self.tts_engine not in TTS_ENGINES:
+            raise ValueError(
+                "[companion] tts_engine must be 'sapi' or 'kokoro'."
+            )
+        if not isinstance(self.tts_model_path, str):
+            raise ValueError("[companion] tts_model_path must be a string.")
         if not isinstance(self.tts_voice, str):
             raise ValueError("[companion] tts_voice must be a string.")
         if (
@@ -143,6 +154,8 @@ class CompanionConfig:
             "memory_context": self.memory_context,
             "db_path": self.db_path,
             "memory_db_path": self.memory_db_path,
+            "tts_engine": self.tts_engine,
+            "tts_model_path": self.tts_model_path,
             "tts_voice": self.tts_voice,
             "tts_rate": self.tts_rate,
             "stt_language": self.stt_language,
@@ -213,6 +226,20 @@ def load_companion_config(
                 "string or null."
             )
         memory_db_path = memory_db_path.strip() or None
+    tts_engine = section.get("tts_engine", defaults.tts_engine)
+    if not isinstance(tts_engine, str):
+        raise ValueError(
+            "[companion] tts_engine must be 'sapi' or 'kokoro'."
+        )
+    tts_engine = tts_engine.strip().lower()
+    if tts_engine not in TTS_ENGINES:
+        raise ValueError(
+            "[companion] tts_engine must be 'sapi' or 'kokoro'."
+        )
+    tts_model_path = section.get("tts_model_path", defaults.tts_model_path)
+    if not isinstance(tts_model_path, str):
+        raise ValueError("[companion] tts_model_path must be a string.")
+    tts_model_path = tts_model_path.strip()
     tts_voice = section.get("tts_voice", defaults.tts_voice)
     if not isinstance(tts_voice, str):
         raise ValueError("[companion] tts_voice must be a string.")
@@ -263,6 +290,8 @@ def load_companion_config(
         voice=voice,
         stt=stt,
         db_path=db_path,
+        tts_engine=tts_engine,
+        tts_model_path=tts_model_path,
         tts_voice=tts_voice,
         tts_rate=tts_rate,
         stt_language=stt_language,
@@ -286,5 +315,6 @@ def _resolve_path(path: str | Path | None) -> Path:
 __all__ = [
     "CompanionConfig",
     "MAX_STT_TIMEOUT_SECONDS",
+    "TTS_ENGINES",
     "load_companion_config",
 ]

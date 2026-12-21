@@ -4,6 +4,11 @@ Append-only. Newest under "Unreleased".
 
 ## Unreleased
 
+### 2026-12-21 - Add opt-in local Kokoro TTS behind LocalVoice (ADR-075)
+- Extended `LocalVoice.speak()` with an internal TTS-engine seam: `[companion] tts_engine = "sapi"` remains the default, and `"kokoro"` opts into local Kokoro-82M synthesis with `tts_model_path`; both config profiles stay default-disabled and SAPI behavior is unchanged.
+- Added lazy/strict local-only Kokoro loading and validation (`config.json`, `kokoro-v1_0.pth`, `voices/<voice>.pt`), cached CPU `KPipeline` reuse, chunk concatenation to mono 24 kHz PCM16 WAV in memory, `winsound` playback, redacted `VoiceError` failures, and env overrides `JARVIS_COMPANION_TTS_ENGINE`/`JARVIS_COMPANION_TTS_MODEL_PATH` (existing voice override applies; `tts_rate` remains SAPI-only). No new repository dependency; no online/Edge/Telegram TTS, downloads, executor, scheduler, decision-path, or trading change.
+- Added `tests/test_companion_voice_kokoro.py` (7 tests) and updated CLI help; `.\scripts\check.ps1` passes **831 tests** with ruff/compileall clean. Live temp-config smoke passed for Kokoro and SAPI env override; temp config removed. The approved real-config Gemma-4-E2B explanation trial remains next.
+
 ### 2026-12-20 - Refresh living docs for new-session pickup (docs-only)
 - Reworked `HANDOFF.md`, `PROGRESS.md`, `TODO.md`, and `TASKS.md` so the current post-FRED state and the next operational verification checklist are at the top; dated history is retained with superseded markers.
 - Updated `AGENTS.md` (EIA User-Agent requirement, CLI wrapper/`PYTHONPATH` note), `OPEN_QUESTIONS.md` #7 (removed FRED reference), `RESEARCH.md` §24 and `DECISIONS.md` ADR-074 (historical/current labels), and `ROADMAP.md` (operational next item). No code/runtime changes; `.\scripts\check.ps1` passes 824 tests.

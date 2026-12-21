@@ -2354,7 +2354,8 @@ def main(argv: list[str] | None = None) -> int:
     companion_revoke.set_defaults(func=_cmd_companion_revoke)
 
     companion_speak = companion_sub.add_parser(
-        "speak", help="Speak redacted text through local Windows SAPI"
+        "speak",
+        help="Speak redacted text through local Windows SAPI or Kokoro",
     )
     companion_speak.add_argument("text", nargs="+")
     companion_speak.set_defaults(func=_cmd_companion_speak)

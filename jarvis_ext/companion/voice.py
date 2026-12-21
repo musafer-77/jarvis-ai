@@ -1,18 +1,25 @@
-"""Feature-gated offline local text-to-speech through Windows SAPI."""
+"""Feature-gated offline local text-to-speech through SAPI or Kokoro."""
 
 from __future__ import annotations
 
+import io
 import math
 import os
+import re
 import subprocess
-from dataclasses import dataclass
+import wave
+from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Callable
 
-from jarvis_ext.companion.config import CompanionConfig
+from jarvis_ext.companion.config import CompanionConfig, TTS_ENGINES
 from jarvis_ext.security.redaction import redact_text
 
 MAX_SPEAK_CHARS = 2_000
 DEFAULT_TIMEOUT_SECONDS = 30.0
+KOKORO_SAMPLE_RATE = 24_000
+DEFAULT_KOKORO_VOICE = "af_heart"
+_KOKORO_VOICE_PATTERN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_]*$")
 _SAPI_SCRIPT = r"""
 Add-Type -AssemblyName System.Speech
 $synth = New-Object System.Speech.Synthesis.SpeechSynthesizer
@@ -63,6 +70,12 @@ class LocalVoice:
     config: CompanionConfig
     runner: Callable[..., subprocess.CompletedProcess[bytes]] | None = None
     timeout_seconds: float = DEFAULT_TIMEOUT_SECONDS
+    _kokoro_runtime: tuple[str, object] | None = field(
+        default=None,
+        init=False,
+        repr=False,
+        compare=False,
+    )
 
     def __post_init__(self) -> None:
         if not isinstance(self.config, CompanionConfig):
@@ -83,6 +96,18 @@ class LocalVoice:
         cleaned = redact_text(text, limit=MAX_SPEAK_CHARS).strip()
         if not cleaned:
             raise VoiceError("text to speak must not be empty.")
+        engine = (
+            os.environ.get("JARVIS_COMPANION_TTS_ENGINE", "").strip().lower()
+            or self.config.tts_engine
+        )
+        if engine not in TTS_ENGINES:
+            raise VoiceError("tts engine must be 'sapi' or 'kokoro'.")
+        if engine == "sapi":
+            self._speak_sapi(cleaned)
+            return
+        self._speak_kokoro(cleaned)
+
+    def _speak_sapi(self, cleaned: str) -> None:
         args = [
             "powershell.exe",
             "-NoProfile",
@@ -145,9 +170,163 @@ class LocalVoice:
             detail = f": {clean_error}" if clean_error else ""
             raise VoiceError(f"local speech synthesis failed{detail}")
 
+    def _speak_kokoro(self, cleaned: str) -> None:
+        model_dir = _resolve_kokoro_model_dir(self.config)
+        voice_path = _resolve_kokoro_voice_path(model_dir, self.config)
+        pipeline = self._kokoro_pipeline(model_dir)
+        chunks: list[object] = []
+        try:
+            for result in pipeline(
+                cleaned,
+                voice=str(voice_path),
+                speed=1.0,
+            ):
+                audio = getattr(result, "audio", None)
+                if audio is not None:
+                    chunks.append(audio)
+        except Exception as exc:
+            raise VoiceError(
+                "Kokoro speech synthesis failed: "
+                f"{redact_text(str(exc), limit=240)}"
+            ) from exc
+        if not chunks:
+            raise VoiceError("Kokoro speech synthesis returned no audio.")
+        _play_wav_bytes(_kokoro_wav_bytes(chunks))
+
+    def _kokoro_pipeline(self, model_dir: Path) -> object:
+        key = str(model_dir)
+        cached = self._kokoro_runtime
+        if cached is not None and cached[0] == key:
+            return cached[1]
+        try:
+            from kokoro import KModel, KPipeline
+        except ImportError as exc:
+            raise VoiceError(
+                "Kokoro speech engine is unavailable; install the kokoro package."
+            ) from exc
+        try:
+            model = KModel(
+                repo_id=str(model_dir),
+                config=str(model_dir / "config.json"),
+                model=str(model_dir / "kokoro-v1_0.pth"),
+            )
+            pipeline = KPipeline(
+                lang_code="a",
+                repo_id=str(model_dir),
+                model=model,
+                device="cpu",
+            )
+        except Exception as exc:
+            raise VoiceError(
+                "Kokoro speech engine could not load: "
+                f"{redact_text(str(exc), limit=240)}"
+            ) from exc
+        object.__setattr__(self, "_kokoro_runtime", (key, pipeline))
+        return pipeline
+
+
+def _resolve_kokoro_model_dir(config: CompanionConfig) -> Path:
+    raw = (
+        os.environ.get("JARVIS_COMPANION_TTS_MODEL_PATH", "").strip()
+        or config.tts_model_path.strip()
+    )
+    if not raw:
+        raise VoiceError("Kokoro TTS model path is not configured.")
+    try:
+        model_dir = Path(raw).expanduser()
+    except (OSError, RuntimeError) as exc:
+        raise VoiceError("Kokoro TTS model path is invalid.") from exc
+    if not model_dir.is_dir():
+        raise VoiceError("Kokoro TTS model directory was not found.")
+    for name in ("config.json", "kokoro-v1_0.pth"):
+        if not (model_dir / name).is_file():
+            raise VoiceError(
+                f"Kokoro TTS model directory is missing {name}."
+            )
+    if not (model_dir / "voices").is_dir():
+        raise VoiceError("Kokoro TTS model directory is missing voices.")
+    try:
+        return model_dir.resolve()
+    except OSError as exc:
+        raise VoiceError("Kokoro TTS model path is invalid.") from exc
+
+
+def _resolve_kokoro_voice_path(
+    model_dir: Path,
+    config: CompanionConfig,
+) -> Path:
+    voice = (
+        os.environ.get("JARVIS_COMPANION_TTS_VOICE", "").strip()
+        or config.tts_voice.strip()
+        or DEFAULT_KOKORO_VOICE
+    )
+    if not _KOKORO_VOICE_PATTERN.match(voice):
+        raise VoiceError("Kokoro voice id is invalid.")
+    path = model_dir / "voices" / f"{voice}.pt"
+    if not path.is_file():
+        raise VoiceError("configured Kokoro voice is not installed.")
+    return path
+
+
+def _kokoro_wav_bytes(chunks: list[object]) -> bytes:
+    try:
+        import numpy as np
+    except ImportError as exc:
+        raise VoiceError(
+            "Kokoro speech engine is unavailable; install numpy."
+        ) from exc
+    arrays: list[object] = []
+    for chunk in chunks:
+        value: object = chunk
+        if hasattr(value, "detach"):
+            value = value.detach()
+        if hasattr(value, "cpu"):
+            value = value.cpu()
+        if hasattr(value, "numpy"):
+            value = value.numpy()
+        try:
+            array = np.asarray(value, dtype=np.float32).reshape(-1)
+        except (TypeError, ValueError) as exc:
+            raise VoiceError(
+                "Kokoro speech synthesis returned invalid audio."
+            ) from exc
+        if array.size:
+            arrays.append(array)
+    if not arrays:
+        raise VoiceError("Kokoro speech synthesis returned no audio.")
+    audio = np.concatenate(arrays)
+    audio = np.nan_to_num(audio, nan=0.0, posinf=1.0, neginf=-1.0)
+    pcm = np.rint(np.clip(audio, -1.0, 1.0) * 32767.0).astype("<i2")
+    buffer = io.BytesIO()
+    with wave.open(buffer, "wb") as wav_file:
+        wav_file.setnchannels(1)
+        wav_file.setsampwidth(2)
+        wav_file.setframerate(KOKORO_SAMPLE_RATE)
+        wav_file.writeframes(pcm.tobytes())
+    return buffer.getvalue()
+
+
+def _play_wav_bytes(wav_bytes: bytes) -> None:
+    try:
+        import winsound
+    except ImportError as exc:
+        raise VoiceError(
+            "Kokoro speech playback requires Windows audio support."
+        ) from exc
+    flags = winsound.SND_MEMORY | getattr(winsound, "SND_NODEFAULT", 0)
+    try:
+        winsound.PlaySound(wav_bytes, flags)
+    except Exception as exc:
+        raise VoiceError(
+            "Kokoro speech playback failed: "
+            f"{redact_text(str(exc), limit=240)}"
+        ) from exc
+
 
 __all__ = [
+    "DEFAULT_KOKORO_VOICE",
     "DEFAULT_TIMEOUT_SECONDS",
+    "KOKORO_SAMPLE_RATE",
     "LocalVoice",
     "MAX_SPEAK_CHARS",
     "VoiceError",

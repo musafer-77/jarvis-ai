@@ -103,7 +103,7 @@ the thin CLI/SDK clients, not the platform or server.
 | Feature | What it does | Evidence | JARVIS value |
 |---|---|---|---|
 | Owner voice ID | Learns a local speaker embedding and rejects other voices | `ref/OpenUltron-main/src/ultron/voice_id.py:4-8`, `:25`, `:70`; WeSpeaker ResNet34, CC BY 4.0 | `DEFER`; attractive but adds model/runtime weight. Note attribution if adopted. |
-| Wake word + STT + TTS | Offline wake word, faster-whisper STT, Edge TTS or local TTS | `README.md` "Features"; `pyproject.toml:120-125`, `:179-206` | `ADAPT` local Windows SAPI TTS (ADR-067) and offline WAV/mic STT (ADR-069) IMPLEMENTED (default-off, no dependency); wake word and online/Edge TTS remain `DEFER`. |
+| Wake word + STT + TTS | Offline wake word, faster-whisper STT, Edge TTS or local TTS | `README.md` "Features"; `pyproject.toml:120-125`, `:179-206` | `ADAPT` local Windows SAPI TTS default, opt-in local Kokoro TTS (ADR-075; globally installed package, no repo dependency), and offline WAV/mic STT (ADR-069) IMPLEMENTED (default-off); wake word and online/Edge TTS remain `DEFER`. |
 | Instant local command path | ~0.1 s deterministic replies for time, volume, media, brightness, lock, app launch; no model call | `README.md` "Features"; `src/ultron/server/ultron_brain.py:828-840` | `ADOPT` the pattern for safe local commands; do not copy the OS-control actions wholesale. |
 | Approval gates and permission memory | Four tiers (trivial/low/medium/high), pending actions, always-approve/deny, expiry, audit | `src/ultron/tools/approval_store.py:28-42`, `:147`, `:188`; `tools/proactive_tools.py:132-135` | `ADOPT` IMPLEMENTED (ADR-067): default-off policy/store/permission memory with 24h expiry, atomic claim, audit, and redaction. JARVIS remains analysis-only; no action executor exists. |
 | Secret redaction and action log | Regex + environment-value redaction before model/log; SQLite action log with 5,000-row cap | `src/ultron/server/ultron_safety.py:25-54`, `:86-100`, `:127-140` | `ADOPT`; directly useful for news/tool text and future companion logs. |
@@ -179,10 +179,10 @@ history, outcome review, alerts, monitor scheduling and a read-only dashboard.
 - [x] Fixed-rule forecast journal and scorecard (YES/NO/VOID, no LLM probabilities, minimum samples, VOID excluded).
 - [x] Deterministic context-only convergence report over existing context; never changes the decision path; explicit bounded/deduplicated `signals --alert`; read-only dashboard panels.
 
-### P3 - companion approvals/policy + local TTS + STT + explicit local memory + memory context + dashboard status + voice converse (IMPLEMENTED, ADR-067/ADR-068/ADR-069/ADR-070/ADR-071; executors/online voice deferred)
+### P3 - companion approvals/policy + local SAPI/Kokoro TTS + STT + explicit local memory + memory context + dashboard status + voice converse (IMPLEMENTED, ADR-067/ADR-068/ADR-069/ADR-070/ADR-071/ADR-075; executors/online voice deferred)
 
 - [x] Default-off approval store, four-tier policy, allowlist, permission memory, lazy expiry for pending/approved actions, `CompanionService.claim` revalidation before the internal atomic store claim, append-only audit, recursive redaction, and repo-path/`:memory:` guards (`jarvis_ext/companion/`).
-- [x] Offline local Windows SAPI TTS behind `enabled + voice`, offline WAV/mic STT behind `enabled + stt`, no new dependency; `jarvis companion` CLI (`speak`, `transcribe <wav>`, `listen`).
+- [x] Offline local Windows SAPI TTS behind `enabled + voice` is the default, with opt-in local Kokoro TTS behind the same `LocalVoice` seam (ADR-075; lazy global `kokoro` import, local model/voice validation, cached CPU pipeline, in-memory WAV + `winsound`, redacted `VoiceError`, no repo dependency/downloads/silent fallback); offline WAV/mic STT behind `enabled + stt`, no new dependency; `jarvis companion` CLI (`speak`, `transcribe <wav>`, `listen`).
 - [x] Default-off explicit-only local companion memory (ADR-068): separate SQLite DB and fixed `companion` namespace, `fact`/`preference` entries, deterministic newest-first token substring search, redaction/bounds/entry cap, duplicate rejection, metadata-only audit, `enabled + memory` gate, absent-DB no-create behavior, and `jarvis companion memory add|list|search|delete|clear`; no automatic extraction.
 - [x] Config-gated bounded prompt context (ADR-069): `enabled + memory + memory_context` injects a redacted `<companion_memory>` block (max 5 entries/300 chars/2,000 total) into Gold/Master/focused prompts; explicitly non-evidence/non-instructions; never enters evidence, citations, decisions, snapshots, alerts, or monitor. Live-mic `listen` verified 2026-12-18.
 - [x] Read-only dashboard Companion status panel (ADR-070): shows flags, approval/memory DB presence, approval/status counts, remembered-permission/allowlist counts, and memory count (`n/a` when disabled) only; never renders memory content or approval summaries/payloads, creates no DBs, has no forms/actions, and degrades with a redacted warning on load failure. `CompanionStatus` adds `memory_database_present`/`memory_count`; CLI status mirrors them.
@@ -200,7 +200,7 @@ history, outcome review, alerts, monitor scheduling and a read-only dashboard.
 | Tauri/Rust/React orb, HUD or desktop app | 2 GB VRAM laptop, scope, maintenance. |
 | OpenUltron cloud model router and cloud keys | Local-first and zero-cost constraints. |
 | PC/browser/desktop control | Analysis-only, least privilege. |
-| OpenWakeWord/faster-whisper/Kokoro/Edge TTS by default | Dependency and runtime weight; optional later. |
+| OpenWakeWord/faster-whisper/Edge TTS by default | Dependency and runtime weight; optional later. Kokoro is opt-in/local with no repository dependency (ADR-075). |
 | Any trading or brokerage surface | Hard safety constraint. |
 
 ---
