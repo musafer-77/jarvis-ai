@@ -4,6 +4,9 @@ Append-only. Newest under "Unreleased".
 
 ## Unreleased
 
+### 2026-12-21 - Refresh ROADMAP through ADR-077 (docs-only)
+- Updated `ROADMAP.md`: Phase 14 and Phase 16 are now `IN PROGRESS` with implemented vs PLANNED companion/voice detail; refreshed Phase 4/5/13/15 status; replaced stale queue #42–#43; appended completed entries #44–#49 for ADR-060–077 and post-FRED verification, and current stop point #50. No code/config/dependency change.
+
 ### 2026-12-21 - Add default-off local companion transcript persistence (ADR-077)
 - Added `jarvis_ext/companion/transcripts.py` (`TranscriptEntry`, `CompanionTranscriptService`) with SQLite schema v1 (`transcripts`, `transcript_events`) at `%LOCALAPPDATA%\JARVIS\companion-transcripts.sqlite3` (`JARVIS_COMPANION_TRANSCRIPT_DB` / `[companion] transcript_db_path`), repo-path/`:memory:`/approvals-DB/memory-DB collision guards, and `enabled + transcripts` gating. Reads and no-op delete/clear never create the database.
 - Added `[companion] transcripts = false` and `transcript_db_path = ""` to both config profiles. Redacted storage caps user text at 4,000 chars, assistant text at 8,000, agent at 64, and route at 240; rolling retention keeps the newest 500 transcripts. Metadata-only audit events never store transcript content, route, or queries.
