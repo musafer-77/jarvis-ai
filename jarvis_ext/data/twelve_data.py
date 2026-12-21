@@ -27,7 +27,6 @@ from jarvis_ext.data.price import (
     validate_series,
 )
 from jarvis_ext.data.rate_limit import (
-    RateLimitError,
     RateLimiter,
     default_twelve_data_limiter,
 )
@@ -117,9 +116,10 @@ class TwelveDataProvider:
             if self._limiter is None:
                 self._limiter = default_twelve_data_limiter()
             self._limiter.acquire()
-        except RateLimitError as exc:
+        except Exception as exc:
+            detail = redact_text(str(exc)).strip() or type(exc).__name__
             raise PriceError(
-                f"Twelve Data shared rate limiter failed: {exc}"
+                f"Twelve Data shared rate limiter failed: {detail}"
             ) from None
         query = {**params, "apikey": self._api_key}
         try:

@@ -237,6 +237,32 @@ def test_schema_version_mismatch_is_rejected(tmp_path: Path) -> None:
         limiter.acquire()
 
 
+def test_existing_unrelated_database_is_rejected(tmp_path: Path) -> None:
+    path = tmp_path / "limit.sqlite3"
+    with sqlite3.connect(str(path)) as conn:
+        conn.execute("CREATE TABLE unrelated (id INTEGER)")
+    limiter = SqliteRollingRateLimiter(path)
+
+    with pytest.raises(RateLimitError, match="existing tables"):
+        limiter.acquire()
+
+    with sqlite3.connect(str(path)) as conn:
+        tables = [
+            row[0]
+            for row in conn.execute(
+                "SELECT name FROM sqlite_master WHERE type = 'table'"
+            )
+        ]
+    assert tables == ["unrelated"]
+
+
+def test_constructor_rejects_repository_path() -> None:
+    root = Path(__file__).resolve().parents[1]
+
+    with pytest.raises(RateLimitError, match="inside the repository"):
+        SqliteRollingRateLimiter(root / "rate-limit.sqlite3")
+
+
 def test_default_path_uses_override(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
@@ -271,4 +297,13 @@ def test_default_path_rejects_repository(
     )
 
     with pytest.raises(RateLimitError, match="inside the repository"):
+        default_twelve_data_rate_limit_path()
+
+
+def test_default_path_rejects_memory_override(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv(TWELVE_DATA_RATE_LIMIT_DB_ENV, ":memory:")
+
+    with pytest.raises(RateLimitError, match="file path"):
         default_twelve_data_rate_limit_path()

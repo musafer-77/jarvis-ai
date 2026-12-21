@@ -42,7 +42,16 @@ class RateLimiter(Protocol):
 def default_twelve_data_rate_limit_path() -> Path:
     override = os.environ.get(TWELVE_DATA_RATE_LIMIT_DB_ENV, "").strip()
     if override:
-        return _reject_repo_path(Path(override).expanduser())
+        if override == ":memory:":
+            raise RateLimitError("rate limiter database must be a file path.")
+        try:
+            return _resolved_file_path(Path(override).expanduser())
+        except RateLimitError:
+            raise
+        except Exception as exc:
+            raise RateLimitError(
+                "rate limiter database path is invalid."
+            ) from exc
     try:
         from openjarvis.core.paths import get_data_dir
     except Exception as exc:
@@ -50,7 +59,7 @@ def default_twelve_data_rate_limit_path() -> Path:
             "OpenJarvis data directory is unavailable."
         ) from exc
     try:
-        return _reject_repo_path(
+        return _resolved_file_path(
             get_data_dir() / TWELVE_DATA_RATE_LIMIT_DB_FILENAME
         )
     except RateLimitError:
@@ -94,7 +103,7 @@ class SqliteRollingRateLimiter:
             )
         if str(path) == ":memory:":
             raise ValueError("rate limiter database must be a file path.")
-        self.path = Path(path)
+        self.path = _resolved_file_path(Path(path))
         self.limit = limit
         self.window_seconds = float(window_seconds)
         self._clock = clock or time.time
@@ -161,14 +170,27 @@ class SqliteRollingRateLimiter:
             raise RateLimitError(
                 f"rate limiter schema version {version} is not supported."
             )
+        if version == 0:
+            existing = conn.execute(
+                "SELECT 1 FROM sqlite_master WHERE type = 'table' "
+                "AND name NOT LIKE 'sqlite_%' LIMIT 1"
+            ).fetchone()
+            if existing is not None:
+                raise RateLimitError(
+                    "rate limiter database contains existing tables "
+                    "without a supported schema."
+                )
         for statement in _SCHEMA:
             conn.execute(statement)
         if version < SCHEMA_VERSION:
             conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
 
 
-def _reject_repo_path(path: Path) -> Path:
-    resolved = path.resolve()
+def _resolved_file_path(path: Path) -> Path:
+    try:
+        resolved = path.resolve()
+    except OSError as exc:
+        raise RateLimitError("rate limiter database path is invalid.") from exc
     try:
         resolved.relative_to(_REPO_ROOT)
     except ValueError:

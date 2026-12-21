@@ -358,6 +358,34 @@ def test_provider_uses_shared_limiter_file_by_default(
     assert count == 1
 
 
+def test_default_limiter_construction_failure_is_wrapped(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def fail():
+        raise OSError("disk unavailable")
+
+    monkeypatch.setattr(
+        "jarvis_ext.data.twelve_data.default_twelve_data_limiter",
+        fail,
+    )
+    requests = 0
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        nonlocal requests
+        requests += 1
+        return httpx.Response(200, json={"price": "3611.5"})
+
+    provider = TwelveDataProvider("secret-key", client=_client(handler))
+
+    with pytest.raises(PriceError) as exc:
+        provider.price("XAU/USD")
+
+    assert requests == 0
+    assert "shared rate limiter failed" in str(exc.value)
+    assert "disk unavailable" in str(exc.value)
+    assert "secret-key" not in str(exc.value)
+
+
 def test_credentials_file_key_is_used(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("TWELVE_DATA_API_KEY", raising=False)
     monkeypatch.setattr(
