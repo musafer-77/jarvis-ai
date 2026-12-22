@@ -146,6 +146,15 @@ def test_redaction_collapses_whitespace_and_truncates() -> None:
     assert result.endswith("...")
 
 
+def test_redaction_can_preserve_newlines() -> None:
+    value = "first   line\n\nsecond\tline"
+
+    result = redact_text(value, preserve_newlines=True)
+
+    assert result == "first line\n\nsecond line"
+    assert "\n" not in redact_text(value)
+
+
 def test_redact_error_text_preserves_none() -> None:
     assert redact_error_text(None) is None
 

@@ -427,6 +427,7 @@ class _DashboardHandler(BaseHTTPRequestHandler):
             return
 
     def _send_not_found(self) -> None:
+        self._drain_pending_body()
         self._send_bytes(
             404,
             "text/plain; charset=utf-8",

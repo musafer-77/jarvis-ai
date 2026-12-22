@@ -13,8 +13,10 @@ import pytest
 
 from jarvis_ext.agents.master import MasterAgent
 from jarvis_ext.alerts import AlertStateStore
+from jarvis_ext.evidence import EvidenceSource
 from jarvis_ext.history import HistoryError, SnapshotHistoryRecord, SnapshotStore
 from jarvis_ext.monitor import MonitorStateStore
+from jarvis_ext.routing import RouteDecision
 from jarvis_ext.security import HostGuardError, validate_dashboard_request
 from jarvis_ext.ui.data import CONFIG_PATH, load_dashboard
 from jarvis_ext.ui.qa import (
@@ -283,20 +285,20 @@ def _answer() -> QaAnswer:
         snapshot_id=7,
         generated_at="2026-12-09T07:45:00+00:00",
         model="lfm3",
-        route={
-            "agent": "master",
-            "matched_phrase": "overview",
-            "reason": "Matched the master phrase 'overview'.",
-            "rivals": ("technical", "usd_rates"),
-        },
+        route=RouteDecision(
+            agent="master",
+            matched_phrase="overview",
+            reason="Matched the master phrase 'overview'.",
+            rivals=("technical", "usd_rates"),
+        ),
         answer="Bias: BUY BIAS [S1]",
         sources=(
-            {
-                "id": "S1",
-                "kind": "evidence",
-                "label": "Trend",
-                "detail": "Price is above the long moving average.",
-            },
+            EvidenceSource(
+                id="S1",
+                label="Trend",
+                detail="Price is above the long moving average.",
+                source="evidence",
+            ),
         ),
         cited_source_ids=("S1",),
         unknown_citations=(),
@@ -441,8 +443,8 @@ def test_service_answers_latest_snapshot_with_citations_and_bounded_engines(
     assert result.generated_at == "2026-12-09T07:30:00+00:00"
     assert result.model == "lfm3"
     assert result.latency_ms == 250
-    assert result.route["agent"] == "technical"
-    assert result.route["matched_phrase"] == "trend"
+    assert result.route.agent == "technical"
+    assert result.route.matched_phrase == "trend"
     assert result.cited_source_ids == ("S1", "S2")
     assert result.citation_count == 2
     assert result.unknown_citations == ()
@@ -450,7 +452,7 @@ def test_service_answers_latest_snapshot_with_citations_and_bounded_engines(
     assert "S2" not in result.uncited_source_ids
     assert "S3" in result.uncited_source_ids
     assert result.sources
-    assert result.sources[0]["id"] == "S1"
+    assert result.sources[0].id == "S1"
     assert result.fallback is False
     assert result.error is False
 
@@ -512,7 +514,7 @@ def test_service_maps_routes_to_matching_agents(
 
     result = service.ask(question)
 
-    assert result.route["agent"] == agent
+    assert result.route.agent == agent
     assert len(factory.generation_engines()) == 1
     system = factory.generation_engines()[0].calls[0]["messages"][0].content
     assert prompt_fragment in system
@@ -566,8 +568,9 @@ def test_service_redacts_question_and_answer_but_keeps_paragraphs(
     history = _seed(tmp_path)
     factory = _FakeEngineFactory(
         content=(
-            "Bias: BUY BIAS [S1]\n\n"
-            f"Confidence: Authorization: Bearer {secret} HIGH [S2]"
+            "Bias: BUY BIAS [S1]\nLine two\n\n"
+            f"Confidence: Authorization: Bearer {secret}\n"
+            "HIGH [S2]"
         )
     )
     service = _service(tmp_path, history, factory)
@@ -578,7 +581,9 @@ def test_service_redacts_question_and_answer_but_keeps_paragraphs(
 
     assert secret not in result.answer
     assert "Authorization=***" in result.answer
-    assert "\n\n" in result.answer
+    assert "Bias: BUY BIAS [S1]\nLine two" in result.answer
+    assert "\n\nConfidence:" in result.answer
+    assert "\nHIGH [S2]" in result.answer
     generation = factory.generation_engines()[0]
     assert secret not in generation.calls[0]["messages"][-1].content
 
@@ -765,7 +770,7 @@ def test_service_disables_memory_and_tools(
 
     result = service.ask("What is the trend?")
 
-    assert result.route["agent"] == "technical"
+    assert result.route.agent == "technical"
     assert captured["tools"] == []
     assert captured["include_memory"] is False
     assert captured["max_tokens"] == MAX_OUTPUT_TOKENS
@@ -840,9 +845,10 @@ def test_server_qa_success_headers_and_response_shape() -> None:
     assert payload["sources"] == [
         {
             "id": "S1",
-            "kind": "evidence",
             "label": "Trend",
             "detail": "Price is above the long moving average.",
+            "source": "evidence",
+            "stance": None,
         }
     ]
     assert payload["cited_source_ids"] == ["S1"]
@@ -1092,6 +1098,39 @@ def test_server_qa_method_and_path_boundaries() -> None:
     assert options_status == 501
     assert "Access-Control-Allow-Origin" not in options_headers
     assert qa.questions == []
+
+
+def test_server_post_unknown_path_drains_small_body(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from jarvis_ext.ui import server as server_module
+
+    drained: list[int] = []
+    original = server_module._DashboardHandler._drain_pending_body
+
+    def tracked(self: Any) -> None:
+        drained.append(1)
+        original(self)
+
+    monkeypatch.setattr(
+        server_module._DashboardHandler,
+        "_drain_pending_body",
+        tracked,
+    )
+    qa = _StubQa()
+    with _server(qa) as server:
+        body = json.dumps({"question": "Hi"}).encode("utf-8")
+        status, _headers, response = _request(
+            server,
+            "POST",
+            "/api/other",
+            headers=_valid_headers(server, body),
+            body=body,
+        )
+
+    assert status == 404
+    assert response == b"Not found.\n"
+    assert drained == [1]
 
 
 def test_hostguard_requires_same_origin_for_post() -> None:

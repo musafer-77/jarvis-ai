@@ -112,6 +112,12 @@ class GoldAgent(ToolUsingAgent):
     def _system_prompt(self) -> str:
         return self._apply_persona(_SYSTEM_PROMPT) or _SYSTEM_PROMPT
 
+    def _memory_part(self, question: str) -> str:
+        if not self._include_memory:
+            return ""
+        block = _memory_block(question)
+        return f"{block}\n\n" if block else ""
+
     def _messages(
         self,
         user_input: str,
@@ -126,10 +132,7 @@ class GoldAgent(ToolUsingAgent):
                 if message.role != Role.SYSTEM
             )
         question = user_input.strip() or "Give the current Gold briefing."
-        memory_block = (
-            _memory_block(question) if self._include_memory else ""
-        )
-        memory_part = f"{memory_block}\n\n" if memory_block else ""
+        memory_part = self._memory_part(question)
         messages.append(
             Message(
                 role=Role.USER,

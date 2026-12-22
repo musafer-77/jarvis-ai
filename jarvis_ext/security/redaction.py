@@ -63,7 +63,12 @@ _SECRET_ENV_TOKENS = {
 _MIN_ENV_SECRET = 8
 
 
-def redact_text(value: str, *, limit: int | None = 240) -> str:
+def redact_text(
+    value: str,
+    *,
+    limit: int | None = 240,
+    preserve_newlines: bool = False,
+) -> str:
     """Redact common secrets and optionally cap the result length."""
     if not isinstance(value, str):
         raise TypeError("redact_text expects a string.")
@@ -89,7 +94,10 @@ def redact_text(value: str, *, limit: int | None = 240) -> str:
     for secret in _secret_env_values():
         text = text.replace(secret, "[REDACTED]")
     text = _CARD.sub(_redact_card, text)
-    text = " ".join(text.split())
+    if preserve_newlines:
+        text = "\n".join(" ".join(line.split()) for line in text.split("\n"))
+    else:
+        text = " ".join(text.split())
     if limit is not None and len(text) > limit:
         text = text[: limit - 3] + "..."
     return text

@@ -15,6 +15,7 @@ from urllib.parse import urlsplit
 from jarvis_ext.analogs import AnalogError, find_analogs
 from jarvis_ext.evidence import (
     EvidenceError,
+    EvidenceSource,
     audit_citations,
     build_evidence_manifest,
 )
@@ -23,7 +24,7 @@ from jarvis_ext.history import (
     SnapshotStore,
     default_history_path,
 )
-from jarvis_ext.routing import route_query
+from jarvis_ext.routing import RouteDecision, route_query
 from jarvis_ext.security.redaction import redact_text
 from jarvis_ext.ui.data import CONFIG_PATH
 
@@ -58,9 +59,9 @@ class QaAnswer:
     snapshot_id: int
     generated_at: str
     model: str
-    route: dict[str, Any]
+    route: RouteDecision
     answer: str
-    sources: tuple[dict[str, Any], ...]
+    sources: tuple[EvidenceSource, ...]
     cited_source_ids: tuple[str, ...]
     unknown_citations: tuple[str, ...]
     uncited_source_ids: tuple[str, ...]
@@ -70,17 +71,13 @@ class QaAnswer:
     latency_ms: int
 
     def to_dict(self) -> dict[str, Any]:
-        route = dict(self.route)
-        rivals = route.get("rivals")
-        if isinstance(rivals, (list, tuple)):
-            route["rivals"] = list(rivals)
         return {
             "snapshot_id": self.snapshot_id,
             "generated_at": self.generated_at,
             "model": self.model,
-            "route": route,
+            "route": self.route.to_dict(),
             "answer": self.answer,
-            "sources": [dict(source) for source in self.sources],
+            "sources": [source.to_dict() for source in self.sources],
             "cited_source_ids": list(self.cited_source_ids),
             "unknown_citations": list(self.unknown_citations),
             "uncited_source_ids": list(self.uncited_source_ids),
@@ -172,11 +169,9 @@ class SnapshotQaService:
                     payload.get("generated_at") or record.generated_at
                 ),
                 model=model,
-                route=route.to_dict(),
+                route=route,
                 answer=answer,
-                sources=tuple(
-                    source.to_dict() for source in manifest.sources
-                ),
+                sources=manifest.sources,
                 cited_source_ids=audit.cited,
                 unknown_citations=audit.unknown,
                 uncited_source_ids=audit.uncited,
@@ -344,12 +339,17 @@ def _find_analogs_safely(
 
 
 def _build_engine(*, host: str, timeout: float) -> Any:
+    from openjarvis.core.registry import EngineRegistry
     from openjarvis.engine.openai_compat_engines import (
-        LlamaCppEngine,
         normalize_openai_base_url,
     )
 
-    return LlamaCppEngine(
+    if not EngineRegistry.contains("llamacpp"):
+        raise QaUnavailableError(
+            "The local explanation engine is unavailable."
+        )
+    engine_cls = EngineRegistry.get("llamacpp")
+    return engine_cls(
         host=normalize_openai_base_url(host),
         timeout=timeout,
     )
@@ -414,7 +414,7 @@ def _redact_answer(content: str) -> str:
     for block in normalized.split("\n\n"):
         if not block.strip():
             continue
-        cleaned = redact_text(block, limit=None)
+        cleaned = redact_text(block, limit=None, preserve_newlines=True)
         if cleaned:
             paragraphs.append(cleaned)
     answer = "\n\n".join(paragraphs)
