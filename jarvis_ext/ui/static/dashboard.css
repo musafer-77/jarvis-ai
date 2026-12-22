@@ -953,6 +953,133 @@ table.data-table td.wrap {
   font-size: 12px;
 }
 
+.qa {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.qa-label {
+  color: var(--muted);
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.qa-input {
+  width: 100%;
+  min-height: 84px;
+  padding: 11px 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: 7px;
+  background: var(--panel-2);
+  color: var(--text);
+  font: 13px/1.55 var(--sans);
+  resize: vertical;
+}
+
+.qa-input::placeholder {
+  color: var(--faint);
+}
+
+.qa-input:focus-visible {
+  outline: 2px solid var(--gold);
+  outline-offset: 2px;
+}
+
+.qa-input:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.qa-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 14px;
+}
+
+.qa-submit {
+  padding: 8px 13px;
+  border: 1px solid var(--gold);
+  border-radius: 6px;
+  background: var(--gold);
+  color: #10141a;
+  font: 700 12px/1.3 var(--sans);
+  letter-spacing: 0.04em;
+  cursor: pointer;
+}
+
+.qa-submit:hover,
+.qa-submit:focus-visible {
+  background: #e8b654;
+  outline: 2px solid var(--gold);
+  outline-offset: 2px;
+}
+
+.qa-submit:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+  outline: none;
+}
+
+.qa-count {
+  color: var(--faint);
+  font: 10px/1.3 var(--mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.qa-status {
+  min-height: 1.4em;
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.qa-status[data-state="positive"] {
+  color: var(--positive);
+}
+
+.qa-status[data-state="warning"] {
+  color: var(--warning);
+}
+
+.qa-status[data-state="negative"] {
+  color: var(--negative);
+}
+
+.qa-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.qa-meta[hidden],
+.qa-answer[hidden] {
+  display: none;
+}
+
+.qa-answer {
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--gold);
+  border-radius: 7px;
+  background: var(--panel-2);
+  color: #c5d2df;
+  font-size: 13px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+.qa-answer p {
+  margin: 0 0 10px;
+}
+
+.qa-answer p:last-child {
+  margin-bottom: 0;
+}
+
 .footer {
   margin-top: 22px;
   padding-top: 14px;

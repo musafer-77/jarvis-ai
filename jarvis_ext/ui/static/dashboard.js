@@ -621,7 +621,259 @@
     }
   }
 
-  function setupAutoRefresh() {
+  function qaStatus(status, text, kind) {
+    status.textContent = text;
+    status.dataset.state = kind || "neutral";
+  }
+
+  function qaBadge(text, kind, title) {
+    const badge = document.createElement("span");
+    badge.className = "badge " + (kind || "neutral");
+    badge.textContent = text;
+    if (title) {
+      badge.title = title;
+    }
+    return badge;
+  }
+
+  function renderQaAnswer(panel, payload) {
+    const status = panel.querySelector("[data-qa-status]");
+    const meta = panel.querySelector("[data-qa-meta]");
+    const answer = panel.querySelector("[data-qa-answer]");
+    if (!status || !meta || !answer) {
+      return;
+    }
+    const route =
+      payload.route && typeof payload.route === "object" ? payload.route : {};
+    const sources = Array.isArray(payload.sources) ? payload.sources : [];
+    const cited = Array.isArray(payload.cited_source_ids)
+      ? payload.cited_source_ids
+      : [];
+    const uncited = Array.isArray(payload.uncited_source_ids)
+      ? payload.uncited_source_ids
+      : [];
+    const unknown = Array.isArray(payload.unknown_citations)
+      ? payload.unknown_citations
+      : [];
+    const snapshotId =
+      payload.snapshot_id !== null && payload.snapshot_id !== undefined
+        ? "#" + String(payload.snapshot_id)
+        : "unknown";
+    const latency = Number(payload.latency_ms);
+    const badges = [
+      qaBadge("snapshot " + snapshotId, "neutral"),
+      qaBadge("route " + String(route.agent || "master"), "neutral", route.reason),
+      qaBadge("model " + String(payload.model || "unknown"), "neutral"),
+      qaBadge(
+        "cited " + cited.length + "/" + sources.length,
+        unknown.length ? "negative" : "neutral"
+      ),
+      qaBadge("sources " + sources.length, "neutral"),
+      qaBadge(
+        "latency " + (Number.isFinite(latency) ? Math.round(latency) + " ms" : "n/a"),
+        "neutral"
+      ),
+    ];
+    if (payload.fallback) {
+      badges.push(qaBadge("fallback", "warning"));
+    }
+    if (payload.error) {
+      badges.push(qaBadge("error", "negative"));
+    }
+    if (unknown.length) {
+      badges.push(qaBadge("unknown citations " + unknown.length, "negative"));
+    }
+    if (uncited.length) {
+      badges.push(qaBadge("uncited " + uncited.length, "muted"));
+    }
+    meta.replaceChildren(...badges);
+    meta.hidden = false;
+    answer.replaceChildren();
+    const text = String(payload.answer).replace(/\r\n/g, "\n");
+    text.split(/\n\s*\n/).forEach((block) => {
+      const paragraph = document.createElement("p");
+      block.split("\n").forEach((line, index) => {
+        if (index > 0) {
+          paragraph.appendChild(document.createElement("br"));
+        }
+        paragraph.appendChild(document.createTextNode(line));
+      });
+      answer.appendChild(paragraph);
+    });
+    answer.hidden = false;
+    if (payload.error) {
+      qaStatus(
+        status,
+        "Local model fallback shown for snapshot " + snapshotId + ".",
+        "negative"
+      );
+    } else if (payload.fallback) {
+      qaStatus(
+        status,
+        "Local model fallback shown for snapshot " + snapshotId + ".",
+        "warning"
+      );
+    } else {
+      qaStatus(
+        status,
+        "Answered from snapshot " + snapshotId + " by the local model.",
+        "positive"
+      );
+    }
+  }
+
+  function setupQa() {
+    const panel = document.querySelector("[data-qa]");
+    if (!panel) {
+      return () => false;
+    }
+    const input = panel.querySelector("[data-qa-input]");
+    const button = panel.querySelector("[data-qa-submit]");
+    const status = panel.querySelector("[data-qa-status]");
+    const count = panel.querySelector("[data-qa-count]");
+    const meta = panel.querySelector("[data-qa-meta]");
+    const answer = panel.querySelector("[data-qa-answer]");
+    if (!input || !button || !status || !meta || !answer) {
+      return () => false;
+    }
+    const snapshotId = String(panel.dataset.qaSnapshotId || "").trim();
+    let busy = false;
+    let hasAnswer = false;
+    const updateCount = () => {
+      if (count) {
+        count.textContent = input.value.length + " / 500";
+      }
+    };
+    const clearAnswer = () => {
+      meta.replaceChildren();
+      meta.hidden = true;
+      answer.replaceChildren();
+      answer.hidden = true;
+      hasAnswer = false;
+    };
+    const setBusy = (value) => {
+      busy = value;
+      const disabled = value || !snapshotId;
+      input.disabled = disabled;
+      button.disabled = disabled;
+      button.textContent = value ? "Asking local model..." : "Ask local model";
+      if (value) {
+        panel.setAttribute("aria-busy", "true");
+      } else {
+        panel.removeAttribute("aria-busy");
+      }
+    };
+    const ask = async () => {
+      if (busy) {
+        return;
+      }
+      if (!snapshotId) {
+        qaStatus(
+          status,
+          "Save a snapshot to enable local snapshot Q&A.",
+          "warning"
+        );
+        return;
+      }
+      const question = input.value.trim();
+      if (!question) {
+        qaStatus(status, "Enter a question first.", "warning");
+        input.focus();
+        return;
+      }
+      if (question.length > 500) {
+        qaStatus(status, "Keep the question to 500 characters or fewer.", "warning");
+        input.focus();
+        return;
+      }
+      clearAnswer();
+      setBusy(true);
+      qaStatus(
+        status,
+        "Asking the local model about the latest saved snapshot...",
+        "neutral"
+      );
+      const controller = new AbortController();
+      const timer = window.setTimeout(() => controller.abort(), 300000);
+      try {
+        const response = await fetch("/api/qa", {
+          method: "POST",
+          mode: "same-origin",
+          credentials: "same-origin",
+          cache: "no-store",
+          headers: {
+            Accept: "application/json",
+            "Content-Type": "application/json",
+            "X-JARVIS-Request": "qa",
+          },
+          body: JSON.stringify({ question }),
+          signal: controller.signal,
+        });
+        const raw = await response.text();
+        let payload = null;
+        try {
+          payload = raw ? JSON.parse(raw) : null;
+        } catch (error) {
+          payload = null;
+        }
+        if (!response.ok) {
+          const fallbackMessage = "Snapshot Q&A failed.";
+          const message =
+            typeof raw === "string" && raw.trim()
+              ? raw.trim().slice(0, 300)
+              : fallbackMessage;
+          qaStatus(status, message, "negative");
+          return;
+        }
+        if (!payload || typeof payload.answer !== "string") {
+          qaStatus(
+            status,
+            "The dashboard returned an unreadable answer.",
+            "negative"
+          );
+          return;
+        }
+        renderQaAnswer(panel, payload);
+        hasAnswer = true;
+      } catch (error) {
+        if (error && error.name === "AbortError") {
+          qaStatus(
+            status,
+            "The local model timed out. Try again.",
+            "warning"
+          );
+        } else {
+          qaStatus(
+            status,
+            "Could not reach the local dashboard. Try again.",
+            "negative"
+          );
+        }
+      } finally {
+        window.clearTimeout(timer);
+        setBusy(false);
+        updateCount();
+      }
+    };
+    input.addEventListener("input", updateCount);
+    input.addEventListener("keydown", (event) => {
+      if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) {
+        event.preventDefault();
+        void ask();
+      }
+    });
+    button.addEventListener("click", () => {
+      void ask();
+    });
+    updateCount();
+    setBusy(false);
+    return () =>
+      busy ||
+      input.value.trim().length > 0 ||
+      hasAnswer;
+  }
+
+  function setupAutoRefresh(shouldPause) {
     const interval = 60 * 1000;
     let lastActive = Date.now();
     const markActive = () => {
@@ -632,7 +884,13 @@
     document.addEventListener("keydown", markActive, { passive: true });
     document.addEventListener("wheel", markActive, { passive: true });
     const tick = () => {
-      if (!document.hidden && Date.now() - lastActive >= interval) {
+      const paused =
+        typeof shouldPause === "function" && shouldPause();
+      if (
+        !document.hidden &&
+        !paused &&
+        Date.now() - lastActive >= interval
+      ) {
         location.reload();
         return;
       }
@@ -642,7 +900,8 @@
   }
 
   function start() {
-    setupAutoRefresh();
+    const qaPaused = setupQa();
+    setupAutoRefresh(qaPaused);
     document.querySelectorAll(".chart-frame[data-chart-points]").forEach((frame) => {
       let raw;
       try {

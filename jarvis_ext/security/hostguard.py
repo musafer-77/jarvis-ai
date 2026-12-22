@@ -18,6 +18,7 @@ def validate_dashboard_request(
     *,
     host: str,
     port: int,
+    require_origin: bool = False,
 ) -> None:
     """Reject foreign Host or Origin headers before serving dashboard data."""
     if (
@@ -32,11 +33,13 @@ def validate_dashboard_request(
         raise HostGuardError("dashboard Host must be loopback.")
 
     origin = headers.get("Origin")
-    if origin is not None and not _allowed_origin(
-        origin,
-        host=host,
-        port=port,
-    ):
+    if origin is None:
+        if require_origin:
+            raise HostGuardError(
+                "dashboard Origin is required for local POST requests."
+            )
+        return
+    if not _allowed_origin(origin, host=host, port=port):
         raise HostGuardError(
             "dashboard Origin must be loopback and same-port."
         )

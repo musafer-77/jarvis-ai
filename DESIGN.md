@@ -3,9 +3,10 @@
 Status: **PROPOSAL**, except P0 (security hardening), P1a (central-bank
 reserves), P1b (cross-currency and drivers), P2 (forecast journal and
 convergence), the P3 companion approval/local-TTS/STT slice, explicit local
-companion memory, memory prompt context, and the read-only companion dashboard
-panel, which are **IMPLEMENTED** (ADR-061, ADR-062, ADR-063, ADR-065, ADR-066,
-ADR-067, ADR-068, ADR-069, ADR-070). This document designs
+companion memory, memory prompt context, the read-only companion dashboard
+panel, and the loopback-only local snapshot Q&A panel, which are **IMPLEMENTED**
+(ADR-061, ADR-062, ADR-063, ADR-065, ADR-066, ADR-067, ADR-068, ADR-069,
+ADR-070, ADR-079). This document designs
 what JARVIS could adopt from `ref/OpenUltron-main` and `ref/worldmonitor-main`.
 Nothing else here is implemented unless marked `IMPLEMENTED`. The current code
 remains the source of truth.
@@ -478,7 +479,7 @@ jarvis_ext/companion/
 
 - Add the Host/Origin guard and security headers from 4.1.
 - Add read-only panels for the gold context report, forecast scorecard, and companion status/counts (ADR-070; no memory contents, approval summaries, or actions).
-- Keep the dashboard loopback-only, GET-only and action-free.
+- Keep the dashboard loopback-only and action-free; GET panels stay read-only. The only POST route is guarded local snapshot Q&A (`POST /api/qa`, ADR-079: same-origin, strict bounded JSON, local model only, no tools/memory/persistence/fetch/state writes).
 - Escape all provider text; do not render raw HTML from sources.
 - Add a stale/missing badge per section; no fake freshness.
 - Read companion state only from existing local DBs; never create files or mutate state while loading.
@@ -755,7 +756,7 @@ Acceptance:
 - Parser fuzz/size tests for XLSX/HTML/SDMX.
 - State-machine tests for missing/stale/error/ok.
 - Determinism tests: same inputs -> same JSON and ordering.
-- Dashboard tests: 403/headers/escaping; no POST.
+- Dashboard tests: 403/headers/escaping; GET panels read-only; the only guarded POST is `/api/qa` (origin/header/JSON/size/method checks, no CORS).
 - Integration tests: CLI `intel gold`, `forecast`, `signals`, and `companion` read-only paths.
 - Security tests: redaction false positives, env values, host/origin edge cases.
 - Run `scripts/check.ps1` (compileall, ruff, pytest) before declaring done.

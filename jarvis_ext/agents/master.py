@@ -98,9 +98,18 @@ class MasterAgent(GoldAgent):
 
     agent_id = "master"
 
-    def __init__(self, *args: Any, **kwargs: Any) -> None:
+    def __init__(
+        self,
+        *args: Any,
+        include_memory: bool = True,
+        **kwargs: Any,
+    ) -> None:
         kwargs["temperature"] = _TEMPERATURE
-        super().__init__(*args, **kwargs)
+        super().__init__(
+            *args,
+            include_memory=include_memory,
+            **kwargs,
+        )
 
     def _system_prompt(self) -> str:
         return self._apply_persona(_SYSTEM_PROMPT) or _SYSTEM_PROMPT
@@ -193,7 +202,9 @@ class MasterAgent(GoldAgent):
                 if message.role != Role.SYSTEM
             )
         question = user_input.strip() or "Give the current Gold briefing."
-        memory_block = _memory_block(question)
+        memory_block = (
+            _memory_block(question) if self._include_memory else ""
+        )
         memory_part = f"{memory_block}\n\n" if memory_block else ""
         messages.append(
             Message(

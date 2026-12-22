@@ -143,6 +143,7 @@ def render_dashboard(
             + "</ul></div>"
         )
     parts.append(_hero(data, latest, technical, event_risk))
+    parts.append(_qa_panel(data))
     parts.append(_stat_grid(data, event_risk, quality))
     parts.append(_price_panel(data, _window_value(snapshot_window)))
     parts.append(
@@ -234,9 +235,10 @@ def render_dashboard(
             '<footer class="footer">',
             "<p>Analysis only. This is not investment advice, a forecast, "
             "or a trade instruction; JARVIS never executes trades.</p>",
-            "<p>Read-only dashboard. Data comes from local snapshot, COT "
+            "<p>Local data dashboard. Data comes from local snapshot, COT "
             "cache, intel cache, companion state, alert, monitor, and log "
-            "state.</p>",
+            "state. The Ask panel calls the local model on demand; the "
+            "dashboard fetches no market data and saves no answers.</p>",
             "</footer>",
             "</main>",
             "</body>",
@@ -319,10 +321,56 @@ def _empty_hero() -> str:
         "or <code>snapshot --save</code> to populate the dashboard.</p>"
         "</div>"
         '<aside class="hero-side"><div class="hero-card">'
-        '<p class="eyebrow">Read-only</p>'
-        '<p class="hero-copy">The dashboard never fetches data, changes '
-        "state, sends alerts, or executes trades.</p>"
+        '<p class="eyebrow">Local only</p>'
+        '<p class="hero-copy">The dashboard never fetches market data, '
+        "changes state, sends alerts, or executes trades. The Ask panel "
+        "stays disabled until a snapshot is saved.</p>"
         "</div></aside></section>"
+    )
+
+
+def _qa_panel(data: DashboardData) -> str:
+    latest = data.latest
+    snapshot_id = str(latest.id) if latest is not None else ""
+    disabled = " disabled" if latest is None else ""
+    status = (
+        f"Ready to ask about saved snapshot #{latest.id}."
+        if latest is not None
+        else "Save a snapshot to enable local snapshot Q&A."
+    )
+    subtitle = (
+        "Latest saved snapshot only; local model, no tools, no fetches, "
+        "no saves. Citations refer to evidence sources."
+    )
+    body = (
+        f'<div class="qa" data-qa data-qa-snapshot-id="{_e(snapshot_id)}">'
+        '<label class="qa-label" for="qa-question">'
+        "Question about the latest saved snapshot</label>"
+        '<textarea id="qa-question" class="qa-input" data-qa-input '
+        'rows="3" maxlength="500" placeholder="What are the main '
+        'contradictions in this snapshot?"'
+        + disabled
+        + "></textarea>"
+        '<div class="qa-actions">'
+        '<button class="qa-submit" type="button" data-qa-submit'
+        + disabled
+        + ">Ask local model</button>"
+        '<span class="qa-count" data-qa-count aria-hidden="true">'
+        "0 / 500</span>"
+        "</div>"
+        '<p class="qa-status" role="status" aria-live="polite" '
+        'data-qa-status>'
+        + _e(status)
+        + "</p>"
+        '<div class="qa-meta" data-qa-meta hidden></div>'
+        '<div class="qa-answer" data-qa-answer hidden></div>'
+        "</div>"
+    )
+    return _panel(
+        "Ask this snapshot",
+        body,
+        subtitle,
+        panel_id="ask-snapshot",
     )
 
 
@@ -683,7 +731,8 @@ def _master_explanation_panel(
             "Master explanation (cached)",
             '<p class="empty">No cached explanation. Run '
             "<code>jarvis explain --save</code> to generate one.</p>",
-            "The dashboard never calls the model.",
+            "The saved explanation is served from cache; use Ask this "
+            "snapshot for a live local answer.",
         )
     badges = []
     if fresh:
