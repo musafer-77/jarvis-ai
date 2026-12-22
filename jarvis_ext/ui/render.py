@@ -15,6 +15,10 @@ from jarvis_ext.evidence.types import EvidenceManifest
 from jarvis_ext.explanations.types import ExplanationRecord
 from jarvis_ext.forecast.types import Scorecard
 from jarvis_ext.history.types import SnapshotHistoryRecord, SnapshotOutcome
+from jarvis_ext.intel.fed.types import (
+    FED_MARKET_SCOPE_CAVEAT,
+    FedMarketPath,
+)
 from jarvis_ext.intel.types import (
     CbMover,
     CbReserves,
@@ -184,6 +188,11 @@ def render_dashboard(
     parts.append(
         '<div class="columns columns-wide">'
         + _cb_reserves_panel(data.cb_reserves)
+        + "</div>"
+    )
+    parts.append(
+        '<div class="columns columns-wide">'
+        + _fed_market_path_panel(data.fed_market_path)
         + "</div>"
     )
     parts.append(
@@ -941,6 +950,144 @@ _CB_STATE_CLASSES = {
     "insufficient_history": "warning",
     "error": "negative",
 }
+
+
+def _fed_market_path_panel(section: FedMarketPath | None) -> str:
+    title = "Fed market path (SOFR-implied)"
+    subtitle = "Quarterly context; never a decision input."
+    if section is None:
+        return _panel(
+            title,
+            '<p class="panel-copy">Section state: '
+            '<span class="badge muted">missing</span>.</p>'
+            '<p class="empty">No cached Fed market path. Run '
+            "<code>jarvis intel fed --refresh --save</code> to fetch the "
+            "Atlanta Fed MPT and NY Fed EFFR context.</p>",
+            subtitle,
+        )
+    state_class = _CB_STATE_CLASSES.get(section.state.value, "muted")
+    body = (
+        '<p class="panel-copy">State: <span class="badge '
+        + state_class
+        + '">'
+        + _e(section.state.value)
+        + "</span> | fetched "
+        + _e(section.fetched_at)
+        + "</p>"
+    )
+    if section.state is DataState.ERROR:
+        if section.warnings:
+            body += (
+                '<ul class="warning-list">'
+                + "".join(
+                    f"<li>{_e(warning)}</li>" for warning in section.warnings
+                )
+                + "</ul>"
+            )
+        body += (
+            '<p class="panel-copy">Source: '
+            + _e(section.source)
+            + ". No numeric values are shown for this state.</p>"
+            '<p class="panel-copy">'
+            + _e(FED_MARKET_SCOPE_CAVEAT)
+            + "</p>"
+        )
+        return _panel(title, body, subtitle)
+    effr = section.effr
+    if effr is not None:
+        effr_rate = f"{effr.rate_pct:.2f}%"
+        effr_date = effr.effective_date
+        ny_range = effr.target_range_pct
+    else:
+        effr_rate = "n/a"
+        effr_date = "n/a"
+        ny_range = "n/a"
+    body += (
+        '<div class="metric-row">'
+        "<div><span>MPT as of</span><strong>"
+        + _e(section.observation_date or "n/a")
+        + "</strong></div>"
+        "<div><span>Prior MPT</span><strong>"
+        + _e(section.previous_observation_date or "n/a")
+        + "</strong></div>"
+        "<div><span>MPT target range</span><strong>"
+        + _e(section.target_range or "n/a")
+        + "</strong></div>"
+        "<div><span>NY Fed EFFR</span><strong>"
+        + _e(effr_rate)
+        + "</strong></div>"
+        "<div><span>EFFR as of</span><strong>"
+        + _e(effr_date)
+        + "</strong></div>"
+        "<div><span>NY Fed target range</span><strong>"
+        + _e(ny_range)
+        + "</strong></div>"
+        "</div>"
+    )
+    rows = []
+    for window in section.windows:
+        rows.append(
+            "<tr><td>"
+            + _e(window.quarter_label)
+            + "</td><td>"
+            + _e(window.reference_start)
+            + '</td><td class="num">'
+            + _e(f"{window.mean_rate_bps:.2f}")
+            + '</td><td class="num">'
+            + _e(f"{window.p25_bps:.2f}")
+            + '</td><td class="num">'
+            + _e(f"{window.p75_bps:.2f}")
+            + '</td><td class="num">'
+            + _e(f"{window.mode_bps:.2f}")
+            + '</td><td class="num">'
+            + _e(f"{window.p_cut:.2f}%")
+            + '</td><td class="num">'
+            + _e(f"{window.p_in_range:.2f}%")
+            + '</td><td class="num">'
+            + _e(f"{window.p_hike:.2f}%")
+            + '</td><td class="num">'
+            + _e(_fed_signed(window.delta_mean_bps))
+            + '</td><td class="num">'
+            + _e(_fed_signed(window.delta_p_cut, "pp"))
+            + '</td><td class="num">'
+            + _e(_fed_signed(window.delta_p_in_range, "pp"))
+            + '</td><td class="num">'
+            + _e(_fed_signed(window.delta_p_hike, "pp"))
+            + "</td></tr>"
+        )
+    table = _table(
+        '<table class="data-table"><thead><tr>'
+        "<th>Quarter</th><th>Starts</th><th>Mean bps</th>"
+        "<th>25th</th><th>75th</th><th>Mode</th>"
+        "<th>P(cut)</th><th>P(in range)</th><th>P(hike)</th>"
+        "<th>&Delta; mean bps</th><th>&Delta; cut</th>"
+        "<th>&Delta; in range</th><th>&Delta; hike</th>"
+        f"</tr></thead><tbody>{''.join(rows)}</tbody></table>",
+        title,
+    )
+    body += table
+    if section.warnings:
+        body += (
+            '<ul class="warning-list">'
+            + "".join(
+                f"<li>{_e(warning)}</li>" for warning in section.warnings
+            )
+            + "</ul>"
+        )
+    body += (
+        '<p class="panel-copy">Sources: '
+        + _e(section.source)
+        + ". Repricing is versus the prior MPT observation; "
+        + _e(FED_MARKET_SCOPE_CAVEAT)
+        + "</p>"
+    )
+    return _panel(title, body, subtitle)
+
+
+def _fed_signed(value: float | None, suffix: str = "") -> str:
+    if value is None:
+        return "n/a"
+    return f"{value:+.2f}{suffix}"
 
 
 def _cb_reserves_panel(section: CbReserves | None) -> str:

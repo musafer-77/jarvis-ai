@@ -489,6 +489,94 @@ def _cmd_intel_gold(args: argparse.Namespace) -> int:
         print(gold_package.render_gold_text(report), end="")
     return 0
 
+def _cmd_intel_fed(args: argparse.Namespace) -> int:
+    import jarvis_ext.intel.fed as fed_package
+    from jarvis_ext.intel.config import load_intel_fed_config
+    from jarvis_ext.intel.errors import IntelCacheError, IntelError
+    from jarvis_ext.intel.paths import default_fed_market_path_cache_path
+    from jarvis_ext.intel.types import DataState
+    from jarvis_ext.security.redaction import redact_text
+
+    if args.save and not args.refresh:
+        print("error: --save requires --refresh.", file=sys.stderr)
+        return 1
+    try:
+        config = load_intel_fed_config(_config_path())
+    except ValueError as exc:
+        print(f"error: {redact_text(str(exc))}", file=sys.stderr)
+        return 1
+    if not config.enabled:
+        print(
+            "error: [intel.fed] is disabled in configuration.",
+            file=sys.stderr,
+        )
+        return 1
+    mpt_provider = None
+    effr_provider = None
+    saved_path = None
+    try:
+        path = default_fed_market_path_cache_path(config.cache_dir)
+        if args.refresh:
+            mpt_provider = fed_package.AtlantaFedMptProvider(
+                timeout_seconds=config.timeout_seconds,
+                max_response_bytes=config.max_response_bytes,
+            )
+            effr_provider = fed_package.NyFedEffrProvider(
+                timeout_seconds=config.timeout_seconds,
+                max_response_bytes=config.max_response_bytes,
+            )
+        service = fed_package.FedMarketService(
+            mpt_provider=mpt_provider,
+            effr_provider=effr_provider,
+            cache_path=path,
+            stale_after_days=config.stale_after_days,
+        )
+        report = service.build(refresh=args.refresh)
+    except (IntelCacheError, IntelError, ValueError) as exc:
+        print(f"error: {redact_text(str(exc))}", file=sys.stderr)
+        return 1
+    finally:
+        for provider in (mpt_provider, effr_provider):
+            if provider is not None:
+                close = getattr(provider, "close", None)
+                if callable(close):
+                    close()
+    section = report.market_path
+    if section is None:
+        message = (
+            report.provenance.warnings[0]
+            if report.provenance.warnings
+            else fed_package.MISSING_FED_PATH_WARNING
+        )
+        print(f"error: {redact_text(message)}", file=sys.stderr)
+        return 1
+    if section.state is DataState.ERROR:
+        message = (
+            section.warnings[0]
+            if section.warnings
+            else "Fed market path is unavailable."
+        )
+        print(f"error: {redact_text(message)}", file=sys.stderr)
+        return 1
+    if args.save:
+        try:
+            saved_path = fed_package.save_fed_market_path(section, path)
+        except IntelCacheError as exc:
+            print(f"error: {redact_text(str(exc))}", file=sys.stderr)
+            return 1
+        print(
+            f"saved Fed market path to {saved_path}",
+            file=sys.stderr,
+        )
+    if args.format == "json":
+        payload = report.to_dict()
+        payload["saved_path"] = str(saved_path) if saved_path else None
+        print(json.dumps(payload, ensure_ascii=True, indent=2, default=str))
+    else:
+        print(fed_package.render_fed_market_text(report), end="")
+    return 0
+
+
 def _cmd_ta(args: argparse.Namespace) -> int:
     from jarvis_ext.data import get_price_provider
     from jarvis_ext.tools.technical import TechnicalAnalysisTool
@@ -2313,6 +2401,28 @@ def main(argv: list[str] | None = None) -> int:
         "--format", choices=["text", "json"], default="text"
     )
     intel_gold.set_defaults(func=_cmd_intel_gold)
+
+    intel_fed = intel_sub.add_parser(
+        "fed",
+        help="Context-only quarterly SOFR-implied Fed path and EFFR",
+    )
+    intel_fed.add_argument(
+        "--refresh",
+        action="store_true",
+        help="Fetch Atlanta Fed MPT and NY Fed EFFR context.",
+    )
+    intel_fed.add_argument(
+        "--save",
+        action="store_true",
+        help=(
+            "Atomically cache refreshed Fed context for the read-only "
+            "dashboard (requires --refresh)."
+        ),
+    )
+    intel_fed.add_argument(
+        "--format", choices=["text", "json"], default="text"
+    )
+    intel_fed.set_defaults(func=_cmd_intel_fed)
 
     ta = sub.add_parser("ta", help="Run deterministic technical analysis")
     ta.add_argument("symbol")

@@ -7,7 +7,7 @@ guard**, the **read-only decision diagnostics and dashboard panel**, the **one-p
 **daily outcome refresh**, the **read-only local dashboard with an interactive saved-close chart, evidence-source
 panel, analog panel, COT panel, and companion status panel**, **P1a/P1b gold intelligence** (`jarvis_ext/intel/`, ADR-062/ADR-063), **P2 forecast journal + context-only convergence** (`jarvis_ext/forecast/`, `jarvis_ext/signals/`, ADR-065/ADR-066), **default-off P3 companion approvals/policy + offline Windows SAPI/opt-in local Kokoro TTS and SAPI STT** (`jarvis_ext/companion/`, ADR-067/ADR-069/ADR-075), **default-off local companion memory** (`jarvis_ext/companion/memory.py`, ADR-068), and **config-gated companion-memory prompt context** 
 (`jarvis_ext/companion/context.py`, ADR-069), and **default-off local companion transcript persistence** 
-(`jarvis_ext/companion/transcripts.py`, ADR-077), and **shared cross-process Twelve Data rate limiting** (`jarvis_ext/data/rate_limit.py`, ADR-078), and **loopback-only local snapshot Q&A** (`jarvis_ext/ui/qa.py` + `POST /api/qa`, ADR-079) are **IMPLEMENTED** (the
+(`jarvis_ext/companion/transcripts.py`, ADR-077), and **shared cross-process Twelve Data rate limiting** (`jarvis_ext/data/rate_limit.py`, ADR-078), and **loopback-only local snapshot Q&A** (`jarvis_ext/ui/qa.py` + `POST /api/qa`, ADR-079), and **cached context-only Fed market-path intelligence** (`jarvis_ext/intel/fed/` + `jarvis intel fed` + read-only dashboard panel, ADR-080) are **IMPLEMENTED** (the
 registered monitor task keeps its 15-minute heartbeat; both scheduled tasks run through `pythonw.exe`; re-registered
 elevated on 2026-12-08); every item marked **PLANNED** is not built.
 
@@ -129,14 +129,20 @@ jarvis_ext/
   explanations/__init__.py# public cache API
   intel/types.py         # Provenance/DataState/SourceRef + CbReserves context types
   intel/errors.py        # IntelError/IntelProviderError/IntelCacheError
-  intel/config.py        # [intel.gold] config loading + validation
-  intel/paths.py         # JARVIS_INTEL_CACHE_DIR + cache path + repo guard
+  intel/config.py        # [intel.gold] + [intel.fed] config loading + validation
+  intel/paths.py         # JARVIS_INTEL_CACHE_DIR + cache paths + repo guard
   intel/store.py         # atomic versioned intel cache save/load
   intel/gold/cb_reserves.py # keyless IMF IRFCL SDMX provider, parser, states, staleness
   intel/gold/cross_currency.py # keyless ECB EXR crosses on latest common gold/FX date
   intel/gold/drivers.py  # deterministic 30-return Pearson correlations
   intel/gold/service.py  # GoldContextService build/cache/refresh composition
   intel/gold/format.py   # gold context text renderer
+  intel/fed/types.py     # Fed window/EFFR/report/cache types, provenance, validation constants
+  intel/fed/mpt.py       # keyless Atlanta Fed MPT streaming XLSX parser/provider
+  intel/fed/effr.py      # keyless NY Fed EFFR CSV parser/provider
+  intel/fed/cache.py     # atomic fed_market_path.json cache with path guards
+  intel/fed/service.py   # refresh, staleness, missing/error handling, window composition
+  intel/fed/format.py    # Fed market-path text renderer
   intel/__init__.py      # public intel API
   forecast/types.py      # Forecast/Rule/Resolution/Scorecard validators
   forecast/config.py     # [forecast] config loading
@@ -167,7 +173,7 @@ jarvis_ext/
   tools/news.py          # BaseTool -> ToolRegistry "news" (injected NewsProvider)
   tools/technical.py     # BaseTool -> ToolRegistry "technical_analysis" (injected PriceProvider)
   tools/gold_snapshot.py # BaseTool -> ToolRegistry "gold_snapshot" (fetch + build + JSON)
-  __main__.py            # doctor / price / macro / calendar / news / surprises / cot / intel gold / forecast / signals / companion (including memory and transcript) / ta / snapshot / synthesize / explain / route / history / review outcomes / review analytics / review diagnostics / review sensitivity / monitor / dashboard / ask launcher (ask --agent gold|master|technical|usd_rates|events|risk|auto)
+  __main__.py            # doctor / price / macro / calendar / news / surprises / cot / intel gold / intel fed / forecast / signals / companion (including memory and transcript) / ta / snapshot / synthesize / explain / route / history / review outcomes / review analytics / review diagnostics / review sensitivity / monitor / dashboard / ask launcher (ask --agent gold|master|technical|usd_rates|events|risk|auto)
 ```
 
 Planned:
@@ -175,7 +181,7 @@ Planned:
 ```
 jarvis_ext/
   modes/       ModeManager, personas, tool-permission gating, memory namespaces
-  data/        fedwatch(derived), geopolitics adapters
+  data/        geopolitics adapters (no cme-fedwatch/FedWatch scraping)
   tools/       advanced TA (cross-market divergence, deeper economic surprise)
   specialists/ deeper context opinions (the deterministic seven-view panel exists today)
   agents/      Forex, USD/DXY, News, Economic, Fed, Risk, Regime, Global (master synthesis IMPLEMENTED)
@@ -201,7 +207,7 @@ Provider-independent, one interface each. Primary / fallback:
 | Release surprises | biquote public calendar (free, keyless) | none (context-only) | **IMPLEMENTED** (`surprises` + snapshot context); high-impact USD actual/forecast, 72h default, context-only; third-party aggregator, no SLA; provider failure warns rather than blocking the decision |
 | Post-release moves | Twelve Data 15-minute `XAU/USD` bars | none (context-only) | **IMPLEMENTED** (`snapshot/reactions.py` + `surprises --with-reactions`); completed bars only, first completed bar at/after each 30m/2h window, overlap detection, context-only; one extra credit when releases exist |
 | CB gold reserves | IMF IRFCL SDMX 3.0 (keyless) | none (context-only) | **IMPLEMENTED** (`jarvis intel gold` + dashboard cache panel, ADR-062); monthly `IRFCLDT1_IRFCL56V_FTO`, ISO3 holders only, >10,000 t outliers dropped with warning, states/staleness, never a decision input |
-| FedWatch | `cme-fedwatch` (derived from free CME settlement + official Fed EFFR) | — | derived, ~5-day history; not implemented, no FRED adapter remains |
+| Fed market path | Atlanta Fed MPT XLSX + NY Fed EFFR CSV (keyless) | none (context-only) | **IMPLEMENTED** (`jarvis intel fed` + read-only dashboard cache panel, ADR-080); four nearest forward quarterly 3-month SOFR-implied windows with `p_cut`/`p_in_range`/`p_hike`, mean/quartiles/mode and repricing deltas; attributed private non-redistributed context, not single-meeting FedWatch odds or decision input; never query CME directly |
 | Geopolitics | WorldMonitor self-host API (on-demand) | — | optional, AGPL, separate service |
 
 Calendar scope: the Gold Snapshot evaluates **high-impact USD** events only; the `economic_calendar` tool can return high/medium events. A valid empty calendar is returned as-is; the fallback is used only when the primary provider fails or returns malformed data.
@@ -471,7 +477,7 @@ payload and reads the cached master explanation; freshness is exact `payload_sha
 labeled with their source snapshot, missing caches show the manual command, and cached model text is escaped. An
 Evidence sources panel shows the citable `[S#]` sources (cached sources when available), a Historical analogs panel
 shows sample size, hit rate, returns, warnings, and the matched outcomes, and a CFTC positioning panel reads the local
-COT cache with report lag, open interest, net positions, weekly changes, and the recent weekly series. A central-bank reserves panel reads only the local IMF IRFCL cache (`jarvis intel gold --refresh --save`), recomputes staleness on read, and shows states, top holders, percent of reserves with the valuation caveat, 12-month movers, source attribution, and warnings; it never fetches or writes. Cross-currency gold and driver panels read their local caches, recompute cross-currency staleness on read, show missing/error/insufficient-history states, and never fetch or write. Citation badges
+COT cache with report lag, open interest, net positions, weekly changes, and the recent weekly series. A central-bank reserves panel reads only the local IMF IRFCL cache (`jarvis intel gold --refresh --save`), recomputes staleness on read, and shows states, top holders, percent of reserves with the valuation caveat, 12-month movers, source attribution, and warnings; it never fetches or writes. A Fed market-path panel reads only the local Atlanta Fed MPT/NY Fed EFFR cache (`jarvis intel fed --refresh --save`), recomputes staleness on read, and shows states, latest/prior observation and repricing deltas, four quarterly 3-month SOFR-implied windows, `p_cut`/`p_in_range`/`p_hike`, mean/quartiles/mode, source/as-of metadata, and warnings; it never fetches or writes. Cross-currency gold and driver panels read their local caches, recompute cross-currency staleness on read, show missing/error/insufficient-history states, and never fetch or write. Citation badges
 report known/unknown citations. The outcomes panel shows confidence calibration and context-pattern tables with Wilson
 95% intervals and sample-adequacy badges. A read-only decision-diagnostics panel shows snapshot/bias/confidence counts,
 primary blockers, blockers grouped by bias, ordered gate pass rates, recent diagnostic rows, and warnings; reason and
@@ -479,8 +485,10 @@ warning text is escaped and empty/malformed/unknown payloads degrade safely. The
 
 **Local snapshot Q&A (IMPLEMENTED, ADR-079):** The Ask panel uses one same-origin `POST /api/qa` with no form. `SnapshotQaService` validates/redacts the question (<=500 chars), loads the latest saved snapshot fresh from local history, builds the evidence manifest and best-effort `+1d` analogs locally, routes deterministically via `route_query()`, and resolves the registered local LFM3 `llamacpp` engine via `EngineRegistry` on a loopback-only configured endpoint (2s health, 120s generation) with `tools=[]`, `include_memory=False`, and `max_tokens=512`. Answers are redacted with paragraph and single-newline structure preserved, capped at 4,000 chars, citation-audited, and returned with snapshot/route/source/citation/fallback/latency metadata; a non-blocking single-flight lock returns busy, and questions/answers are never persisted. The route requires loopback Host plus same-origin Origin, exact `X-JARVIS-Request: qa`, strict JSON `application/json`, no transfer/content encoding, one `Content-Length` <=4,096 bytes, and only `"question"`; CSP adds `connect-src 'self'`; no CORS/OPTIONS. `GET /api/qa` is 405 and other POST paths are 404. The dashboard has no provider/data fetch, alert, monitor, trade, snapshot/state write, or decision-path action; auto-refresh pauses while a question is drafted, in flight, or displayed. Live API and headless-Edge browser smoke passed on 2026-12-22 against LFM3 and snapshot `#181` (HTTP guards, model-off 503, paused auto-refresh, no question/answer persistence).
 
+**Fed market path (IMPLEMENTED, ADR-080):** `jarvis intel fed [--refresh] [--save] [--format text|json]` reads the cache by default; `--save` requires `--refresh`. Refresh fetches the official keyless Atlanta Fed MPT XLSX (sheet `DATA`, stdlib streaming parser) and NY Fed EFFR CSV, validates finite probabilities `0..100`, outcome sums within `0.25`, and four nearest forward quarterly windows with a common target range, and atomically saves `%LOCALAPPDATA%\JARVIS\intel\fed_market_path.json` (respects `JARVIS_INTEL_CACHE_DIR`/`[intel.fed] cache_dir`; repo paths rejected; excludes `missing`/`error`). States are `ok`/`stale`/`missing`/`error`; staleness (default >5 days or EFFR/target mismatch) is recomputed on read and `missing`/`error` carry no numeric values. It reports `p_cut`/`p_in_range`/`p_hike`, mean implied SOFR, quartiles/mode, and deltas versus the prior MPT observation as quarterly 3-month SOFR-implied range context, never single-meeting FedWatch odds, trading advice, or a decision input. MPT/EFFR attribution and non-redistribution terms apply; CME terms prohibit direct automated scraping/caching/AI, so there is no direct CME call or `cme-fedwatch`, and no agent/Q&A/llama, scheduler/alert, dashboard write/fetch, FRED/Kalshi/paid source, dependency, or execution change.
+
 **PLANNED:** news verification/sentiment/investigation, release revisions and causal attribution,
-DXY/yield intraday reactions, FedWatch/geopolitics, validated per-asset TA calibration, remaining
+DXY/yield intraday reactions, single-meeting FedWatch odds (unavailable under CME terms without paid/authorized access), geopolitics, validated per-asset TA calibration, remaining
 specialist agents (Forex/News/Econ/Fed/Global beyond the implemented seven-view panel,
 focused explainers, and deterministic routing), calendar-polled event refresh, desktop alert delivery, and dashboard
 chat/actions/candlesticks (requires a new OHLC source and cache). Gold Snapshot v6 uses daily decisions with weekly/4H context,

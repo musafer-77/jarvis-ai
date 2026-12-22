@@ -17,6 +17,7 @@ from jarvis_ext.history.types import (
     SnapshotHistoryRecord,
     SnapshotOutcome,
 )
+from jarvis_ext.intel.fed.types import FedMarketPath
 from jarvis_ext.intel.types import (
     CbReserves,
     CrossCurrencyGold,
@@ -130,6 +131,7 @@ class DashboardData:
     cb_reserves: CbReserves | None = None
     cross_currency: tuple[CrossCurrencyGold, ...] = ()
     drivers: tuple[GoldDriver, ...] = ()
+    fed_market_path: FedMarketPath | None = None
     master_explanation: ExplanationRecord | None = None
     master_explanation_fresh: bool = False
     forecast_scorecard: Scorecard | None = None
@@ -204,6 +206,11 @@ class DashboardData:
             "drivers": [
                 driver.to_dict() for driver in self.drivers
             ],
+            "fed_market_path": (
+                self.fed_market_path.to_dict()
+                if self.fed_market_path is not None
+                else None
+            ),
             "master_explanation": (
                 {
                     **self.master_explanation.to_dict(),

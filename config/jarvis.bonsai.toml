@@ -67,6 +67,12 @@ timeout_seconds = 20
 max_response_bytes = 2000000
 stale_after_days = 45
 
+[intel.fed]
+enabled = true
+timeout_seconds = 30
+max_response_bytes = 20000000
+stale_after_days = 5
+
 [forecast]
 enabled = true
 db_path = ""
