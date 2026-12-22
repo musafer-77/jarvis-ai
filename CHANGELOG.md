@@ -4,6 +4,11 @@ Append-only. Newest under "Unreleased".
 
 ## Unreleased
 
+### 2026-12-22 - Refresh cached master explanation (operational; no code/config change)
+- After the 19:15 monitor cycle, started local LFM3 `lfm3` (reasoning off) via `scripts\start-llama-server.ps1`, waited for `/health` 200, and stopped it afterward; no `llama-server` process or port `8080` listener remained.
+- `.\scripts\jarvis.ps1 explain --save --format json` exited 0 and saved `%USERPROFILE%\.openjarvis\master_explanation.json` for latest snapshot `#182` (`generated_at 2026-12-22T13:38:53+00:00`, `recorded_at 2026-12-22T13:50:03+00:00`), replacing stale `#169`.
+- Verified cache `version=2`, `model=lfm3`, `payload_sha256` `aa6e053f...` matching `#182`, `fallback=false`, `error=false`, no ` thinking`, bias `wait`/`low`, 25 sources, 15 cited/10 uncited, 0 unknown citations, 34 citation markers, 2,916 chars, and `citation_compliance=ok` (no repair attempted). No provider/data source, config/scheduler/FRED, dependency, or trading change; suite baseline remains **942 tests**.
+
 ### 2026-12-22 - Live-smoke loopback snapshot Q&A (ADR-079 verification; no code/config change)
 - Started local LFM3 `lfm3` via `scripts\start-llama-server.ps1` (reasoning off; `/health` 200, `/v1/models` exposed `lfm3`) and the dashboard on temporary loopback `127.0.0.1:8775`; both were stopped afterward and ports `8080`/`8775` plus the test Edge profile were verified closed.
 - API smoke passed: `POST /api/qa` for "What is the current gold bias and why?" returned 200 from snapshot `#181` with `route=master`, `model=lfm3`, 24 sources, 4 cited/20 uncited, 0 unknown citations, `fallback=false`, `error=false`, `latency_ms=49968`, and a 1,772-char answer. `GET /api/qa` returned 405 with `Allow: POST`; missing/foreign `Origin`, foreign `Host`, and missing `X-JARVIS-Request` returned 403; wrong content type 415; malformed/extra-key/empty/long questions 400; oversized body 413; unknown POST path 404; every response carried no-store/security headers, CSP `connect-src 'self'`, and no CORS. After stopping llama-server, a valid question returned 503 (`The local explanation engine is unavailable. Start llama.cpp and retry.`) while dashboard JSON still returned 200.
