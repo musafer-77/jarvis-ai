@@ -4,6 +4,12 @@ Append-only. Newest under "Unreleased".
 
 ## Unreleased
 
+### 2026-12-23 - Refresh cached master explanation (operational)
+- Refreshed `%USERPROFILE%\.openjarvis\master_explanation.json` to latest snapshot `#192` (`generated_at 2026-12-23T02:51:33+00:00`, `recorded_at 2026-12-23T02:51:48+00:00`) via `.\scripts\jarvis.ps1 explain --save --format json` with local LFM3 `lfm3` (reasoning off) started hidden from `scripts\start-llama-server.ps1` and stopped via `.\scripts\stop-llama-server.ps1` (no `llama-server` process or port `8080` listener left).
+- Cache `version=2`, `model=lfm3`, `snapshot_id=192`, `recorded_at=2026-12-23T03:22:43+00:00`, `payload_sha256` `e8ea6305...` matching `#192`, `fallback=false`, `error=false`, no ` thinking`, bias `wait`/`low`, `consensus=non_directional`, 26 sources, 5 cited (`S1`, `S2`, `S7`, `S11`, `S12`)/21 uncited, 0 unknown, `citation_count=5`, 1,699 chars; replaced stale `#182`.
+- Post-check: monitor health `ok` (latest `#192`, 0 missing, 1 warning, 4/700 credits today, consecutive errors 0), both scheduled tasks `Ready`/`LastTaskResult=0`/MissedRuns=0, outcomes 768 rows across all 192 snapshots (`+1d` 175 complete/17 pending; `+5d` 140/52; `+10d` 86/106; `+20d` 0/192 pending; 0 unavailable; computed `2026-12-23T03:00:09+00:00`).
+- No provider/data-source/config/dependency/scheduler/FRED/trading change; suite baseline remains **955 tests**.
+
 ### 2026-12-22 - Add cached context-only Fed market-path intelligence (ADR-080)
 - Added `jarvis_ext/intel/fed/` (`types.py`, `mpt.py`, `effr.py`, `cache.py`, `service.py`, `format.py`) with validated types/provenance/states/constants, a keyless Atlanta Fed Market Probability Tracker streaming XLSX parser/provider (sheet `DATA`, bounded response), and a keyless NY Fed EFFR CSV parser/provider requiring `Effective Date`, `Rate Type`, `Rate (%)`, `Target Rate From (%)`, and `Target Rate To (%)` headers.
 - Added `FedMarketService` and atomic cache `%LOCALAPPDATA%\JARVIS\intel\fed_market_path.json` (respects `JARVIS_INTEL_CACHE_DIR`/`[intel.fed] cache_dir`; repo paths rejected; excludes `missing`/`error`). Reports four nearest forward quarterly 3-month SOFR-implied windows (`p_cut`, `p_in_range`, `p_hike`), mean implied SOFR, quartiles/mode, and repricing deltas vs prior MPT observation; validates finite probabilities `0..100`, outcome sums within `0.25`, common target range, and four matching windows; states `ok`/`stale`/`missing`/`error` with staleness (>5 days default or EFFR/target mismatch) recomputed on read and no numeric values on missing/error.
