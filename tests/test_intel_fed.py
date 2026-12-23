@@ -171,7 +171,7 @@ def _snapshot():
 
 def _effr() -> EffrSnapshot:
     return EffrSnapshot(
-        effective_date="2026-12-21",
+        effective_date="2026-12-18",
         rate_pct=4.14,
         target_lower_pct=4.00,
         target_upper_pct=4.25,
@@ -286,6 +286,32 @@ def test_parse_mpt_xlsx_selects_latest_two_and_builds_path() -> None:
     assert rebuilt == section
 
 
+def test_build_fed_market_path_reprices_only_matching_previous_windows() -> None:
+    snapshot = _snapshot()
+    assert snapshot.previous is not None
+    missing_start = snapshot.latest.windows[1].reference_start
+    previous = replace(
+        snapshot.previous,
+        windows=tuple(
+            window
+            for window in snapshot.previous.windows
+            if window.reference_start != missing_start
+        ),
+    )
+    section = build_fed_market_path(
+        replace(snapshot, previous=previous),
+        _effr(),
+        fetched_at=NOW,
+    )
+    assert section.previous_observation_date == PREVIOUS_DATE
+    assert section.windows[0].delta_mean_bps == -1.0
+    assert section.windows[1].delta_mean_bps is None
+    assert section.windows[1].delta_p_cut is None
+    assert section.windows[1].delta_p_in_range is None
+    assert section.windows[1].delta_p_hike is None
+    assert any("3 of 4" in item for item in section.warnings)
+
+
 def test_parse_mpt_xlsx_rejects_invalid_payloads() -> None:
     with pytest.raises(IntelProviderError, match="invalid XLSX payload"):
         parse_mpt_xlsx(b"not an xlsx")
@@ -392,8 +418,8 @@ def test_effr_parser_selects_latest_and_rejects_bad_rows() -> None:
         "Effective Date,Rate Type,Rate (%),Target Rate From (%),"
         "Target Rate To (%)\n"
         "12/17/2026,EFFR,4.14,4.00,4.25\n"
-        "12/21/2026,OBFR,4.10,4.00,4.25\n"
-        "12/21/2026,EFFR,4.14,4.00,4.25\n"
+        "12/18/2026,OBFR,4.10,4.00,4.25\n"
+        "12/18/2026,EFFR,4.14,4.00,4.25\n"
     ).encode("utf-8")
     assert parse_effr_csv(payload) == _effr()
     with pytest.raises(IntelProviderError, match="no EFFR rows"):
@@ -424,17 +450,17 @@ def test_effr_provider_checks_request_contract() -> None:
             content=(
                 "Effective Date,Rate Type,Rate (%),Target Rate From (%),"
                 "Target Rate To (%)\n"
-                "12/21/2026,EFFR,4.14,4.00,4.25\n"
+                "12/18/2026,EFFR,4.14,4.00,4.25\n"
             ).encode("utf-8"),
             headers={"content-type": "text/csv;charset=utf-8"},
         )
 
     with _mock_client(handler) as client:
         provider = NyFedEffrProvider(client=client, now=lambda: NOW)
-        assert provider.fetch() == _effr()
+        assert provider.fetch(date(2026, 12, 18)) == _effr()
     assert seen["url"] == NY_FED_SOURCE_URL
-    assert seen["start"] == "2026-12-08"
-    assert seen["end"] == "2026-12-22"
+    assert seen["start"] == "2026-12-04"
+    assert seen["end"] == "2026-12-18"
     assert seen["accept"] == "text/csv"
     assert seen["user_agent"].startswith("JARVIS/0.1")
 
@@ -460,18 +486,24 @@ def test_service_refresh_cache_missing_error_and_staleness(
             return snapshot
 
     class FakeEffr:
-        def fetch(self) -> EffrSnapshot:
+        def __init__(self) -> None:
+            self.dates: list[date | None] = []
+
+        def fetch(self, observation_date: date | None = None) -> EffrSnapshot:
+            self.dates.append(observation_date)
             return _effr()
 
+    fake_effr = FakeEffr()
     cache_path = tmp_path / "fed_market_path.json"
     service = FedMarketService(
         mpt_provider=FakeMpt(),
-        effr_provider=FakeEffr(),
+        effr_provider=fake_effr,
         cache_path=cache_path,
         stale_after_days=5,
         now=lambda: NOW,
     )
     report = service.build(refresh=True)
+    assert fake_effr.dates == [date(2026, 12, 18)]
     assert report.market_path == _section()
     assert report.provenance.state is DataState.OK
     assert report.market_path is not None
@@ -563,7 +595,7 @@ def test_render_fed_text_includes_sources_caveat_and_error_state(
             return snapshot
 
     class FakeEffr:
-        def fetch(self) -> EffrSnapshot:
+        def fetch(self, observation_date: date | None = None) -> EffrSnapshot:
             return _effr()
 
     report = FedMarketService(
@@ -643,7 +675,7 @@ def test_cli_intel_fed_refreshes_saves_reads_and_rejects_bad_usage(
         def __init__(self, **kwargs: object) -> None:
             created["effr"] = kwargs
 
-        def fetch(self) -> EffrSnapshot:
+        def fetch(self, observation_date: date | None = None) -> EffrSnapshot:
             return _effr()
 
         def close(self) -> None:
@@ -738,6 +770,14 @@ def test_dashboard_loads_fed_panel_read_only_and_escapes_warnings(
     assert "2027Q1" in html
     assert "3.52%" in html
     assert "not single-meeting FedWatch odds" in html
+
+    disabled_path = tmp_path / "disabled.toml"
+    disabled_path.write_text(
+        "[intel.fed]\nenabled = false\n",
+        encoding="utf-8",
+    )
+    disabled = _dashboard(config_path=disabled_path)
+    assert disabled.fed_market_path is None
 
     hostile = replace(
         section,

@@ -29,10 +29,7 @@ def save_fed_market_path(
         raise IntelCacheError(
             "Fed market cache requires a FedMarketPath value."
         )
-    if section.state is DataState.ERROR or section.state not in (
-        DataState.OK,
-        DataState.STALE,
-    ):
+    if section.state not in (DataState.OK, DataState.STALE):
         raise IntelCacheError(
             f"refusing to cache a {section.state.value} Fed market path."
         )

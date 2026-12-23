@@ -5,7 +5,7 @@ from __future__ import annotations
 import csv
 import io
 import math
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from typing import Callable, Protocol
 
 import httpx
@@ -29,7 +29,7 @@ _LOOKBACK_DAYS = 14
 
 
 class EffrProvider(Protocol):
-    def fetch(self) -> EffrSnapshot:
+    def fetch(self, observation_date: date | None = None) -> EffrSnapshot:
         ...
 
 
@@ -141,6 +141,19 @@ def _utc(value: datetime) -> datetime:
     return value.astimezone(timezone.utc)
 
 
+def _end_date(
+    observation_date: date | None,
+    now: datetime,
+) -> date:
+    if observation_date is None:
+        return _utc(now).date()
+    if isinstance(observation_date, datetime):
+        return _utc(observation_date).date()
+    if isinstance(observation_date, date):
+        return observation_date
+    raise ValueError("observation_date must be a date.")
+
+
 class NyFedEffrProvider:
     name = "ny_fed_effr"
 
@@ -184,15 +197,15 @@ class NyFedEffrProvider:
         self._now = now or (lambda: datetime.now(timezone.utc))
         self._lookback_days = lookback_days
 
-    def fetch(self) -> EffrSnapshot:
-        return parse_effr_csv(self._fetch_payload())
+    def fetch(self, observation_date: date | None = None) -> EffrSnapshot:
+        return parse_effr_csv(self._fetch_payload(observation_date))
 
     def close(self) -> None:
         if self._owns_client:
             self._client.close()
 
-    def _fetch_payload(self) -> bytes:
-        end = _utc(self._now()).date()
+    def _fetch_payload(self, observation_date: date | None = None) -> bytes:
+        end = _end_date(observation_date, self._now())
         start = end - timedelta(days=self._lookback_days)
         params = {
             "startDate": start.isoformat(),

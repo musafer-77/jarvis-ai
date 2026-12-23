@@ -439,6 +439,8 @@ def _load_fed_market_path(
     generated_at: datetime,
     warnings: list[str],
 ) -> FedMarketPath | None:
+    if not fed_config.enabled:
+        return None
     try:
         path = default_fed_market_path_cache_path(fed_config.cache_dir)
         cached = load_fed_market_path(path)

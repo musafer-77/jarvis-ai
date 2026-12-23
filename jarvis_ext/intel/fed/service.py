@@ -80,20 +80,28 @@ def build_fed_market_path(
             window.reference_start: window
             for window in snapshot.previous.windows
         }
-        previous_windows = tuple(
-            previous_by_start.get(window.reference_start)
-            for window in selected
-        )
-        if all(item is not None for item in previous_windows):
-            windows = tuple(
-                _with_repricing(window, previous)
-                for window, previous in zip(selected, previous_windows)
-            )  # type: ignore[arg-type]
+        repriced: list[FedQuarterWindow] = []
+        matched = 0
+        for window in selected:
+            previous = previous_by_start.get(window.reference_start)
+            if previous is None:
+                repriced.append(window)
+                continue
+            repriced.append(_with_repricing(window, previous))
+            matched += 1
+        windows = tuple(repriced)
+        if matched:
             previous_date = snapshot.previous.observation_date
-        else:
+        if matched == 0:
             warnings.append(
-                "Previous MPT observation is missing one or more matching "
-                "quarterly windows; repricing omitted."
+                "Previous MPT observation is missing matching quarterly "
+                "windows; repricing omitted."
+            )
+        elif matched < len(selected):
+            warnings.append(
+                f"Previous MPT observation matched {matched} of "
+                f"{len(selected)} quarterly windows; repricing omitted for "
+                "unmatched windows."
             )
     else:
         warnings.append(
@@ -287,7 +295,9 @@ class FedMarketService:
             )
         try:
             snapshot = self._mpt_provider.fetch()
-            effr = self._effr_provider.fetch()
+            effr = self._effr_provider.fetch(
+                date.fromisoformat(snapshot.latest.observation_date)
+            )
             section = build_fed_market_path(
                 snapshot,
                 effr,

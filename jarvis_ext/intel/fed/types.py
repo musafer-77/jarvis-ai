@@ -185,9 +185,12 @@ def _typed_tuple(value: object, name: str, item_type: type) -> tuple[Any, ...]:
 def _dict_list(value: object, name: str) -> list[dict[str, Any]]:
     if not isinstance(value, list):
         raise ValueError(f"{name} must be a list.")
-    if any(not isinstance(item, dict) for item in value):
-        raise ValueError(f"{name} must contain JSON objects.")
-    return value  # type: ignore[return-value]
+    result: list[dict[str, Any]] = []
+    for item in value:
+        if not isinstance(item, dict):
+            raise ValueError(f"{name} must contain JSON objects.")
+        result.append(item)
+    return result
 
 
 def _cache_header(version: object, saved_at: object) -> int:
@@ -458,10 +461,10 @@ class FedMarketPath:
                         "previous_observation_date must precede "
                         "observation_date."
                     )
-                if not all(has_deltas):
+                if not any(has_deltas):
                     raise ValueError(
                         "previous_observation_date requires repricing deltas "
-                        "for every window."
+                        "for at least one window."
                     )
             return
         if (
