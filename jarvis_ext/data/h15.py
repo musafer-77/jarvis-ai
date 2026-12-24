@@ -27,6 +27,7 @@ _PATH = "/releases/h15/data/FRB_h15_xml.zip"
 _SOURCE_URL = "https://www.federalreserve.gov/releases/h15/"
 _USER_AGENT = "JARVIS/0.1 (local research)"
 _QUOTE_RANGE = "5d"
+_MISSING_VALUE = -9999.0
 
 
 def _local_name(tag: str) -> str:
@@ -122,12 +123,14 @@ class FedH15MacroProvider:
             for observation in element:
                 if _local_name(observation.tag) != "Obs":
                     continue
+                if observation.attrib.get("OBS_STATUS", "").strip().upper() == "ND":
+                    continue
                 raw_date = observation.attrib.get("TIME_PERIOD", "").strip()
                 raw_value = observation.attrib.get("OBS_VALUE", "").strip()
                 if not raw_date or not raw_value:
                     continue
                 value = to_float(raw_value)
-                if value is None:
+                if value is None or value == _MISSING_VALUE:
                     continue
                 try:
                     moment = date.fromisoformat(raw_date).isoformat()

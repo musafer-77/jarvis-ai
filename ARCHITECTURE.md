@@ -46,7 +46,7 @@ jarvis_ext/
   data/twelve_data.py    # TwelveDataProvider (free-tier, credential-safe)
   data/rate_limit.py     # shared SQLite rolling Twelve Data limiter, 8 credits/60.5s (ADR-078)
   data/yahoo.py          # YahooChartProvider (DXY chart feed; undocumented endpoint, accepted risk per ADR-056)
-  data/h15.py            # FedH15MacroProvider (official H.15 XML zip yields, T+1, ADR-074)
+  data/h15.py            # FedH15MacroProvider (official H.15 XML zip yields, T+1, ADR-074; skips ND/-9999 missing sentinels, ADR-081)
   data/treasury.py       # TreasuryMacroProvider (official daily CSV yields/bill fallback, T+0, ADR-074)
   data/eia.py            # EiaMacroProvider (official EIA API v2 WTI, environment-only key, ADR-074)
   data/macro.py          # MacroProvider + MacroSpec + routed/fallback composition + DXY/OIL/yield mapping
@@ -199,7 +199,7 @@ Provider-independent, one interface each. Primary / fallback:
 | Need | Primary | Fallback | Notes |
 |---|---|---|---|
 | Gold/FX price | Twelve Data (free 800/day, 8 credits/min) | yfinance, Stooq | **IMPLEMENTED** (`market_price`); `1day`/`1week`/`4h` verified for Gold; shared 8-credit/60.5s rolling limiter (ADR-078); fallbacks PLANNED |
-| Yields | Fed H.15 release XML zip (`RIFLGFCY02_N.B`/`05_N.B`/`10_N.B`/`30_N.B`, `RIFSGFSM03_N.B`) | US Treasury daily par-yield/bill CSVs | **IMPLEMENTED** (`macro`, ADR-074); keyless public-domain sources; H.15 T+1 in-memory runtime cache, Treasury T+0 fallback, 13W labeled bank-discount basis; SPX `UNAVAILABLE UNDER CURRENT ZERO-COST CONSTRAINT` |
+| Yields | Fed H.15 release XML zip (`RIFLGFCY02_N.B`/`05_N.B`/`10_N.B`/`30_N.B`, `RIFSGFSM03_N.B`) | US Treasury daily par-yield/bill CSVs | **IMPLEMENTED** (`macro`, ADR-074); keyless public-domain sources; H.15 T+1 in-memory runtime cache, Treasury T+0 fallback, 13W labeled bank-discount basis; parser skips `OBS_STATUS="ND"`/`OBS_VALUE="-9999"` missing sentinels while preserving legitimate negative yields (ADR-081); SPX `UNAVAILABLE UNDER CURRENT ZERO-COST CONSTRAINT` |
 | DXY proxy | Yahoo `DX-Y.NYB` | none | **IMPLEMENTED** (`macro`); undocumented keyless endpoint kept as an accepted risk (ADR-056); unofficial/delayed feed — label as proxy, never official ICE DXY |
 | WTI oil | EIA API v2 `PET.RWTC.D` (`EIA_API_KEY` env only) | none | **IMPLEMENTED** (`macro`, ADR-074); credential-safe missing-key error; no FRED provider remains |
 | Econ calendar | ShowMyTrades public API | FXMacroData USD API | **IMPLEMENTED** (`economic_calendar` + Gold Snapshot event risk); fallback only on provider failure; attribution/ToS open; Forex Factory excluded |

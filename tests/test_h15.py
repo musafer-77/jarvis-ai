@@ -21,16 +21,24 @@ def _client(handler) -> httpx.Client:
     )
 
 
-def _archive(series: dict[str, list[tuple[str, str]]]) -> bytes:
+def _archive(
+    series: dict[str, list[tuple[str, str] | tuple[str, str, str]]]
+) -> bytes:
     parts = [
         '<?xml version="1.0" encoding="UTF-8"?>',
         '<MessageGroup xmlns="urn:test"><DataSet>',
     ]
     for series_id, observations in series.items():
         parts.append(f'<Series SERIES_NAME="{series_id}">')
-        for moment, value in observations:
+        for observation in observations:
+            moment, value = observation[0], observation[1]
+            status = (
+                f' OBS_STATUS="{observation[2]}"'
+                if len(observation) == 3
+                else ""
+            )
             parts.append(
-                f'<Obs TIME_PERIOD="{moment}" OBS_VALUE="{value}"/>'
+                f'<Obs TIME_PERIOD="{moment}" OBS_VALUE="{value}"{status}/>'
             )
         parts.append("</Series>")
     parts.append("</DataSet></MessageGroup>")
@@ -114,6 +122,32 @@ def test_h15_series_filters_range_and_skips_bad_observations() -> None:
     assert series.meta["provider_series"] == "RIFLGFCY10_N.B"
     assert series.meta["range"] == "5d"
     assert series.meta["as_of"] == "2026-12-18"
+
+
+def test_h15_series_skips_missing_sentinels() -> None:
+    payload = _archive(
+        {
+            "RIFLGFCY10_N.B": [
+                ("2026-12-15", "4.30"),
+                ("2026-12-16", "4.99", "ND"),
+                ("2026-12-17", "-9999"),
+                ("2026-12-18", "4.25"),
+            ]
+        }
+    )
+    provider = _provider(payload)
+    series = provider.time_series("US10Y", range_="5d", interval="1d")
+    quote = provider.quote("US10Y")
+
+    assert [bar.datetime for bar in series.bars] == [
+        "2026-12-15",
+        "2026-12-18",
+    ]
+    assert [bar.close for bar in series.bars] == pytest.approx([4.30, 4.25])
+    assert quote.extra["as_of"] == "2026-12-18"
+    assert quote.extra["previous_close"] == 4.30
+    assert quote.price == 4.25
+    assert quote.change == pytest.approx(-0.05)
 
 
 def test_h15_negative_yield_is_valid() -> None:
