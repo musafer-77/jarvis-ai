@@ -4,6 +4,11 @@ Append-only. Newest under "Unreleased".
 
 ## Unreleased
 
+### 2026-12-24 - Refresh gold intel drivers and verify US10Y recovery (operational)
+- Ran the authorized `.\scripts\jarvis.ps1 intel gold --refresh --save --format json` at `2026-12-24T11:40:14+00:00` (exit 0). Rebuilt `%LOCALAPPDATA%\JARVIS\intel\drivers.json` (saved `2026-12-24T11:40:29+00:00`), `cb_reserves.json`, and `cross_currency.json`; no FRED/US2Y/SPX tokens and no key leakage in the saved drivers payload.
+- Drivers are now all `ok` with 30 paired observations each: DXY `yahoo_macro` (106.274, as of `2026-12-24`, corr `-0.329`), US10Y `treasury_macro` (5.03, as of `2026-12-23`, corr `-0.1111`, replacing `insufficient_history` 26/31), OIL `eia_macro` (86.64, as of `2026-12-22`, corr `-0.2513`). US10Y resolved through the Treasury daily CSV fallback path in this run (not H.15 directly), so the ADR-081 sentinel filter was not exercised live here; the 30 paired returns are restored.
+- CB reserves `ok` (2026-11, 30,877.45 t, 78 holders, 3 IMF warnings) and all 6 cross-currency pairs `ok` (gold `2026-12-23`). No code/config/dependency/scheduler/dashboard/decision/trading change; suite baseline remains **956 tests** (not rerun, docs-only change).
+
 ### 2026-12-24 - Ignore Fed H.15 missing-value sentinels (ADR-081)
 - Root-caused the cached gold `US10Y` driver `insufficient_history` (26 paired observations vs 31 required) to official Fed H.15 XML no-data observations: `OBS_STATUS="ND"` / `OBS_VALUE="-9999"` were parsed as yields, and the driver's non-positive pair guard then dropped four of 30 return pairs around `2026-11-11` and `2026-11-26`. H.15 uses this encoding across all five yield series; legitimate small negative yields (e.g. `US13W`) remain valid.
 - Updated `FedH15MacroProvider._parse` in `jarvis_ext/data/h15.py` to skip trimmed/case-insensitive `OBS_STATUS="ND"` and exact parsed `-9999.0` sentinels before range filtering. This covers both `quote()` and `time_series()` for all H.15 symbols without changing the driver correlation guard or provider fallbacks. The diagnosed three-month `RIFLGFCY10_N.B` window now yields 68 valid points from 71 raw records, restoring 30 paired returns.
