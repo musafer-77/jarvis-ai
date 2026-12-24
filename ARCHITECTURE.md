@@ -92,6 +92,7 @@ jarvis_ext/
   monitor/paths.py       # default monitor-state DB path + env override + repo guard
   monitor/errors.py      # MonitorError
   security/redaction.py  # shared secret redaction for logs/errors/tool/HTTP text
+  security/untrusted.py  # bounded, labeled, redacted external text (ADR-082)
   security/hostguard.py  # loopback Host/Origin validation for the dashboard
   ui/types.py            # read-only DashboardData/AlertOverview/TaskHealth/ActivityEntry
   ui/data.py             # assemble history/outcomes/alerts/monitor/task/log state
@@ -520,7 +521,7 @@ the snapshot plus its specialist synthesis, evidence sources, and analog context
 
 `PROPOSAL`: `FEATURES.md`, `REFERENCE_ANALYSIS.md`, and `DESIGN.md` record ideas from `ref/OpenUltron-main` and `ref/worldmonitor-main`. P0-P2 and the approved P3 approvals/policy + local-TTS slice are implemented; deferred companion surfaces remain proposals only.
 
-- P0 dashboard security (IMPLEMENTED, ADR-061): shared redaction (`jarvis_ext/security/redaction.py`), loopback-only Host/Origin validation (`hostguard.py`), `403` before routing, and existing CSP/nosniff/frame/referrer headers. No token auth, CORS, LAN bind, or new dependency.
+- P0 dashboard security (IMPLEMENTED, ADR-061) and untrusted-text helper (IMPLEMENTED, ADR-082): shared redaction (`jarvis_ext/security/redaction.py`), loopback-only Host/Origin validation (`hostguard.py`), `403` before routing, and existing CSP/nosniff/frame/referrer headers; `untrusted.py` adds `UntrustedText`/`wrap_untrusted()` with shared secret redaction, a bounded 64-8000 character limit (2,000 default), escaped content/metadata, and deterministic advisory boundaries. The helper is standalone and current agent prompts are unchanged. No token auth, CORS, LAN bind, prompt rewiring, or new dependency.
 - P1a central-bank reserves (IMPLEMENTED, ADR-062): keyless IMF IRFCL SDMX provider, explicit provenance/states, atomic local cache, `jarvis intel gold`, and read-only dashboard panel. Context-only.
 - P1b cross-currency and drivers (IMPLEMENTED, ADR-063): keyless ECB EXR daily crosses on the latest common gold/FX date, deterministic 30-return driver correlations, atomic section caches, `jarvis intel gold`, read-only dashboard panels, and the daily-review refresh hook. Context-only; monitor credits and decision path unchanged.
 - P1c/P1d gold intelligence (BLOCKED/UNAVAILABLE, ADR-064): ETF flows pending written SPDR authorization; physical premium unavailable under the zero-cost constraint. Context-only.

@@ -4,6 +4,12 @@ Append-only. Newest under "Unreleased".
 
 ## Unreleased
 
+### 2026-12-24 - Add bounded untrusted-text helper (ADR-082)
+- Added `jarvis_ext/security/untrusted.py` with frozen keyword-only `UntrustedText(text, label, source=None, limit=2000)`, `render()`, and `wrap_untrusted(value, *, label, source=None, limit=...)`, exported from `jarvis_ext.security` with `DEFAULT_UNTRUSTED_LIMIT` (2000), `MIN_UNTRUSTED_LIMIT` (64), and `MAX_UNTRUSTED_LIMIT` (8000).
+- Content is normalized and redacted through the shared `redact_text()` seam at the configured cap. Labels are trimmed and limited to `[A-Za-z][A-Za-z0-9 _-]{0,63}`; optional source metadata is redacted and capped at 240 characters; empty sources are omitted. Rendering HTML-escapes content and attributes inside deterministic `<untrusted label="..." source="...">...</untrusted>` advisory boundaries, so embedded closing tags or attribute syntax cannot break the block. The helper is opt-in and explicitly not a security boundary.
+- Added `tests/test_untrusted.py` (22 tests) covering rendering, source omission, secret and metadata redaction, truncation, boundary/metadata escaping, deterministic class/function output, invalid inputs, and limit boundaries. `.\scripts\check.ps1` passes **978 tests** with ruff/compileall clean.
+- No config, scheduler, data source, cache, snapshot, dashboard, decision-path, dependency, or trading change; existing agent prompts remain unchanged.
+
 ### 2026-12-24 - Refresh gold intel drivers and verify US10Y recovery (operational)
 - Ran the authorized `.\scripts\jarvis.ps1 intel gold --refresh --save --format json` at `2026-12-24T11:40:14+00:00` (exit 0). Rebuilt `%LOCALAPPDATA%\JARVIS\intel\drivers.json` (saved `2026-12-24T11:40:29+00:00`), `cb_reserves.json`, and `cross_currency.json`; no FRED/US2Y/SPX tokens and no key leakage in the saved drivers payload.
 - Drivers are now all `ok` with 30 paired observations each: DXY `yahoo_macro` (106.274, as of `2026-12-24`, corr `-0.329`), US10Y `treasury_macro` (5.03, as of `2026-12-23`, corr `-0.1111`, replacing `insufficient_history` 26/31), OIL `eia_macro` (86.64, as of `2026-12-22`, corr `-0.2513`). US10Y resolved through the Treasury daily CSV fallback path in this run (not H.15 directly), so the ADR-081 sentinel filter was not exercised live here; the 30 paired returns are restored.

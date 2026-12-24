@@ -118,7 +118,7 @@ Data flow rules:
 
 ## 4. Module designs
 
-### 4.1 `jarvis_ext/security/` (P0 IMPLEMENTED; untrusted helper PLANNED)
+### 4.1 `jarvis_ext/security/` (IMPLEMENTED; ADR-061, ADR-082)
 
 Purpose: one small, well-tested seam for secret redaction, untrusted text and
 loopback request validation.
@@ -129,11 +129,11 @@ Files:
 jarvis_ext/security/
   __init__.py
   redaction.py      # shared text redaction (IMPLEMENTED)
-  untrusted.py      # bounded, labeled external text (PLANNED)
+  untrusted.py      # bounded, labeled external text (IMPLEMENTED)
   hostguard.py      # dashboard Host/Origin validation (IMPLEMENTED)
 ```
 
-Public interface (implemented subset):
+Public interface:
 
 ```python
 # redaction.py
@@ -148,10 +148,30 @@ def validate_dashboard_request(
     host: str,
     port: int,
 ) -> None: ...
+
+# untrusted.py
+DEFAULT_UNTRUSTED_LIMIT = 2000
+MIN_UNTRUSTED_LIMIT = 64
+MAX_UNTRUSTED_LIMIT = 8000
+
+@dataclass(frozen=True, kw_only=True)
+class UntrustedText:
+    text: str
+    label: str
+    source: str | None = None
+    limit: int = DEFAULT_UNTRUSTED_LIMIT
+    def render(self) -> str: ...
+
+def wrap_untrusted(
+    value: str,
+    *,
+    label: str,
+    source: str | None = None,
+    limit: int = DEFAULT_UNTRUSTED_LIMIT,
+) -> str: ...
 ```
 
-Planned additions, not implemented: `redact_mapping()`, `contains_secret()`,
-and `untrusted.py` with `UntrustedText` / `wrap_untrusted()`.
+Planned additions, not implemented: `redact_mapping()` and `contains_secret()`.
 
 `redaction.py` requirements:
 
@@ -162,6 +182,16 @@ and `untrusted.py` with `UntrustedText` / `wrap_untrusted()`.
 - Preserve harmless text; add false-positive tests.
 - Optional length cap for logs; never log the original.
 - Implemented clean-room; no OpenUltron code copied.
+
+`untrusted.py` requirements:
+
+- Redact and bound external text through `redact_text()`; cap at `limit` (64-8000,
+  default 2000).
+- Require a safe trimmed label and optional source; redact and cap source at 240
+  characters.
+- HTML-escape content and metadata, and emit deterministic `<untrusted>` boundaries.
+- Treat the label as advisory prompt context, not a security boundary.
+- Keep the helper standalone; do not rewire existing agent prompts.
 
 `hostguard.py` requirements:
 
@@ -188,6 +218,8 @@ Tests:
 
 - Redaction: each pattern, quoted/prefixed labels, env-name substring
   replacement, harmless strings, card Luhn.
+- Untrusted text: rendering, source omission, secret/metadata redaction,
+  truncation, escaping, determinism, validation, and limit boundaries.
 - Host guard: valid host, host with port, IPv6 loopback, foreign host, foreign
   origin, missing origin, wrong port.
 - Dashboard: 403 on bad headers; normal page still renders; all existing tests
@@ -800,6 +832,9 @@ ADRs:
   notices; WorldMonitor clean-room only.
 - **ADR-061** (implemented): dashboard Host/Origin policy and shared redaction.
   No token auth, CORS, LAN bind, or new dependency.
+- **ADR-082** (implemented): bounded, labeled `UntrustedText`/`wrap_untrusted()`
+  helper with shared redaction, escaped advisory boundaries, and standalone
+  opt-in use; existing prompts unchanged.
 - **ADR-062** (implemented): IMF IRFCL central-bank reserves provider,
   provenance/states, local cache, CLI, and dashboard panel; context only.
 - **ADR-063** (implemented): ECB EXR cross-currency gold and deterministic
@@ -821,7 +856,7 @@ ADRs:
 
 ## 12. Implementation checklist
 
-- [x] P0 security package + dashboard guard + tests (ADR-061).
+- [x] P0 security package + dashboard guard + tests (ADR-061) and standalone untrusted-text helper (ADR-082).
 - [x] P1a IMF IRFCL provider + cache + CLI + dashboard (ADR-062).
 - [x] P1b cross-currency + drivers (ADR-063).
 - [ ] P1c ETF flows after terms gate (BLOCKED pending written SPDR authorization, ADR-064).

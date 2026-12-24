@@ -160,12 +160,12 @@ history, outcome review, alerts, monitor scheduling and a read-only dashboard.
 
 ## 5. Adoption shortlist
 
-### P0 - security hardening (IMPLEMENTED, ADR-061)
+### P0 - security hardening (IMPLEMENTED, ADR-061; untrusted helper ADR-082)
 
 - Shared redactor used by monitor, dashboard, and tool error text.
 - Loopback Host/Origin guard rejects foreign requests with 403 before routing.
 - No token auth, CORS, LAN bind, or new dependency.
-- Document the untrusted-input boundary for news and reference content.
+- Bounded, labeled untrusted-text helper with shared redaction and escaped advisory boundaries (IMPLEMENTED, ADR-082; standalone, existing agent prompts unchanged).
 
 ### P1 - gold context (zero-cost first)
 
