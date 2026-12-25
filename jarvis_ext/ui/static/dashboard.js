@@ -900,9 +900,16 @@
     }
     let busy = false;
     let loaded = false;
+    const parseLimit = (value, fallback) => {
+      const parsed = Number(value);
+      return Number.isInteger(parsed) && parsed > 0 ? parsed : fallback;
+    };
+    const maxContent = parseLimit(content.dataset.memoryMaxContent, 1000);
+    const maxTags = parseLimit(tags.dataset.memoryMaxTags, 8);
+    const maxTagChars = parseLimit(tags.dataset.memoryMaxTagChars, 32);
 
     const updateCount = () => {
-      count.textContent = content.value.length + " / 1000";
+      count.textContent = content.value.length + " / " + String(maxContent);
     };
     const setStatus = (message, state) => {
       qaStatus(status, message, state);
@@ -925,11 +932,16 @@
         .split(",")
         .map((tag) => tag.trim())
         .filter(Boolean);
-      if (raw.length > 8) {
-        return { error: "Use at most 8 tags." };
+      if (raw.length > maxTags) {
+        return { error: "Use at most " + String(maxTags) + " tags." };
       }
-      if (raw.some((tag) => tag.length > 32)) {
-        return { error: "Keep each tag to 32 characters or fewer." };
+      if (raw.some((tag) => tag.length > maxTagChars)) {
+        return {
+          error:
+            "Keep each tag to " +
+            String(maxTagChars) +
+            " characters or fewer.",
+        };
       }
       return { tags: raw };
     };
@@ -1064,6 +1076,11 @@
           : shown;
       return { shown, total };
     };
+    const resetEntries = () => {
+      loaded = false;
+      entries.replaceChildren();
+      entries.hidden = true;
+    };
     const fetchEntries = async () => {
       const payload = await memoryRequest(
         "/api/companion/memory/list",
@@ -1084,8 +1101,13 @@
         content.focus();
         return;
       }
-      if (text.length > 1000) {
-        setStatus("Keep memory content to 1000 characters or fewer.", "warning");
+      if (text.length > maxContent) {
+        setStatus(
+          "Keep memory content to " +
+            String(maxContent) +
+            " characters or fewer.",
+          "warning"
+        );
         content.focus();
         return;
       }
@@ -1120,9 +1142,7 @@
           try {
             await fetchEntries();
           } catch (error) {
-            loaded = false;
-            entries.replaceChildren();
-            entries.hidden = true;
+            resetEntries();
           }
         }
         setStatus(
@@ -1193,9 +1213,7 @@
             "positive"
           );
         } catch (error) {
-          loaded = false;
-          entries.replaceChildren();
-          entries.hidden = true;
+          resetEntries();
           setStatus(
             "Deleted companion memory #" + String(id) + ". Reload to refresh the list.",
             "positive"

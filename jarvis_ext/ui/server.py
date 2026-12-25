@@ -27,6 +27,7 @@ from jarvis_ext.ui.memory import (
     MemoryActionUnavailableError,
     MemoryActionValidationError,
     MemoryActions,
+    validate_memory_id,
 )
 from jarvis_ext.ui.qa import (
     MAX_BODY_BYTES,
@@ -315,14 +316,7 @@ class _DashboardHandler(BaseHTTPRequestHandler):
         self._send_json_payload(answer.to_dict())
 
     def _handle_memory_add_post(self, dashboard: DashboardServer) -> None:
-        payload = self._read_post_json(
-            marker="companion-memory-add",
-            max_body=MAX_MEMORY_BODY_BYTES,
-            too_large_message="Companion memory request is too large.",
-            read_error_message=(
-                "Companion memory request could not be read."
-            ),
-        )
+        payload = self._read_memory_json("companion-memory-add")
         if payload is None:
             return
         if "content" not in payload or not set(payload) <= {
@@ -366,14 +360,7 @@ class _DashboardHandler(BaseHTTPRequestHandler):
         self,
         dashboard: DashboardServer,
     ) -> None:
-        payload = self._read_post_json(
-            marker="companion-memory-delete",
-            max_body=MAX_MEMORY_BODY_BYTES,
-            too_large_message="Companion memory request is too large.",
-            read_error_message=(
-                "Companion memory request could not be read."
-            ),
-        )
+        payload = self._read_memory_json("companion-memory-delete")
         if payload is None:
             return
         if set(payload) != {"id"}:
@@ -382,16 +369,10 @@ class _DashboardHandler(BaseHTTPRequestHandler):
                 'Request body must contain only "id".',
             )
             return
-        memory_id = payload.get("id")
-        if (
-            isinstance(memory_id, bool)
-            or not isinstance(memory_id, int)
-            or memory_id < 1
-        ):
-            self._send_problem(
-                400,
-                "id must be a positive integer.",
-            )
+        try:
+            memory_id = validate_memory_id(payload.get("id"))
+        except MemoryActionValidationError as exc:
+            self._send_problem(400, str(exc))
             return
 
         def delete_memory() -> dict[str, object]:
@@ -401,14 +382,7 @@ class _DashboardHandler(BaseHTTPRequestHandler):
         self._send_memory_result(delete_memory)
 
     def _handle_memory_list_post(self, dashboard: DashboardServer) -> None:
-        payload = self._read_post_json(
-            marker="companion-memory-list",
-            max_body=MAX_MEMORY_BODY_BYTES,
-            too_large_message="Companion memory request is too large.",
-            read_error_message=(
-                "Companion memory request could not be read."
-            ),
-        )
+        payload = self._read_memory_json("companion-memory-list")
         if payload is None:
             return
         if payload:
@@ -422,6 +396,16 @@ class _DashboardHandler(BaseHTTPRequestHandler):
             return dashboard.memory_service().list().to_dict()
 
         self._send_memory_result(list_memories)
+
+    def _read_memory_json(self, marker: str) -> dict[str, object] | None:
+        return self._read_post_json(
+            marker=marker,
+            max_body=MAX_MEMORY_BODY_BYTES,
+            too_large_message="Companion memory request is too large.",
+            read_error_message=(
+                "Companion memory request could not be read."
+            ),
+        )
 
     def _read_post_json(
         self,

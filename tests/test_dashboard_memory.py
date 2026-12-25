@@ -702,3 +702,92 @@ def test_server_memory_unexpected_error_is_generic_and_redacted(
     assert b"secretvalue12345" not in body
     assert b"Companion memory is unavailable." in body
     assert "secretvalue12345" not in caplog.text
+
+
+def test_server_memory_real_service_disabled_and_round_trip(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    memory_db = _memory_path(tmp_path)
+    monkeypatch.setenv("JARVIS_COMPANION_MEMORY_DB", str(memory_db))
+    disabled_config = _write_config(
+        tmp_path / "disabled.toml",
+        enabled=False,
+        memory=False,
+    )
+    with _server(
+        DashboardMemoryService(config_path=disabled_config)
+    ) as server:
+        status, _, body = _post_memory(
+            server,
+            "/api/companion/memory/list",
+            "companion-memory-list",
+            {},
+        )
+    assert status == 403
+    assert b"disabled" in body
+    assert not memory_db.exists()
+
+    config = _write_config(tmp_path / "enabled.toml")
+    with _server(DashboardMemoryService(config_path=config)) as server:
+        status, _, body = _post_memory(
+            server,
+            "/api/companion/memory/add",
+            "companion-memory-add",
+            {"content": "Lives in Lisbon", "tags": ["home"]},
+        )
+        assert status == 200
+        entry_id = json.loads(body)["memory"]["id"]
+
+        status, _, _ = _post_memory(
+            server,
+            "/api/companion/memory/add",
+            "companion-memory-add",
+            {"content": "Lives in Lisbon"},
+        )
+        assert status == 409
+
+        status, _, _ = _post_memory(
+            server,
+            "/api/companion/memory/add",
+            "companion-memory-add",
+            {"content": "   "},
+        )
+        assert status == 400
+
+        status, _, _ = _post_memory(
+            server,
+            "/api/companion/memory/delete",
+            "companion-memory-delete",
+            {"id": 999999},
+        )
+        assert status == 404
+
+        status, _, body = _post_memory(
+            server,
+            "/api/companion/memory/list",
+            "companion-memory-list",
+            {},
+        )
+        assert status == 200
+        listed = json.loads(body)
+        assert listed["total"] == 1
+        assert [item["id"] for item in listed["memories"]] == [entry_id]
+
+        status, _, body = _post_memory(
+            server,
+            "/api/companion/memory/delete",
+            "companion-memory-delete",
+            {"id": entry_id},
+        )
+        assert status == 200
+        assert json.loads(body) == {"deleted": True, "id": entry_id}
+
+        status, _, body = _post_memory(
+            server,
+            "/api/companion/memory/list",
+            "companion-memory-list",
+            {},
+        )
+        assert status == 200
+        assert json.loads(body)["total"] == 0

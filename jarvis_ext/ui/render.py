@@ -10,6 +10,12 @@ from typing import Any
 
 from jarvis_ext.analogs.types import ANALOG_FIELD_LABELS, AnalogReport
 from jarvis_ext.companion.approvals import CompanionStatus
+from jarvis_ext.companion.memory import (
+    MAX_CONTENT_CHARS,
+    MAX_TAG_CHARS,
+    MAX_TAGS,
+    MEMORY_KINDS,
+)
 from jarvis_ext.cot.types import CotContext
 from jarvis_ext.evidence.types import EvidenceManifest
 from jarvis_ext.explanations.types import ExplanationRecord
@@ -39,6 +45,7 @@ from jarvis_ext.specialists.types import (
     CONSENSUS_LABELS,
     MasterSynthesis,
 )
+from jarvis_ext.ui.memory import MEMORY_LIST_LIMIT
 from jarvis_ext.ui.types import DashboardData
 
 _BIAS_LABELS = {
@@ -1983,28 +1990,35 @@ def _companion_memory_panel(status: CompanionStatus | None) -> str:
         "Explicit add/delete only. Local unencrypted storage; content loads "
         "only when requested and is never part of the page or JSON."
     )
+    kind_options = "".join(
+        f'<option value="{_e(kind)}">{_e(kind)}</option>'
+        for kind in MEMORY_KINDS
+    )
+    tags_maxlength = MAX_TAGS * (MAX_TAG_CHARS + 2)
     body = (
         '<div class="memory-actions" data-memory>'
         '<div class="memory-add">'
         '<label class="qa-label" for="companion-memory-content">'
         "Add an explicit fact or preference</label>"
         '<textarea id="companion-memory-content" class="qa-input" '
-        'data-memory-content rows="3" maxlength="1000" '
+        f'data-memory-content data-memory-max-content="{MAX_CONTENT_CHARS}" '
+        f'rows="3" maxlength="{MAX_CONTENT_CHARS}" '
         'placeholder="Lives in Lisbon"></textarea>'
         '<div class="memory-fields">'
         '<div class="memory-field">'
         '<label class="qa-label" for="companion-memory-kind">Kind</label>'
         '<select id="companion-memory-kind" class="memory-select" '
         "data-memory-kind>"
-        '<option value="fact">fact</option>'
-        '<option value="preference">preference</option>'
+        f"{kind_options}"
         "</select>"
         "</div>"
         '<div class="memory-field memory-field-wide">'
         '<label class="qa-label" for="companion-memory-tags">'
         "Tags (comma-separated, optional)</label>"
         '<input id="companion-memory-tags" class="memory-input" '
-        'data-memory-tags type="text" maxlength="300" '
+        f'data-memory-tags data-memory-max-tags="{MAX_TAGS}" '
+        f'data-memory-max-tag-chars="{MAX_TAG_CHARS}" '
+        f'type="text" maxlength="{tags_maxlength}" '
         'placeholder="home, drinks">'
         "</div>"
         "</div>"
@@ -2012,15 +2026,15 @@ def _companion_memory_panel(status: CompanionStatus | None) -> str:
         '<button class="qa-submit" type="button" data-memory-add>'
         "Add memory</button>"
         '<span class="qa-count" data-memory-count aria-hidden="true">'
-        "0 / 1000</span>"
+        f"0 / {MAX_CONTENT_CHARS}</span>"
         "</div>"
         "</div>"
         '<div class="memory-browse">'
         '<div class="memory-browse-head">'
         '<button class="memory-secondary" type="button" data-memory-list>'
         "Show saved memories</button>"
-        '<span class="memory-hint">Newest 50 only; clear-all stays CLI-only.'
-        "</span>"
+        f'<span class="memory-hint">Newest {MEMORY_LIST_LIMIT} only; '
+        "clear-all stays CLI-only.</span>"
         "</div>"
         '<p class="qa-status" role="status" aria-live="polite" '
         "data-memory-status>"

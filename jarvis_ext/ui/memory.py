@@ -12,7 +12,6 @@ from jarvis_ext.companion import (
     CompanionMemoryConflictError,
     CompanionMemoryDisabledError,
     CompanionMemoryService,
-    CompanionMemoryStorageError,
     CompanionMemoryValidationError,
     MemoryEntry,
     load_companion_config,
@@ -95,14 +94,7 @@ class DashboardMemoryService:
             raise _translate(exc) from exc
 
     def delete(self, memory_id: int) -> int:
-        if (
-            isinstance(memory_id, bool)
-            or not isinstance(memory_id, int)
-            or memory_id < 1
-        ):
-            raise MemoryActionValidationError(
-                "memory_id must be a positive integer."
-            )
+        memory_id = validate_memory_id(memory_id)
         service = self._open()
         try:
             deleted = service.delete(memory_id)
@@ -142,6 +134,12 @@ class DashboardMemoryService:
             ) from exc
 
 
+def validate_memory_id(value: object) -> int:
+    if isinstance(value, bool) or not isinstance(value, int) or value < 1:
+        raise MemoryActionValidationError("id must be a positive integer.")
+    return value
+
+
 def _translate(exc: Exception) -> MemoryActionError:
     if isinstance(exc, CompanionMemoryDisabledError):
         return MemoryActionDisabledError(
@@ -151,10 +149,6 @@ def _translate(exc: Exception) -> MemoryActionError:
         return MemoryActionValidationError(str(exc))
     if isinstance(exc, CompanionMemoryConflictError):
         return MemoryActionConflictError(str(exc))
-    if isinstance(exc, CompanionMemoryStorageError):
-        return MemoryActionUnavailableError("Companion memory is unavailable.")
-    if isinstance(exc, CompanionError):
-        return MemoryActionUnavailableError("Companion memory is unavailable.")
     return MemoryActionUnavailableError("Companion memory is unavailable.")
 
 
@@ -170,4 +164,5 @@ __all__ = [
     "MemoryActionValidationError",
     "MemoryActions",
     "MemoryListResult",
+    "validate_memory_id",
 ]
