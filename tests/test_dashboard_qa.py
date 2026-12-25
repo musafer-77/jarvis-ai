@@ -1172,9 +1172,19 @@ def _drain_handler(headers: dict[str, str], body: bytes) -> Any:
     return handler
 
 
+def _assert_drained(handler: Any) -> None:
+    assert handler._body_consumed is True
+    assert handler.rfile.read() == b""
+    assert handler.connection.timeouts
+    assert all(
+        0 < timeout <= 0.1 for timeout in handler.connection.timeouts
+    )
+
+
 @pytest.mark.parametrize(
     "headers",
     [
+        {},
         {"Transfer-Encoding": "chunked"},
         {"Content-Length": "not-a-number"},
         {"Content-Length": str(MAX_BODY_BYTES + 1)},
@@ -1187,9 +1197,16 @@ def test_handler_drains_small_body_for_unusable_framing(
 
     handler._drain_pending_body()
 
-    assert handler._body_consumed is True
-    assert handler.rfile.read() == b""
-    assert handler.connection.timeouts
+    _assert_drained(handler)
+
+
+def test_handler_drains_small_body_for_duplicate_content_length() -> None:
+    handler = _drain_handler({"Content-Length": "16"}, b'{"question":"Hi"}')
+    handler.headers.add_header("Content-Length", "16")
+
+    handler._drain_pending_body()
+
+    _assert_drained(handler)
 
 
 def test_handler_bounds_drain_for_unusable_framing() -> None:
@@ -1201,6 +1218,69 @@ def test_handler_bounds_drain_for_unusable_framing() -> None:
     handler._drain_pending_body()
 
     assert handler.rfile.read() == b"x" * 17
+    assert handler.connection.timeouts
+    assert all(
+        0 < timeout <= 0.1 for timeout in handler.connection.timeouts
+    )
+
+
+def test_handler_stops_drain_at_deadline(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from jarvis_ext.ui import server as server_module
+
+    class _TrickleReader(io.BytesIO):
+        def __init__(self) -> None:
+            super().__init__(b"x" * 100)
+            self.read1_calls = 0
+
+        def read1(self, _size: int = -1) -> bytes:
+            self.read1_calls += 1
+            return super().read1(1)
+
+    reader = _TrickleReader()
+    handler = _drain_handler({"Transfer-Encoding": "chunked"}, b"")
+    handler.rfile = reader
+    times = iter([0.0, 0.04, 0.08, 0.12])
+    monkeypatch.setattr(
+        server_module.time,
+        "monotonic",
+        lambda: next(times),
+    )
+
+    handler._drain_pending_body()
+
+    assert reader.read1_calls == 2
+    assert reader.read() == b"x" * 98
+    assert handler.connection.timeouts == pytest.approx([0.06, 0.02])
+
+
+class _FailingReader:
+    def __init__(self, error: OSError) -> None:
+        self.error = error
+        self.read1_calls = 0
+
+    def read(self, size: int = -1) -> bytes:
+        return self.read1(size)
+
+    def read1(self, _size: int = -1) -> bytes:
+        self.read1_calls += 1
+        raise self.error
+
+
+@pytest.mark.parametrize(
+    "error",
+    [TimeoutError("timed out"), OSError("closed")],
+)
+def test_handler_ignores_drain_read_errors(error: OSError) -> None:
+    handler = _drain_handler({"Transfer-Encoding": "chunked"}, b"")
+    reader = _FailingReader(error)
+    handler.rfile = reader
+
+    handler._drain_pending_body()
+
+    assert handler._body_consumed is True
+    assert reader.read1_calls == 1
     assert handler.connection.timeouts
 
 
