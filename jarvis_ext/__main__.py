@@ -1983,7 +1983,10 @@ def _cmd_dashboard(args: argparse.Namespace) -> int:
         print(f"error: {exc}", file=sys.stderr)
         return 1
     print(f"JARVIS dashboard: {server.url}")
-    print("Read-only local UI. Press Ctrl+C to stop.")
+    print(
+        "Local dashboard (GET panels read-only; guarded POST actions). "
+        "Press Ctrl+C to stop."
+    )
     try:
         server.serve_forever()
     except KeyboardInterrupt:
@@ -2949,7 +2952,7 @@ def main(argv: list[str] | None = None) -> int:
     monitor_status.set_defaults(func=_cmd_monitor_status)
 
     dashboard = sub.add_parser(
-        "dashboard", help="Serve the read-only local dashboard"
+        "dashboard", help="Serve the local dashboard"
     )
     dashboard.add_argument("--host", default="127.0.0.1")
     dashboard.add_argument("--port", type=int, default=8765)

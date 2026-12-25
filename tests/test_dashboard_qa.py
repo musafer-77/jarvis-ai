@@ -1410,7 +1410,8 @@ def test_dashboard_assets_wire_guarded_same_origin_qa() -> None:
     assert "textContent" in script
     assert "innerHTML" not in script
     assert "setupQa" in script
-    assert "setupAutoRefresh(qaPaused)" in script
+    assert "const qaPaused = setupQa();" in script
+    assert "setupAutoRefresh(shouldPause)" in script
     assert "hasAnswer" in script
     assert ".qa-answer" in styles
     assert ".qa-meta" in styles

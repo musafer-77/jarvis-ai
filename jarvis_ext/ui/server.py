@@ -18,6 +18,16 @@ from jarvis_ext.security import (
     validate_dashboard_request,
 )
 from jarvis_ext.ui.data import load_dashboard
+from jarvis_ext.ui.memory import (
+    MAX_MEMORY_BODY_BYTES,
+    DashboardMemoryService,
+    MemoryActionConflictError,
+    MemoryActionDisabledError,
+    MemoryActionNotFoundError,
+    MemoryActionUnavailableError,
+    MemoryActionValidationError,
+    MemoryActions,
+)
 from jarvis_ext.ui.qa import (
     MAX_BODY_BYTES,
     MAX_QUESTION_CHARS,
@@ -35,6 +45,15 @@ _CSS_PATH = Path(__file__).with_name("static") / "dashboard.css"
 _JS_PATH = Path(__file__).with_name("static") / "dashboard.js"
 _CACHE_SECONDS = 20.0
 _LOGGER = logging.getLogger(__name__)
+_POST_ONLY_PATHS = frozenset(
+    {
+        "/api/qa",
+        "/api/companion/memory/add",
+        "/api/companion/memory/delete",
+        "/api/companion/memory/list",
+    }
+)
+
 
 
 class DashboardServer:
@@ -46,6 +65,7 @@ class DashboardServer:
         refresh_seconds: float = _CACHE_SECONDS,
         loader: Callable[[], DashboardData] = load_dashboard,
         qa: QaService | None = None,
+        memory: MemoryActions | None = None,
     ) -> None:
         if host == "localhost":
             bind_host = "127.0.0.1"
@@ -78,6 +98,7 @@ class DashboardServer:
         self.refresh_seconds = float(refresh_seconds)
         self._loader = loader
         self._qa = qa
+        self._memory = memory
         self._httpd: ThreadingHTTPServer | None = None
         self._thread: threading.Thread | None = None
         self._lock = threading.Lock()
@@ -124,6 +145,12 @@ class DashboardServer:
             if self._qa is None:
                 self._qa = SnapshotQaService()
             return self._qa
+
+    def memory_service(self) -> MemoryActions:
+        with self._lock:
+            if self._memory is None:
+                self._memory = DashboardMemoryService()
+            return self._memory
 
     def bind(self) -> DashboardServer:
         if self._httpd is None:
@@ -209,7 +236,7 @@ class _DashboardHandler(BaseHTTPRequestHandler):
                 b'{"status":"ok"}',
                 cache="no-store",
             )
-        elif path == "/api/qa":
+        elif path in _POST_ONLY_PATHS:
             self._send_method_not_allowed()
         else:
             self._send_not_found()
@@ -227,61 +254,26 @@ class _DashboardHandler(BaseHTTPRequestHandler):
         except HostGuardError:
             self._send_problem(403, "Forbidden.")
             return
-        if urlsplit(self.path).path != "/api/qa":
+        path = urlsplit(self.path).path
+        if path == "/api/qa":
+            self._handle_qa_post(dashboard)
+        elif path == "/api/companion/memory/add":
+            self._handle_memory_add_post(dashboard)
+        elif path == "/api/companion/memory/delete":
+            self._handle_memory_delete_post(dashboard)
+        elif path == "/api/companion/memory/list":
+            self._handle_memory_list_post(dashboard)
+        else:
             self._send_not_found()
-            return
-        if self.headers.get("X-JARVIS-Request") != "qa":
-            self._send_problem(403, "Forbidden.")
-            return
-        if not _valid_json_content_type(
-            self.headers.get("Content-Type")
-        ):
-            self._send_problem(
-                415,
-                "Content-Type must be application/json.",
-            )
-            return
-        if self.headers.get("Transfer-Encoding") is not None:
-            self._send_problem(400, "Transfer-Encoding is not allowed.")
-            return
-        if self.headers.get("Content-Encoding") is not None:
-            self._send_problem(415, "Content-Encoding is not supported.")
-            return
-        length = _content_length(self.headers)
-        if length is None:
-            self._send_problem(400, "Content-Length is required.")
-            return
-        if length > MAX_BODY_BYTES:
-            self._send_problem(413, "Question request is too large.")
-            return
-        try:
-            body = self.rfile.read(length)
-        except OSError:
-            self._send_problem(
-                400,
-                "Question request could not be read.",
-            )
-            return
-        self._body_consumed = True
-        if len(body) != length:
-            self._send_problem(
-                400,
-                "Question request could not be read.",
-            )
-            return
-        try:
-            payload = json.loads(body.decode("utf-8"))
-        except (UnicodeDecodeError, ValueError):
-            self._send_problem(
-                400,
-                "Request body must be valid UTF-8 JSON.",
-            )
-            return
-        if not isinstance(payload, dict):
-            self._send_problem(
-                400,
-                "Request body must be a JSON object.",
-            )
+
+    def _handle_qa_post(self, dashboard: DashboardServer) -> None:
+        payload = self._read_post_json(
+            marker="qa",
+            max_body=MAX_BODY_BYTES,
+            too_large_message="Question request is too large.",
+            read_error_message="Question request could not be read.",
+        )
+        if payload is None:
             return
         if set(payload) != {"question"}:
             self._send_problem(
@@ -320,17 +312,200 @@ class _DashboardHandler(BaseHTTPRequestHandler):
             _LOGGER.error("snapshot Q&A failed")
             self._send_problem(503, "Snapshot Q&A is unavailable.")
             return
-        response = json.dumps(
-            answer.to_dict(),
-            ensure_ascii=False,
-            separators=(",", ":"),
-        ).encode("utf-8")
-        self._send_bytes(
-            200,
-            "application/json; charset=utf-8",
-            response,
-            cache="no-store",
+        self._send_json_payload(answer.to_dict())
+
+    def _handle_memory_add_post(self, dashboard: DashboardServer) -> None:
+        payload = self._read_post_json(
+            marker="companion-memory-add",
+            max_body=MAX_MEMORY_BODY_BYTES,
+            too_large_message="Companion memory request is too large.",
+            read_error_message=(
+                "Companion memory request could not be read."
+            ),
         )
+        if payload is None:
+            return
+        if "content" not in payload or not set(payload) <= {
+            "content",
+            "kind",
+            "tags",
+        }:
+            self._send_problem(
+                400,
+                'Request body must contain "content" and only optionally '
+                '"kind" and "tags".',
+            )
+            return
+        content = payload.get("content")
+        if not isinstance(content, str):
+            self._send_problem(400, "content must be text.")
+            return
+        kind = payload.get("kind", "fact")
+        if not isinstance(kind, str):
+            self._send_problem(400, "kind must be text.")
+            return
+        raw_tags = payload.get("tags", [])
+        if not isinstance(raw_tags, list) or any(
+            not isinstance(tag, str) for tag in raw_tags
+        ):
+            self._send_problem(400, "tags must be a list of text.")
+            return
+        tags = tuple(raw_tags)
+
+        def add_memory() -> dict[str, object]:
+            entry = dashboard.memory_service().add(
+                content,
+                kind=kind,
+                tags=tags,
+            )
+            return {"memory": entry.to_dict()}
+
+        self._send_memory_result(add_memory)
+
+    def _handle_memory_delete_post(
+        self,
+        dashboard: DashboardServer,
+    ) -> None:
+        payload = self._read_post_json(
+            marker="companion-memory-delete",
+            max_body=MAX_MEMORY_BODY_BYTES,
+            too_large_message="Companion memory request is too large.",
+            read_error_message=(
+                "Companion memory request could not be read."
+            ),
+        )
+        if payload is None:
+            return
+        if set(payload) != {"id"}:
+            self._send_problem(
+                400,
+                'Request body must contain only "id".',
+            )
+            return
+        memory_id = payload.get("id")
+        if (
+            isinstance(memory_id, bool)
+            or not isinstance(memory_id, int)
+            or memory_id < 1
+        ):
+            self._send_problem(
+                400,
+                "id must be a positive integer.",
+            )
+            return
+
+        def delete_memory() -> dict[str, object]:
+            deleted_id = dashboard.memory_service().delete(memory_id)
+            return {"deleted": True, "id": deleted_id}
+
+        self._send_memory_result(delete_memory)
+
+    def _handle_memory_list_post(self, dashboard: DashboardServer) -> None:
+        payload = self._read_post_json(
+            marker="companion-memory-list",
+            max_body=MAX_MEMORY_BODY_BYTES,
+            too_large_message="Companion memory request is too large.",
+            read_error_message=(
+                "Companion memory request could not be read."
+            ),
+        )
+        if payload is None:
+            return
+        if payload:
+            self._send_problem(
+                400,
+                "Request body must be an empty JSON object.",
+            )
+            return
+
+        def list_memories() -> dict[str, object]:
+            return dashboard.memory_service().list().to_dict()
+
+        self._send_memory_result(list_memories)
+
+    def _read_post_json(
+        self,
+        *,
+        marker: str,
+        max_body: int,
+        too_large_message: str,
+        read_error_message: str,
+    ) -> dict[str, object] | None:
+        if self.headers.get("X-JARVIS-Request") != marker:
+            self._send_problem(403, "Forbidden.")
+            return None
+        if not _valid_json_content_type(
+            self.headers.get("Content-Type")
+        ):
+            self._send_problem(
+                415,
+                "Content-Type must be application/json.",
+            )
+            return None
+        if self.headers.get("Transfer-Encoding") is not None:
+            self._send_problem(400, "Transfer-Encoding is not allowed.")
+            return None
+        if self.headers.get("Content-Encoding") is not None:
+            self._send_problem(415, "Content-Encoding is not supported.")
+            return None
+        length = _content_length(self.headers)
+        if length is None:
+            self._send_problem(400, "Content-Length is required.")
+            return None
+        if length > max_body:
+            self._send_problem(413, too_large_message)
+            return None
+        try:
+            body = self.rfile.read(length)
+        except OSError:
+            self._send_problem(400, read_error_message)
+            return None
+        self._body_consumed = True
+        if len(body) != length:
+            self._send_problem(400, read_error_message)
+            return None
+        try:
+            payload = json.loads(body.decode("utf-8"))
+        except (UnicodeDecodeError, ValueError):
+            self._send_problem(
+                400,
+                "Request body must be valid UTF-8 JSON.",
+            )
+            return None
+        if not isinstance(payload, dict):
+            self._send_problem(
+                400,
+                "Request body must be a JSON object.",
+            )
+            return None
+        return payload
+
+    def _send_memory_result(
+        self,
+        action: Callable[[], dict[str, object]],
+    ) -> None:
+        try:
+            payload = action()
+        except MemoryActionDisabledError as exc:
+            self._send_problem(403, str(exc))
+            return
+        except MemoryActionValidationError as exc:
+            self._send_problem(400, str(exc))
+            return
+        except MemoryActionConflictError as exc:
+            self._send_problem(409, str(exc))
+            return
+        except MemoryActionNotFoundError as exc:
+            self._send_problem(404, str(exc))
+            return
+        except MemoryActionUnavailableError:
+            self._send_problem(503, "Companion memory is unavailable.")
+            return
+        except Exception:
+            _LOGGER.error("companion memory action failed")
+            self._send_problem(503, "Companion memory is unavailable.")
+            return
+        self._send_json_payload(payload)
 
     def _send_dashboard(self, snapshot_window: int | None) -> None:
         try:
@@ -362,6 +537,9 @@ class _DashboardHandler(BaseHTTPRequestHandler):
             _LOGGER.exception("dashboard JSON failed")
             self._send_problem(503, "Dashboard data is unavailable.")
             return
+        self._send_json_payload(payload)
+
+    def _send_json_payload(self, payload: dict[str, object]) -> None:
         body = json.dumps(
             payload,
             ensure_ascii=False,

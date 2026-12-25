@@ -15,7 +15,13 @@ from typing import Callable, Literal, TypeVar
 from jarvis_ext import db
 from jarvis_ext.companion.approvals import default_companion_path
 from jarvis_ext.companion.config import CompanionConfig
-from jarvis_ext.companion.errors import CompanionError
+from jarvis_ext.companion.errors import (
+    CompanionError,
+    CompanionMemoryConflictError,
+    CompanionMemoryDisabledError,
+    CompanionMemoryStorageError,
+    CompanionMemoryValidationError,
+)
 from jarvis_ext.companion.paths import (
     resolve_local_db_path,
     validate_db_path,
@@ -137,7 +143,7 @@ class _MemoryStore:
                 ).fetchone()[0]
             )
             if count >= MAX_ENTRIES:
-                raise CompanionError(
+                raise CompanionMemoryConflictError(
                     f"companion memory limit of {MAX_ENTRIES} entries reached."
                 )
             duplicate = conn.execute(
@@ -146,7 +152,7 @@ class _MemoryStore:
                 (MEMORY_NAMESPACE, kind, content_hash),
             ).fetchone()
             if duplicate is not None:
-                raise CompanionError("companion memory already exists.")
+                raise CompanionMemoryConflictError("companion memory already exists.")
             cursor = conn.execute(
                 "INSERT INTO memories ("
                 "namespace, kind, content, search_text, content_hash, "
@@ -175,7 +181,7 @@ class _MemoryStore:
                 (memory_id,),
             ).fetchone()
             if row is None:
-                raise CompanionError("companion memory could not be created.")
+                raise CompanionMemoryStorageError("companion memory could not be created.")
             return _row_to_memory(row)
 
         return self._write(operation)
@@ -327,12 +333,12 @@ class _MemoryStore:
         except CompanionError:
             raise
         except db.DatabaseBusy as exc:
-            raise CompanionError(
+            raise CompanionMemoryStorageError(
                 "companion memory database write lock was not released "
                 "after retries."
             ) from exc
         except (db.DatabaseOpenError, sqlite3.Error) as exc:
-            raise CompanionError(
+            raise CompanionMemoryStorageError(
                 "companion memory database write failed."
             ) from exc
 
@@ -352,11 +358,11 @@ class _MemoryStore:
         except sqlite3.OperationalError as exc:
             if "no such table" in str(exc).lower():
                 return []
-            raise CompanionError(
+            raise CompanionMemoryStorageError(
                 "companion memory database read failed."
             ) from exc
         except (db.DatabaseOpenError, sqlite3.Error) as exc:
-            raise CompanionError(
+            raise CompanionMemoryStorageError(
                 "companion memory database read failed."
             ) from exc
 
@@ -471,7 +477,7 @@ class CompanionMemoryService:
 
     def _require_enabled(self) -> None:
         if not (self.config.enabled and self.config.memory):
-            raise CompanionError(
+            raise CompanionMemoryDisabledError(
                 "companion memory is disabled; set [companion] enabled=true "
                 "and memory=true."
             )
@@ -509,9 +515,9 @@ def _fold(value: str) -> str:
 def _clean_content(content: str) -> str:
     cleaned = redact_text(content, limit=None)
     if not cleaned:
-        raise CompanionError("companion memory content must not be empty.")
+        raise CompanionMemoryValidationError("companion memory content must not be empty.")
     if len(cleaned) > MAX_CONTENT_CHARS:
-        raise CompanionError(
+        raise CompanionMemoryValidationError(
             "companion memory content exceeds "
             f"{MAX_CONTENT_CHARS} characters."
         )
@@ -523,7 +529,7 @@ def _clean_tags(tags: Iterable[str]) -> tuple[str, ...]:
         raise ValueError("companion memory tags must be an iterable.")
     raw_tags = tuple(tags)
     if len(raw_tags) > MAX_TAGS:
-        raise CompanionError(
+        raise CompanionMemoryValidationError(
             f"companion memory accepts at most {MAX_TAGS} tags."
         )
     cleaned: dict[str, str] = {}
@@ -534,7 +540,7 @@ def _clean_tags(tags: Iterable[str]) -> tuple[str, ...]:
         if not tag:
             raise ValueError("companion memory tag must not be empty.")
         if len(tag) > MAX_TAG_CHARS:
-            raise CompanionError(
+            raise CompanionMemoryValidationError(
                 "companion memory tag exceeds "
                 f"{MAX_TAG_CHARS} characters."
             )
@@ -551,7 +557,7 @@ def _query_tokens(query: str) -> tuple[str, ...]:
     if not normalized:
         raise ValueError("companion memory query must not be empty.")
     if len(normalized) > MAX_QUERY_CHARS:
-        raise CompanionError(
+        raise CompanionMemoryValidationError(
             "companion memory query exceeds "
             f"{MAX_QUERY_CHARS} characters."
         )
@@ -560,7 +566,7 @@ def _query_tokens(query: str) -> tuple[str, ...]:
         if token not in tokens:
             tokens.append(token)
     if len(tokens) > MAX_QUERY_TOKENS:
-        raise CompanionError(
+        raise CompanionMemoryValidationError(
             "companion memory query accepts at most "
             f"{MAX_QUERY_TOKENS} distinct terms."
         )
@@ -605,7 +611,7 @@ def _ensure_schema(conn: sqlite3.Connection) -> None:
 def _check_schema_version(conn: sqlite3.Connection) -> None:
     version = int(conn.execute("PRAGMA user_version").fetchone()[0])
     if version not in (0, MEMORY_SCHEMA_VERSION):
-        raise CompanionError(
+        raise CompanionMemoryStorageError(
             "companion memory database schema version "
             f"{version} is not supported."
         )
@@ -635,19 +641,19 @@ def _row_to_memory(row: sqlite3.Row) -> MemoryEntry:
     try:
         raw_tags = json.loads(row["tags_json"])
     except (TypeError, ValueError) as exc:
-        raise CompanionError(
+        raise CompanionMemoryStorageError(
             "stored companion memory is invalid."
         ) from exc
     if not isinstance(raw_tags, list) or not all(
         isinstance(tag, str) for tag in raw_tags
     ):
-        raise CompanionError("stored companion memory is invalid.")
+        raise CompanionMemoryStorageError("stored companion memory is invalid.")
     kind = str(row["kind"])
     if kind not in MEMORY_KINDS:
-        raise CompanionError("stored companion memory is invalid.")
+        raise CompanionMemoryStorageError("stored companion memory is invalid.")
     namespace = str(row["namespace"])
     if namespace != MEMORY_NAMESPACE:
-        raise CompanionError("stored companion memory is invalid.")
+        raise CompanionMemoryStorageError("stored companion memory is invalid.")
     return MemoryEntry(
         id=int(row["id"]),
         namespace=namespace,

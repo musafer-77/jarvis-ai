@@ -873,6 +873,395 @@
       hasAnswer;
   }
 
+  function setupMemoryActions() {
+    const panel = document.querySelector("[data-memory]");
+    if (!panel) {
+      return () => false;
+    }
+    const content = panel.querySelector("[data-memory-content]");
+    const kind = panel.querySelector("[data-memory-kind]");
+    const tags = panel.querySelector("[data-memory-tags]");
+    const addButton = panel.querySelector("[data-memory-add]");
+    const count = panel.querySelector("[data-memory-count]");
+    const listButton = panel.querySelector("[data-memory-list]");
+    const status = panel.querySelector("[data-memory-status]");
+    const entries = panel.querySelector("[data-memory-entries]");
+    if (
+      !content ||
+      !kind ||
+      !tags ||
+      !addButton ||
+      !count ||
+      !listButton ||
+      !status ||
+      !entries
+    ) {
+      return () => false;
+    }
+    let busy = false;
+    let loaded = false;
+
+    const updateCount = () => {
+      count.textContent = content.value.length + " / 1000";
+    };
+    const setStatus = (message, state) => {
+      qaStatus(status, message, state);
+    };
+    const setBusy = (value) => {
+      busy = value;
+      content.disabled = value;
+      kind.disabled = value;
+      tags.disabled = value;
+      addButton.disabled = value;
+      listButton.disabled = value;
+      if (value) {
+        panel.setAttribute("aria-busy", "true");
+      } else {
+        panel.removeAttribute("aria-busy");
+      }
+    };
+    const parseTags = () => {
+      const raw = tags.value
+        .split(",")
+        .map((tag) => tag.trim())
+        .filter(Boolean);
+      if (raw.length > 8) {
+        return { error: "Use at most 8 tags." };
+      }
+      if (raw.some((tag) => tag.length > 32)) {
+        return { error: "Keep each tag to 32 characters or fewer." };
+      }
+      return { tags: raw };
+    };
+    const failureMessage = (error) => {
+      if (error && error.name === "AbortError") {
+        return "The dashboard request timed out. Try again.";
+      }
+      if (
+        error &&
+        error.dashboardMessage &&
+        typeof error.message === "string"
+      ) {
+        return error.message;
+      }
+      return "Could not reach the local dashboard. Try again.";
+    };
+    const memoryRequest = async (path, marker, payload) => {
+      const controller = new AbortController();
+      const timer = window.setTimeout(() => controller.abort(), 10000);
+      try {
+        const response = await fetch(path, {
+          method: "POST",
+          mode: "same-origin",
+          credentials: "same-origin",
+          cache: "no-store",
+          headers: {
+            Accept: "application/json",
+            "Content-Type": "application/json",
+            "X-JARVIS-Request": marker,
+          },
+          body: JSON.stringify(payload),
+          signal: controller.signal,
+        });
+        const raw = await response.text();
+        let parsed = null;
+        try {
+          parsed = raw ? JSON.parse(raw) : null;
+        } catch (error) {
+          parsed = null;
+        }
+        if (!response.ok) {
+          const message =
+            typeof raw === "string" && raw.trim()
+              ? raw.trim().slice(0, 300)
+              : "Companion memory request failed.";
+          const failure = new Error(message);
+          failure.dashboardMessage = true;
+          throw failure;
+        }
+        if (
+          !parsed ||
+          typeof parsed !== "object" ||
+          Array.isArray(parsed)
+        ) {
+          const failure = new Error(
+            "The dashboard returned an unreadable memory response."
+          );
+          failure.dashboardMessage = true;
+          throw failure;
+        }
+        return parsed;
+      } finally {
+        window.clearTimeout(timer);
+      }
+    };
+    const renderEntries = (payload) => {
+      const memories = Array.isArray(payload.memories)
+        ? payload.memories
+        : [];
+      entries.replaceChildren();
+      const list = document.createElement("ul");
+      list.className = "memory-list";
+      let shown = 0;
+      memories.forEach((entry) => {
+        if (
+          !entry ||
+          typeof entry !== "object" ||
+          !Number.isInteger(entry.id) ||
+          entry.id < 1 ||
+          typeof entry.content !== "string"
+        ) {
+          return;
+        }
+        const item = document.createElement("li");
+        item.className = "memory-entry";
+        const head = document.createElement("div");
+        head.className = "memory-entry-head";
+        const title = document.createElement("strong");
+        title.textContent =
+          "#" + String(entry.id) + " " + String(entry.kind || "fact");
+        const created = document.createElement("span");
+        created.className = "memory-created";
+        created.textContent =
+          typeof entry.created_at === "string" ? entry.created_at : "";
+        const remove = document.createElement("button");
+        remove.type = "button";
+        remove.className = "memory-delete";
+        remove.dataset.memoryDeleteId = String(entry.id);
+        remove.textContent = "Delete";
+        head.append(title, created, remove);
+        item.appendChild(head);
+        const tagValues = Array.isArray(entry.tags)
+          ? entry.tags.filter(
+              (tag) => typeof tag === "string" && tag.trim()
+            )
+          : [];
+        if (tagValues.length) {
+          const tagLine = document.createElement("p");
+          tagLine.className = "memory-tags";
+          tagLine.textContent = "tags: " + tagValues.join(", ");
+          item.appendChild(tagLine);
+        }
+        const text = document.createElement("p");
+        text.className = "memory-content";
+        text.textContent = entry.content;
+        item.appendChild(text);
+        list.appendChild(item);
+        shown += 1;
+      });
+      if (shown) {
+        entries.appendChild(list);
+      } else {
+        const empty = document.createElement("p");
+        empty.className = "empty";
+        empty.textContent = "No companion memories saved.";
+        entries.appendChild(empty);
+      }
+      entries.hidden = false;
+      const total =
+        Number.isInteger(payload.total) && payload.total >= 0
+          ? payload.total
+          : shown;
+      return { shown, total };
+    };
+    const fetchEntries = async () => {
+      const payload = await memoryRequest(
+        "/api/companion/memory/list",
+        "companion-memory-list",
+        {}
+      );
+      const info = renderEntries(payload);
+      loaded = true;
+      return info;
+    };
+    const addMemory = async () => {
+      if (busy) {
+        return;
+      }
+      const text = content.value.trim();
+      if (!text) {
+        setStatus("Enter memory content first.", "warning");
+        content.focus();
+        return;
+      }
+      if (text.length > 1000) {
+        setStatus("Keep memory content to 1000 characters or fewer.", "warning");
+        content.focus();
+        return;
+      }
+      const parsedTags = parseTags();
+      if (parsedTags.error) {
+        setStatus(parsedTags.error, "warning");
+        tags.focus();
+        return;
+      }
+      setBusy(true);
+      setStatus("Adding companion memory...", "neutral");
+      try {
+        const payload = { content: text, kind: kind.value };
+        if (parsedTags.tags.length) {
+          payload.tags = parsedTags.tags;
+        }
+        const result = await memoryRequest(
+          "/api/companion/memory/add",
+          "companion-memory-add",
+          payload
+        );
+        const entry =
+          result.memory && typeof result.memory === "object"
+            ? result.memory
+            : null;
+        const entryId =
+          entry && Number.isInteger(entry.id) ? entry.id : null;
+        content.value = "";
+        tags.value = "";
+        updateCount();
+        if (loaded) {
+          try {
+            await fetchEntries();
+          } catch (error) {
+            loaded = false;
+            entries.replaceChildren();
+            entries.hidden = true;
+          }
+        }
+        setStatus(
+          entryId !== null
+            ? "Added companion memory #" + String(entryId) + "."
+            : "Added companion memory.",
+          "positive"
+        );
+      } catch (error) {
+        setStatus(failureMessage(error), "negative");
+      } finally {
+        setBusy(false);
+      }
+    };
+    const loadMemories = async () => {
+      if (busy) {
+        return;
+      }
+      setBusy(true);
+      setStatus("Loading saved companion memories...", "neutral");
+      try {
+        const info = await fetchEntries();
+        if (info.shown === 0 && info.total === 0) {
+          setStatus("No companion memories are saved.", "neutral");
+        } else if (info.total > info.shown) {
+          setStatus(
+            "Showing the newest " +
+              String(info.shown) +
+              " of " +
+              String(info.total) +
+              " memories.",
+            "neutral"
+          );
+        } else {
+          setStatus(
+            "Showing " + String(info.shown) + " saved memories.",
+            "positive"
+          );
+        }
+      } catch (error) {
+        setStatus(failureMessage(error), "negative");
+      } finally {
+        setBusy(false);
+      }
+    };
+    const deleteMemory = async (id) => {
+      if (busy) {
+        return;
+      }
+      setBusy(true);
+      setStatus("Deleting companion memory #" + String(id) + "...", "neutral");
+      try {
+        await memoryRequest(
+          "/api/companion/memory/delete",
+          "companion-memory-delete",
+          { id }
+        );
+        try {
+          const info = await fetchEntries();
+          setStatus(
+            "Deleted companion memory #" +
+              String(id) +
+              ". Showing " +
+              String(info.shown) +
+              " of " +
+              String(info.total) +
+              ".",
+            "positive"
+          );
+        } catch (error) {
+          loaded = false;
+          entries.replaceChildren();
+          entries.hidden = true;
+          setStatus(
+            "Deleted companion memory #" + String(id) + ". Reload to refresh the list.",
+            "positive"
+          );
+        }
+      } catch (error) {
+        setStatus(failureMessage(error), "negative");
+      } finally {
+        setBusy(false);
+      }
+    };
+
+    entries.addEventListener("click", (event) => {
+      const target = event.target;
+      if (!(target instanceof Element)) {
+        return;
+      }
+      const button = target.closest("button[data-memory-delete-id]");
+      if (!button || busy) {
+        return;
+      }
+      const id = Number(button.dataset.memoryDeleteId);
+      if (!Number.isInteger(id) || id < 1) {
+        return;
+      }
+      if (button.dataset.confirm !== "yes") {
+        entries
+          .querySelectorAll("button[data-memory-delete-id]")
+          .forEach((other) => {
+            if (other !== button) {
+              other.dataset.confirm = "";
+              other.textContent = "Delete";
+            }
+          });
+        button.dataset.confirm = "yes";
+        button.textContent = "Confirm delete";
+        setStatus(
+          "Click Confirm delete to remove memory #" + String(id) + ".",
+          "warning"
+        );
+        return;
+      }
+      void deleteMemory(id);
+    });
+    content.addEventListener("input", updateCount);
+    content.addEventListener("keydown", (event) => {
+      if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) {
+        event.preventDefault();
+        void addMemory();
+      }
+    });
+    addButton.addEventListener("click", () => {
+      void addMemory();
+    });
+    listButton.addEventListener("click", () => {
+      void loadMemories();
+    });
+    updateCount();
+    setBusy(false);
+    return () =>
+      busy ||
+      content.value.trim().length > 0 ||
+      tags.value.trim().length > 0 ||
+      loaded;
+  }
+
   function setupAutoRefresh(shouldPause) {
     const interval = 60 * 1000;
     let lastActive = Date.now();
@@ -901,7 +1290,9 @@
 
   function start() {
     const qaPaused = setupQa();
-    setupAutoRefresh(qaPaused);
+    const memoryPaused = setupMemoryActions();
+    const shouldPause = () => qaPaused() || memoryPaused();
+    setupAutoRefresh(shouldPause);
     document.querySelectorAll(".chart-frame[data-chart-points]").forEach((frame) => {
       let raw;
       try {

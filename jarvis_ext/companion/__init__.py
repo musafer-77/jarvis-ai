@@ -25,6 +25,13 @@ from jarvis_ext.companion.config import (
     TTS_ENGINES,
     load_companion_config,
 )
+from jarvis_ext.companion.errors import (
+    CompanionMemoryConflictError,
+    CompanionMemoryDisabledError,
+    CompanionMemoryError,
+    CompanionMemoryStorageError,
+    CompanionMemoryValidationError,
+)
 from jarvis_ext.companion.context import (
     MAX_CONTEXT_CHARS,
     MAX_CONTEXT_ENTRIES,
@@ -127,7 +134,12 @@ __all__ = [
     "COMPANION_TRANSCRIPT_DB_FILENAME",
     "CompanionConfig",
     "CompanionError",
+    "CompanionMemoryConflictError",
+    "CompanionMemoryDisabledError",
+    "CompanionMemoryError",
     "CompanionMemoryService",
+    "CompanionMemoryStorageError",
+    "CompanionMemoryValidationError",
     "CompanionPolicy",
     "CompanionService",
     "CompanionStatus",

@@ -226,6 +226,7 @@ def render_dashboard(
     parts.append(
         '<div class="columns columns-wide">'
         + _companion_panel(data.companion)
+        + _companion_memory_panel(data.companion)
         + "</div>"
     )
     parts.append(
@@ -247,7 +248,9 @@ def render_dashboard(
             "<p>Local data dashboard. Data comes from local snapshot, COT "
             "cache, intel cache, companion state, alert, monitor, and log "
             "state. The Ask panel calls the local model on demand; the "
-            "dashboard fetches no market data and saves no answers.</p>",
+            "dashboard fetches no market data and saves no answers. When "
+            "companion memory is enabled, its panel adds or deletes explicit "
+            "memories in the local companion database only.</p>",
             "</footer>",
             "</main>",
             "</body>",
@@ -1903,7 +1906,7 @@ def _convergence_panel(report: ConvergenceReport | None) -> str:
 def _companion_panel(status: CompanionStatus | None) -> str:
     subtitle = (
         "Read-only companion flags and local counts; "
-        "no memory or transcript contents or actions here."
+        "no memory or transcript content in this panel."
     )
     if status is None:
         return _panel(
@@ -1970,6 +1973,67 @@ def _companion_panel(status: CompanionStatus | None) -> str:
         "Companion",
         flags + databases + counts,
         subtitle,
+    )
+
+
+def _companion_memory_panel(status: CompanionStatus | None) -> str:
+    if status is None or not status.memory:
+        return ""
+    subtitle = (
+        "Explicit add/delete only. Local unencrypted storage; content loads "
+        "only when requested and is never part of the page or JSON."
+    )
+    body = (
+        '<div class="memory-actions" data-memory>'
+        '<div class="memory-add">'
+        '<label class="qa-label" for="companion-memory-content">'
+        "Add an explicit fact or preference</label>"
+        '<textarea id="companion-memory-content" class="qa-input" '
+        'data-memory-content rows="3" maxlength="1000" '
+        'placeholder="Lives in Lisbon"></textarea>'
+        '<div class="memory-fields">'
+        '<div class="memory-field">'
+        '<label class="qa-label" for="companion-memory-kind">Kind</label>'
+        '<select id="companion-memory-kind" class="memory-select" '
+        "data-memory-kind>"
+        '<option value="fact">fact</option>'
+        '<option value="preference">preference</option>'
+        "</select>"
+        "</div>"
+        '<div class="memory-field memory-field-wide">'
+        '<label class="qa-label" for="companion-memory-tags">'
+        "Tags (comma-separated, optional)</label>"
+        '<input id="companion-memory-tags" class="memory-input" '
+        'data-memory-tags type="text" maxlength="300" '
+        'placeholder="home, drinks">'
+        "</div>"
+        "</div>"
+        '<div class="qa-actions">'
+        '<button class="qa-submit" type="button" data-memory-add>'
+        "Add memory</button>"
+        '<span class="qa-count" data-memory-count aria-hidden="true">'
+        "0 / 1000</span>"
+        "</div>"
+        "</div>"
+        '<div class="memory-browse">'
+        '<div class="memory-browse-head">'
+        '<button class="memory-secondary" type="button" data-memory-list>'
+        "Show saved memories</button>"
+        '<span class="memory-hint">Newest 50 only; clear-all stays CLI-only.'
+        "</span>"
+        "</div>"
+        '<p class="qa-status" role="status" aria-live="polite" '
+        "data-memory-status>"
+        "Memory content is fetched only when you request it.</p>"
+        '<div class="memory-entries" data-memory-entries hidden></div>'
+        "</div>"
+        "</div>"
+    )
+    return _panel(
+        "Companion memory",
+        body,
+        subtitle,
+        panel_id="companion-memory",
     )
 
 
