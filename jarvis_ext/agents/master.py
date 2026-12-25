@@ -8,7 +8,7 @@ from openjarvis.agents._stubs import AgentContext, AgentResult
 from openjarvis.core.registry import AgentRegistry
 from openjarvis.core.types import Message, Role, ToolResult
 
-from jarvis_ext.agents.gold import GoldAgent, _decode
+from jarvis_ext.agents.gold import GoldAgent
 from jarvis_ext.agents.prompt_context import (
     build_prompt_manifest,
     build_prompt_payload,
@@ -130,14 +130,7 @@ class MasterAgent(GoldAgent):
         if not isinstance(payload, dict):
             raise ValueError("saved snapshot payload must be an object.")
         self._emit_turn_start(question)
-        snapshot_json = prompt_json(build_prompt_payload(payload))
-        messages = self._messages(
-            question,
-            snapshot_json,
-            context,
-            analogs,
-            source_data=payload,
-        )
+        messages = self._messages(question, payload, context, analogs)
         final = self._explain_messages(messages, payload)
         final.metadata["tool"] = None
         final.metadata["source"] = "saved_snapshot"
@@ -168,24 +161,20 @@ class MasterAgent(GoldAgent):
     def _messages(
         self,
         user_input: str,
-        snapshot_json: str,
+        data: dict[str, Any],
         context: AgentContext | None,
         analogs: AnalogReport | None = None,
-        *,
-        source_data: dict[str, Any] | None = None,
     ) -> list[Message]:
-        prompt_data = _decode(snapshot_json) or {}
+        prompt_data = build_prompt_payload(data)
+        snapshot_json = prompt_json(prompt_data)
         synthesis = self._synthesize(prompt_data)
         synthesis_json = (
             prompt_json(self._synthesis_payload(synthesis))
             if synthesis is not None
             else "unavailable"
         )
-        manifest_data = (
-            source_data if isinstance(source_data, dict) else prompt_data
-        )
         manifest_json = prompt_json(
-            build_prompt_manifest(build_evidence_manifest(manifest_data))
+            build_prompt_manifest(build_evidence_manifest(data))
         )
         analog_json = (
             prompt_json(analogs.to_dict())

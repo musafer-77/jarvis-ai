@@ -124,11 +124,10 @@ class GoldAgent(ToolUsingAgent):
     def _messages(
         self,
         user_input: str,
-        snapshot_json: str,
+        data: dict[str, Any],
         context: AgentContext | None,
-        *,
-        source_data: dict[str, Any] | None = None,
     ) -> list[Message]:
+        snapshot_json = prompt_json(build_prompt_payload(data))
         messages = [Message(role=Role.SYSTEM, content=self._system_prompt())]
         if context is not None:
             messages.extend(
@@ -256,13 +255,7 @@ class GoldAgent(ToolUsingAgent):
                 turns=0,
             )
 
-        prompt_payload = build_prompt_payload(data)
-        messages = self._messages(
-            input,
-            prompt_json(prompt_payload),
-            context,
-            source_data=data,
-        )
+        messages = self._messages(input, data, context)
         return self._explain_messages(messages, data, result=result)
 
     def _generate_explanation(

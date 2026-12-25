@@ -46,6 +46,10 @@ def _snapshot() -> dict[str, Any]:
             "events": [
                 {
                     "title": "NFP",
+                    "currency": "USD",
+                    "impact": "high",
+                    "scheduled_at": "2026-12-25T13:30:00Z",
+                    "scheduled_date": "2026-12-25",
                     "forecast": "200K",
                     "previous": "150K",
                     "actual": None,
@@ -54,16 +58,19 @@ def _snapshot() -> dict[str, Any]:
                     "source": "BLS",
                     "source_url": "https://example.test/bls",
                     "event_id": "event-1",
-                    "scheduled_at": "2026-12-25T13:30:00Z",
                 }
             ],
         },
         "surprise_context": {
             "available": True,
+            "summary": "Release summary.",
             "events": [
                 {
                     "event": {
                         "title": "CPI",
+                        "currency": "USD",
+                        "impact": "high",
+                        "scheduled_at": "2026-12-25T13:30:00Z",
                         "unit": "%",
                         "multiplier": "1",
                         "time_mode": "m/m",
@@ -74,9 +81,15 @@ def _snapshot() -> dict[str, Any]:
                     },
                     "surprise": 0.2,
                     "label": "hot",
+                    "note": "Forecast was unavailable.",
+                    "reaction": {
+                        "status": "unavailable",
+                        "note": "Reaction note.",
+                        "points": [{"note": "Point note."}],
+                    },
                 }
             ],
-            "warnings": [],
+            "warnings": ["Release warning."],
         },
         "explanation": {
             "why": "Why text.",
@@ -147,6 +160,10 @@ def test_wraps_event_risk_and_release_fields() -> None:
     )
     for key, label in (
         ("title", "event title"),
+        ("currency", "event currency"),
+        ("impact", "event impact"),
+        ("scheduled_at", "event time"),
+        ("scheduled_date", "event date"),
         ("forecast", "event value"),
         ("previous", "event value"),
         ("status", "event status"),
@@ -157,9 +174,11 @@ def test_wraps_event_risk_and_release_fields() -> None:
     ):
         _assert_wrapped(event[key], label)
     assert event["actual"] is None
-    assert event["scheduled_at"] == "2026-12-25T13:30:00Z"
     for key, label in (
         ("title", "release title"),
+        ("currency", "release currency"),
+        ("impact", "release impact"),
+        ("scheduled_at", "release time"),
         ("unit", "release unit"),
         ("multiplier", "release multiplier"),
         ("time_mode", "release time mode"),
@@ -169,7 +188,20 @@ def test_wraps_event_risk_and_release_fields() -> None:
     ):
         _assert_wrapped(release[key], label)
     assert release["forecast"] == 2.5
-    assert prompt["surprise_context"]["events"][0]["surprise"] == 0.2
+    surprises = prompt["surprise_context"]
+    _assert_wrapped(surprises["summary"], "release summary")
+    assert all(
+        _assert_wrapped(item, "release warning")
+        for item in surprises["warnings"]
+    )
+    surprise = surprises["events"][0]
+    assert surprise["surprise"] == 0.2
+    _assert_wrapped(surprise["note"], "release note")
+    _assert_wrapped(surprise["reaction"]["note"], "release reaction")
+    _assert_wrapped(
+        surprise["reaction"]["points"][0]["note"],
+        "release reaction",
+    )
 
 
 def test_wraps_derived_event_context_fields() -> None:
@@ -211,15 +243,18 @@ def test_uses_news_and_manifest_existing_length_bounds() -> None:
     payload = _snapshot()
     payload["news_context"]["items"][0]["title"] = "t" * 400
     payload["news_context"]["items"][0]["summary"] = "s" * 600
+    payload["news_context"]["items"][0]["source"] = "o" * 300
 
     prompt = build_prompt_payload(payload)
     title_lines = prompt["news_context"]["items"][0]["title"].splitlines()
     summary_lines = prompt["news_context"]["items"][0]["summary"].splitlines()
+    source_lines = prompt["news_context"]["items"][0]["source"].splitlines()
 
     assert len(title_lines[1]) == 300
     assert title_lines[1].endswith("...")
     assert len(summary_lines[1]) == 500
     assert summary_lines[1].endswith("...")
+    assert source_lines[1] == "o" * 300
 
     manifest = EvidenceManifest(
         sources=(
@@ -280,16 +315,30 @@ def test_missing_and_non_text_fields_are_left_unchanged() -> None:
         "news_context": {
             "items": [
                 {"title": None, "summary": "   ", "sources": "not-a-list"},
+                {"title": "Only title."},
                 "not-an-object",
             ],
-            "category_coverage": [{"sources": [None, "Feed"]}],
+            "category_coverage": [
+                {"sources": [None, "Feed"]},
+                {"category": "gold"},
+            ],
         },
         "event_risk": {
             "summary": 123,
             "warnings": "not-a-list",
-            "events": [{"title": "", "actual": None}, "not-an-object"],
+            "events": [
+                {"title": "", "actual": None},
+                {"title": "Only event title."},
+                "not-an-object",
+            ],
         },
-        "surprise_context": {"events": [{"event": "not-an-object"}, {}]},
+        "surprise_context": {
+            "events": [
+                {"event": "not-an-object"},
+                {},
+                {"note": "Only note.", "reaction": {"points": [{}, "x"]}},
+            ]
+        },
         "explanation": {
             "why": [],
             "supports": "not-a-list",
@@ -300,18 +349,40 @@ def test_missing_and_non_text_fields_are_left_unchanged() -> None:
 
     assert prompt["decision_reason"] is None
     assert prompt["confidence_reasons"] == "not-a-list"
-    assert prompt["news_context"]["items"][0]["title"] is None
-    assert prompt["news_context"]["items"][0]["summary"] == "   "
-    assert prompt["news_context"]["items"][0]["sources"] == "not-a-list"
+    item = prompt["news_context"]["items"][0]
+    assert item["title"] is None
+    assert item["summary"] == "   "
+    assert item["sources"] == "not-a-list"
+    assert "url" not in item
+    assert "item_id" not in item
+    assert "source" not in item
+    sparse_item = prompt["news_context"]["items"][1]
+    assert set(sparse_item) == {"title"}
+    _assert_wrapped(sparse_item["title"], "news headline")
     coverage = prompt["news_context"]["category_coverage"][0]["sources"]
     assert coverage[0] is None
     _assert_wrapped(coverage[1], "news source")
+    assert "sources" not in prompt["news_context"]["category_coverage"][1]
     assert prompt["event_risk"]["summary"] == 123
     assert prompt["event_risk"]["warnings"] == "not-a-list"
-    assert prompt["event_risk"]["events"][0]["title"] == ""
-    assert prompt["event_risk"]["events"][0]["actual"] is None
+    event = prompt["event_risk"]["events"][0]
+    assert event["title"] == ""
+    assert event["actual"] is None
+    assert "currency" not in event
+    assert "source_url" not in event
+    sparse_event = prompt["event_risk"]["events"][1]
+    assert set(sparse_event) == {"title"}
+    _assert_wrapped(sparse_event["title"], "event title")
+    sparse_surprise = prompt["surprise_context"]["events"][2]
+    assert "summary" not in prompt["surprise_context"]
+    assert "warnings" not in prompt["surprise_context"]
+    assert "event" not in sparse_surprise
+    _assert_wrapped(sparse_surprise["note"], "release note")
+    assert sparse_surprise["reaction"]["points"] == [{}, "x"]
     assert prompt["explanation"]["why"] == []
     assert prompt["explanation"]["supports"] == "not-a-list"
+    assert "matters" not in prompt["explanation"]
+    assert "watch_next" not in prompt["explanation"]
 
 
 @pytest.mark.parametrize(
