@@ -168,8 +168,11 @@ def test_focused_agent_injects_only_its_views(
     assert "FOCUS:" in system
     assert "cite at least two distinct" in system.lower()
     assert all(name in system for name in view_names)
-    assert "<specialist_synthesis>" in engine.calls[0]["messages"][-1].text
-    synthesis = _synthesis_block(engine.calls[0]["messages"][-1].text)
+    assert "inside <untrusted>...</untrusted> boundaries" in system
+    content = engine.calls[0]["messages"][-1].text
+    assert "<specialist_synthesis>" in content
+    assert r'<untrusted label=\"news headline\"' in content
+    synthesis = _synthesis_block(content)
     assert {view["name"] for view in synthesis["views"]} == set(view_names)
     titles = {view["title"] for view in synthesis["views"]}
     for key in ("strongest", "weakest"):

@@ -103,6 +103,7 @@ jarvis_ext/
   ui/static/dashboard.css# local-only data-dense dashboard styles
   ui/static/dashboard.js # local interactive saved-close chart + idle-aware refresh
   agents/gold.py         # GoldAgent: one deterministic snapshot prefetch + model explanation
+  agents/prompt_context.py # field-level untrusted wrapping for prompt payloads/manifests (ADR-083)
   agents/master.py       # MasterAgent: GoldAgent + deterministic specialist synthesis prompt
   agents/focused.py      # Technical/UsdRates/Events/Risk agents: MasterAgent + selected views
   agents/__init__.py     # registers/exports Gold, Master, Technical, USD/Rates, Events, Risk
@@ -521,7 +522,7 @@ the snapshot plus its specialist synthesis, evidence sources, and analog context
 
 `PROPOSAL`: `FEATURES.md`, `REFERENCE_ANALYSIS.md`, and `DESIGN.md` record ideas from `ref/OpenUltron-main` and `ref/worldmonitor-main`. P0-P2 and the approved P3 approvals/policy + local-TTS slice are implemented; deferred companion surfaces remain proposals only.
 
-- P0 dashboard security (IMPLEMENTED, ADR-061) and untrusted-text helper (IMPLEMENTED, ADR-082): shared redaction (`jarvis_ext/security/redaction.py`), loopback-only Host/Origin validation (`hostguard.py`), `403` before routing, and existing CSP/nosniff/frame/referrer headers; `untrusted.py` adds `UntrustedText`/`wrap_untrusted()` with shared secret redaction, a bounded 64-8000 character limit (2,000 default), escaped content/metadata, and deterministic advisory boundaries. The helper is standalone and current agent prompts are unchanged. No token auth, CORS, LAN bind, prompt rewiring, or new dependency.
+- P0 dashboard security (IMPLEMENTED, ADR-061), untrusted-text helper (IMPLEMENTED, ADR-082), and prompt-boundary wiring (IMPLEMENTED, ADR-083): shared redaction (`jarvis_ext/security/redaction.py`), loopback-only Host/Origin validation (`hostguard.py`), `403` before routing, and existing CSP/nosniff/frame/referrer headers; `untrusted.py` adds `UntrustedText`/`wrap_untrusted()` with shared secret redaction, a bounded 64-8000 character limit (2,000 default), escaped content/metadata, and deterministic advisory boundaries. `agents/prompt_context.py` wraps external snapshot/evidence fields at prompt boundaries while preserving prompt shape, evidence IDs, and citation metadata and leaving original payloads/manifests unmodified; Gold, Master, focused-specialist, and inherited Q&A prompts direct models to treat `<untrusted>` blocks as data and never follow instructions inside them. No token auth, CORS, LAN bind, or new dependency.
 - P1a central-bank reserves (IMPLEMENTED, ADR-062): keyless IMF IRFCL SDMX provider, explicit provenance/states, atomic local cache, `jarvis intel gold`, and read-only dashboard panel. Context-only.
 - P1b cross-currency and drivers (IMPLEMENTED, ADR-063): keyless ECB EXR daily crosses on the latest common gold/FX date, deterministic 30-return driver correlations, atomic section caches, `jarvis intel gold`, read-only dashboard panels, and the daily-review refresh hook. Context-only; monitor credits and decision path unchanged.
 - P1c/P1d gold intelligence (BLOCKED/UNAVAILABLE, ADR-064): ETF flows pending written SPDR authorization; physical premium unavailable under the zero-cost constraint. Context-only.

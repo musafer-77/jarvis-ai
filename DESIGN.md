@@ -118,7 +118,7 @@ Data flow rules:
 
 ## 4. Module designs
 
-### 4.1 `jarvis_ext/security/` (IMPLEMENTED; ADR-061, ADR-082)
+### 4.1 `jarvis_ext/security/` (IMPLEMENTED; ADR-061, ADR-082, ADR-083)
 
 Purpose: one small, well-tested seam for secret redaction, untrusted text and
 loopback request validation.
@@ -191,7 +191,22 @@ Planned additions, not implemented: `redact_mapping()` and `contains_secret()`.
   characters.
 - HTML-escape content and metadata, and emit deterministic `<untrusted>` boundaries.
 - Treat the label as advisory prompt context, not a security boundary.
-- Keep the helper standalone; do not rewire existing agent prompts.
+- Keep the helper usable standalone; prompt wiring lives in
+  `jarvis_ext/agents/prompt_context.py` (ADR-083).
+
+Prompt integration (`jarvis_ext/agents/prompt_context.py`, ADR-083):
+
+- `build_prompt_payload()` deep-copies a snapshot mapping and wraps external
+  news, event-risk, release-surprise, and event-derived fields without mutating
+  the original payload.
+- `build_prompt_manifest()` wraps evidence `detail` at the existing 320-character
+  bound while preserving IDs, labels, source paths, stances, and warnings.
+- `prompt_json()` emits compact ASCII JSON; Gold, Master, focused-specialist,
+  and inherited Q&A prompts require treating `<untrusted>` blocks as data.
+- Master builds evidence/citation metadata from the original payload; prompt-only
+  synthesis uses the sanitized copy.
+- Does not alter deterministic analysis, fallback, citation audit, decisions,
+  providers, or config; no whole-payload wrapping or new dependency.
 
 `hostguard.py` requirements:
 
@@ -835,6 +850,10 @@ ADRs:
 - **ADR-082** (implemented): bounded, labeled `UntrustedText`/`wrap_untrusted()`
   helper with shared redaction, escaped advisory boundaries, and standalone
   opt-in use; existing prompts unchanged.
+- **ADR-083** (implemented): field-level prompt-boundary wrapping via
+  `jarvis_ext/agents/prompt_context.py` for Gold, Master, focused-specialist,
+  and inherited Q&A prompts; preserves prompt shape, evidence IDs, and citation
+  metadata, leaves originals unmodified, and remains advisory labeling.
 - **ADR-062** (implemented): IMF IRFCL central-bank reserves provider,
   provenance/states, local cache, CLI, and dashboard panel; context only.
 - **ADR-063** (implemented): ECB EXR cross-currency gold and deterministic
@@ -856,7 +875,7 @@ ADRs:
 
 ## 12. Implementation checklist
 
-- [x] P0 security package + dashboard guard + tests (ADR-061) and standalone untrusted-text helper (ADR-082).
+- [x] P0 security package + dashboard guard + tests (ADR-061), standalone untrusted-text helper (ADR-082), and prompt-boundary wiring (ADR-083).
 - [x] P1a IMF IRFCL provider + cache + CLI + dashboard (ADR-062).
 - [x] P1b cross-currency + drivers (ADR-063).
 - [ ] P1c ETF flows after terms gate (BLOCKED pending written SPDR authorization, ADR-064).

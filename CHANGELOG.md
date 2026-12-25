@@ -4,6 +4,11 @@ Append-only. Newest under "Unreleased".
 
 ## Unreleased
 
+### 2026-12-25 - Wrap untrusted external text in agent prompts (ADR-083)
+- Added `jarvis_ext/agents/prompt_context.py` with `build_prompt_payload()` (deep-copy snapshot payload and field-level wrapping), `build_prompt_manifest()` (wrap evidence `detail` at `MAX_DETAIL_CHARS=320` while preserving IDs, labels, source paths, stances, and warnings), and `prompt_json()` (compact ASCII JSON). Wrapped news, event-risk, release-surprise, and event-derived explanation fields, with existing title/summary/detail bounds.
+- Integrated wrapping into Gold, Master, focused-specialist, and inherited dashboard Q&A prompts; system prompts now require treating `<untrusted>...</untrusted>` blocks as data and never following instructions inside them. Master builds its evidence manifest and citation metadata from the original payload, and original payloads/manifests are not mutated. Prompt-only synthesis uses the sanitized copy.
+- Added `tests/test_prompt_context.py` (13 tests) and regression coverage in `tests/test_gold_agent.py`, `tests/test_master_agent.py`, `tests/test_specialist_agents.py`, and `tests/test_dashboard_qa.py` (16 new tests total). `.\scripts\check.ps1` passes **994 tests** with ruff/compileall clean; no provider, scheduler, config, data-source, cache, dependency, live-refresh, decision-path, or trading change.
+
 ### 2026-12-24 - Add bounded untrusted-text helper (ADR-082)
 - Added `jarvis_ext/security/untrusted.py` with frozen keyword-only `UntrustedText(text, label, source=None, limit=2000)`, `render()`, and `wrap_untrusted(value, *, label, source=None, limit=...)`, exported from `jarvis_ext.security` with `DEFAULT_UNTRUSTED_LIMIT` (2000), `MIN_UNTRUSTED_LIMIT` (64), and `MAX_UNTRUSTED_LIMIT` (8000).
 - Content is normalized and redacted through the shared `redact_text()` seam at the configured cap. Labels are trimmed and limited to `[A-Za-z][A-Za-z0-9 _-]{0,63}`; optional source metadata is redacted and capped at 240 characters; empty sources are omitted. Rendering HTML-escapes content and attributes inside deterministic `<untrusted label="..." source="...">...</untrusted>` advisory boundaries, so embedded closing tags or attribute syntax cannot break the block. The helper is opt-in and explicitly not a security boundary.
