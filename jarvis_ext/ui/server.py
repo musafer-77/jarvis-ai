@@ -408,18 +408,22 @@ class _DashboardHandler(BaseHTTPRequestHandler):
         ):
             return
         self._body_consumed = True
-        if self.headers.get("Transfer-Encoding") is not None:
-            return
         length = _content_length(self.headers)
-        if length is None or length > MAX_BODY_BYTES:
-            return
-        remaining = length
-        if remaining <= 0:
+        bounded = (
+            self.headers.get("Transfer-Encoding") is not None
+            or length is None
+            or length > MAX_BODY_BYTES
+        )
+        remaining = MAX_BODY_BYTES if bounded else length
+        if remaining is None or remaining <= 0:
             return
         try:
             self.connection.settimeout(0.1)
+            reader = self.rfile.read
+            if bounded:
+                reader = getattr(self.rfile, "read1", reader)
             while remaining > 0:
-                chunk = self.rfile.read(min(remaining, 8192))
+                chunk = reader(min(remaining, 8192))
                 if not chunk:
                     break
                 remaining -= len(chunk)

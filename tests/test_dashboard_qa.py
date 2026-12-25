@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import http.client
+import io
 import json
 import logging
 import threading
@@ -1006,8 +1007,8 @@ def test_server_qa_rejects_untrusted_origins_hosts_and_markers(
             415,
         ),
         ({"Content-Encoding": "gzip"}, b'{"question":"Hi"}', 415),
-        ({"Transfer-Encoding": "chunked"}, b"", 400),
-        ({"Content-Length": "not-a-number"}, b"", 400),
+        ({"Transfer-Encoding": "chunked"}, b'{"question":"Hi"}', 400),
+        ({"Content-Length": "not-a-number"}, b'{"question":"Hi"}', 400),
         ({"Content-Length": str(MAX_BODY_BYTES + 1)}, b"", 413),
         ({"Content-Type": "application/json"}, b"\xff\xfe", 400),
         ({"Content-Type": "application/json"}, b"{", 400),
@@ -1147,6 +1148,60 @@ def test_server_qa_method_and_path_boundaries() -> None:
     assert options_status == 501
     assert "Access-Control-Allow-Origin" not in options_headers
     assert qa.questions == []
+
+
+class _DrainConnection:
+    def __init__(self) -> None:
+        self.timeouts: list[float] = []
+
+    def settimeout(self, timeout: float) -> None:
+        self.timeouts.append(timeout)
+
+
+def _drain_handler(headers: dict[str, str], body: bytes) -> Any:
+    from jarvis_ext.ui import server as server_module
+
+    handler = object.__new__(server_module._DashboardHandler)
+    handler.command = "POST"
+    handler.headers = http.client.HTTPMessage()
+    for name, value in headers.items():
+        handler.headers[name] = value
+    handler.rfile = io.BytesIO(body)
+    handler.connection = _DrainConnection()
+    handler._body_consumed = False
+    return handler
+
+
+@pytest.mark.parametrize(
+    "headers",
+    [
+        {"Transfer-Encoding": "chunked"},
+        {"Content-Length": "not-a-number"},
+        {"Content-Length": str(MAX_BODY_BYTES + 1)},
+    ],
+)
+def test_handler_drains_small_body_for_unusable_framing(
+    headers: dict[str, str],
+) -> None:
+    handler = _drain_handler(headers, b'{"question":"Hi"}')
+
+    handler._drain_pending_body()
+
+    assert handler._body_consumed is True
+    assert handler.rfile.read() == b""
+    assert handler.connection.timeouts
+
+
+def test_handler_bounds_drain_for_unusable_framing() -> None:
+    handler = _drain_handler(
+        {"Transfer-Encoding": "chunked"},
+        b"x" * (MAX_BODY_BYTES + 17),
+    )
+
+    handler._drain_pending_body()
+
+    assert handler.rfile.read() == b"x" * 17
+    assert handler.connection.timeouts
 
 
 def test_server_post_unknown_path_drains_small_body(
