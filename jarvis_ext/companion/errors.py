@@ -27,6 +27,22 @@ class CompanionMemoryStorageError(CompanionMemoryError):
     """Companion memory storage could not be read or written."""
 
 
+class CompanionTranscriptError(CompanionError):
+    """Base error for companion transcript operations."""
+
+
+class CompanionTranscriptDisabledError(CompanionTranscriptError):
+    """Companion transcripts are disabled by configuration."""
+
+
+class CompanionTranscriptValidationError(CompanionTranscriptError):
+    """Companion transcript input failed validation."""
+
+
+class CompanionTranscriptStorageError(CompanionTranscriptError):
+    """Companion transcript storage could not be read or written."""
+
+
 __all__ = [
     "CompanionError",
     "CompanionMemoryConflictError",
@@ -34,4 +50,8 @@ __all__ = [
     "CompanionMemoryError",
     "CompanionMemoryStorageError",
     "CompanionMemoryValidationError",
+    "CompanionTranscriptDisabledError",
+    "CompanionTranscriptError",
+    "CompanionTranscriptStorageError",
+    "CompanionTranscriptValidationError",
 ]

@@ -636,6 +636,128 @@
     return badge;
   }
 
+  function parsePositiveInt(value, fallback) {
+    const parsed = Number(value);
+    return Number.isInteger(parsed) && parsed > 0 ? parsed : fallback;
+  }
+
+  function actionFailureMessage(error) {
+    if (error && error.name === "AbortError") {
+      return "The dashboard request timed out. Try again.";
+    }
+    if (
+      error &&
+      error.dashboardMessage &&
+      typeof error.message === "string"
+    ) {
+      return error.message;
+    }
+    return "Could not reach the local dashboard. Try again.";
+  }
+
+  async function requestDashboardAction(path, marker, payload, options) {
+    const settings = options && typeof options === "object" ? options : {};
+    const failedText =
+      typeof settings.failed === "string"
+        ? settings.failed
+        : "Dashboard request failed.";
+    const unreadableText =
+      typeof settings.unreadable === "string"
+        ? settings.unreadable
+        : "The dashboard returned an unreadable response.";
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => controller.abort(), 10000);
+    try {
+      const response = await fetch(path, {
+        method: "POST",
+        mode: "same-origin",
+        credentials: "same-origin",
+        cache: "no-store",
+        headers: {
+          Accept: "application/json",
+          "Content-Type": "application/json",
+          "X-JARVIS-Request": marker,
+        },
+        body: JSON.stringify(payload),
+        signal: controller.signal,
+      });
+      const raw = await response.text();
+      let parsed = null;
+      try {
+        parsed = raw ? JSON.parse(raw) : null;
+      } catch (error) {
+        parsed = null;
+      }
+      if (!response.ok) {
+        const message =
+          typeof raw === "string" && raw.trim()
+            ? raw.trim().slice(0, 300)
+            : failedText;
+        const failure = new Error(message);
+        failure.dashboardMessage = true;
+        throw failure;
+      }
+      if (
+        !parsed ||
+        typeof parsed !== "object" ||
+        Array.isArray(parsed)
+      ) {
+        const failure = new Error(unreadableText);
+        failure.dashboardMessage = true;
+        throw failure;
+      }
+      return parsed;
+    } finally {
+      window.clearTimeout(timer);
+    }
+  }
+
+  function bindConfirmDelete(options) {
+    const {
+      container,
+      selector,
+      idAttribute,
+      noun,
+      isBusy,
+      setStatus,
+      onDelete,
+    } = options;
+    container.addEventListener("click", (event) => {
+      const target = event.target;
+      if (!(target instanceof Element)) {
+        return;
+      }
+      const button = target.closest(selector);
+      if (!button || isBusy()) {
+        return;
+      }
+      const id = Number(button.getAttribute(idAttribute));
+      if (!Number.isInteger(id) || id < 1) {
+        return;
+      }
+      if (button.dataset.confirm !== "yes") {
+        container.querySelectorAll(selector).forEach((other) => {
+          if (other !== button) {
+            other.dataset.confirm = "";
+            other.textContent = "Delete";
+          }
+        });
+        button.dataset.confirm = "yes";
+        button.textContent = "Confirm delete";
+        setStatus(
+          "Click Confirm delete to remove " +
+            noun +
+            " #" +
+            String(id) +
+            ".",
+          "warning"
+        );
+        return;
+      }
+      onDelete(id);
+    });
+  }
+
   function renderQaAnswer(panel, payload) {
     const status = panel.querySelector("[data-qa-status]");
     const meta = panel.querySelector("[data-qa-meta]");
@@ -900,13 +1022,15 @@
     }
     let busy = false;
     let loaded = false;
-    const parseLimit = (value, fallback) => {
-      const parsed = Number(value);
-      return Number.isInteger(parsed) && parsed > 0 ? parsed : fallback;
-    };
-    const maxContent = parseLimit(content.dataset.memoryMaxContent, 1000);
-    const maxTags = parseLimit(tags.dataset.memoryMaxTags, 8);
-    const maxTagChars = parseLimit(tags.dataset.memoryMaxTagChars, 32);
+    const maxContent = parsePositiveInt(
+      content.dataset.memoryMaxContent,
+      1000
+    );
+    const maxTags = parsePositiveInt(tags.dataset.memoryMaxTags, 8);
+    const maxTagChars = parsePositiveInt(
+      tags.dataset.memoryMaxTagChars,
+      32
+    );
 
     const updateCount = () => {
       count.textContent = content.value.length + " / " + String(maxContent);
@@ -945,68 +1069,12 @@
       }
       return { tags: raw };
     };
-    const failureMessage = (error) => {
-      if (error && error.name === "AbortError") {
-        return "The dashboard request timed out. Try again.";
-      }
-      if (
-        error &&
-        error.dashboardMessage &&
-        typeof error.message === "string"
-      ) {
-        return error.message;
-      }
-      return "Could not reach the local dashboard. Try again.";
-    };
-    const memoryRequest = async (path, marker, payload) => {
-      const controller = new AbortController();
-      const timer = window.setTimeout(() => controller.abort(), 10000);
-      try {
-        const response = await fetch(path, {
-          method: "POST",
-          mode: "same-origin",
-          credentials: "same-origin",
-          cache: "no-store",
-          headers: {
-            Accept: "application/json",
-            "Content-Type": "application/json",
-            "X-JARVIS-Request": marker,
-          },
-          body: JSON.stringify(payload),
-          signal: controller.signal,
-        });
-        const raw = await response.text();
-        let parsed = null;
-        try {
-          parsed = raw ? JSON.parse(raw) : null;
-        } catch (error) {
-          parsed = null;
-        }
-        if (!response.ok) {
-          const message =
-            typeof raw === "string" && raw.trim()
-              ? raw.trim().slice(0, 300)
-              : "Companion memory request failed.";
-          const failure = new Error(message);
-          failure.dashboardMessage = true;
-          throw failure;
-        }
-        if (
-          !parsed ||
-          typeof parsed !== "object" ||
-          Array.isArray(parsed)
-        ) {
-          const failure = new Error(
-            "The dashboard returned an unreadable memory response."
-          );
-          failure.dashboardMessage = true;
-          throw failure;
-        }
-        return parsed;
-      } finally {
-        window.clearTimeout(timer);
-      }
-    };
+    const memoryRequest = (path, marker, payload) =>
+      requestDashboardAction(path, marker, payload, {
+        failed: "Companion memory request failed.",
+        unreadable:
+          "The dashboard returned an unreadable memory response.",
+      });
     const renderEntries = (payload) => {
       const memories = Array.isArray(payload.memories)
         ? payload.memories
@@ -1152,7 +1220,7 @@
           "positive"
         );
       } catch (error) {
-        setStatus(failureMessage(error), "negative");
+        setStatus(actionFailureMessage(error), "negative");
       } finally {
         setBusy(false);
       }
@@ -1183,7 +1251,7 @@
           );
         }
       } catch (error) {
-        setStatus(failureMessage(error), "negative");
+        setStatus(actionFailureMessage(error), "negative");
       } finally {
         setBusy(false);
       }
@@ -1220,43 +1288,22 @@
           );
         }
       } catch (error) {
-        setStatus(failureMessage(error), "negative");
+        setStatus(actionFailureMessage(error), "negative");
       } finally {
         setBusy(false);
       }
     };
 
-    entries.addEventListener("click", (event) => {
-      const target = event.target;
-      if (!(target instanceof Element)) {
-        return;
-      }
-      const button = target.closest("button[data-memory-delete-id]");
-      if (!button || busy) {
-        return;
-      }
-      const id = Number(button.dataset.memoryDeleteId);
-      if (!Number.isInteger(id) || id < 1) {
-        return;
-      }
-      if (button.dataset.confirm !== "yes") {
-        entries
-          .querySelectorAll("button[data-memory-delete-id]")
-          .forEach((other) => {
-            if (other !== button) {
-              other.dataset.confirm = "";
-              other.textContent = "Delete";
-            }
-          });
-        button.dataset.confirm = "yes";
-        button.textContent = "Confirm delete";
-        setStatus(
-          "Click Confirm delete to remove memory #" + String(id) + ".",
-          "warning"
-        );
-        return;
-      }
-      void deleteMemory(id);
+    bindConfirmDelete({
+      container: entries,
+      selector: "button[data-memory-delete-id]",
+      idAttribute: "data-memory-delete-id",
+      noun: "memory",
+      isBusy: () => busy,
+      setStatus,
+      onDelete: (id) => {
+        void deleteMemory(id);
+      },
     });
     content.addEventListener("input", updateCount);
     content.addEventListener("keydown", (event) => {
@@ -1277,6 +1324,336 @@
       busy ||
       content.value.trim().length > 0 ||
       tags.value.trim().length > 0 ||
+      loaded;
+  }
+
+  function setupTranscriptActions() {
+    const panel = document.querySelector("[data-transcripts]");
+    if (!panel) {
+      return () => false;
+    }
+    const query = panel.querySelector("[data-transcript-query]");
+    const searchButton = panel.querySelector("[data-transcript-search]");
+    const listButton = panel.querySelector("[data-transcript-list]");
+    const status = panel.querySelector("[data-transcript-status]");
+    const entries = panel.querySelector("[data-transcript-entries]");
+    if (!query || !searchButton || !listButton || !status || !entries) {
+      return () => false;
+    }
+    let busy = false;
+    let loaded = false;
+    let activeQuery = "";
+    const maxQuery = parsePositiveInt(
+      query.dataset.transcriptMaxQuery,
+      200
+    );
+    const maxTokens = parsePositiveInt(
+      query.dataset.transcriptMaxTokens,
+      8
+    );
+    const setStatus = (message, state) => {
+      qaStatus(status, message, state);
+    };
+    const setBusy = (value) => {
+      busy = value;
+      query.disabled = value;
+      searchButton.disabled = value;
+      listButton.disabled = value;
+      if (value) {
+        panel.setAttribute("aria-busy", "true");
+      } else {
+        panel.removeAttribute("aria-busy");
+      }
+    };
+    const transcriptRequest = (path, marker, payload) =>
+      requestDashboardAction(path, marker, payload, {
+        failed: "Companion transcript request failed.",
+        unreadable:
+          "The dashboard returned an unreadable transcript response.",
+      });
+    const renderEntries = (payload, emptyMessage) => {
+      const transcripts = Array.isArray(payload.transcripts)
+        ? payload.transcripts
+        : [];
+      entries.replaceChildren();
+      const list = document.createElement("ul");
+      list.className = "transcript-list";
+      let shown = 0;
+      transcripts.forEach((entry) => {
+        if (
+          !entry ||
+          typeof entry !== "object" ||
+          !Number.isInteger(entry.id) ||
+          entry.id < 1 ||
+          typeof entry.user_text !== "string" ||
+          typeof entry.assistant_text !== "string"
+        ) {
+          return;
+        }
+        const item = document.createElement("li");
+        item.className = "transcript-entry";
+        const head = document.createElement("div");
+        head.className = "transcript-entry-head";
+        const title = document.createElement("strong");
+        const agent =
+          typeof entry.agent === "string" && entry.agent.trim()
+            ? entry.agent
+            : "unknown";
+        title.textContent = "#" + String(entry.id) + " " + agent;
+        const created = document.createElement("span");
+        created.className = "transcript-created";
+        created.textContent =
+          typeof entry.created_at === "string" ? entry.created_at : "";
+        const remove = document.createElement("button");
+        remove.type = "button";
+        remove.className = "transcript-delete";
+        remove.dataset.transcriptDeleteId = String(entry.id);
+        remove.textContent = "Delete";
+        head.append(title, created, remove);
+        item.appendChild(head);
+        const route =
+          typeof entry.route === "string" && entry.route.trim()
+            ? entry.route
+            : "unknown";
+        const meta = document.createElement("p");
+        meta.className = "transcript-meta";
+        meta.textContent = "route: " + route;
+        item.appendChild(meta);
+        const appendMessage = (role, text) => {
+          const block = document.createElement("div");
+          block.className = "transcript-message";
+          const label = document.createElement("span");
+          label.className = "transcript-role";
+          label.textContent = role;
+          const body = document.createElement("p");
+          body.className = "transcript-text";
+          body.textContent = text;
+          block.append(label, body);
+          item.appendChild(block);
+        };
+        appendMessage("user", entry.user_text);
+        appendMessage("assistant", entry.assistant_text);
+        list.appendChild(item);
+        shown += 1;
+      });
+      if (shown) {
+        entries.appendChild(list);
+      } else {
+        const empty = document.createElement("p");
+        empty.className = "empty";
+        empty.textContent = emptyMessage;
+        entries.appendChild(empty);
+      }
+      entries.hidden = false;
+      const total =
+        Number.isInteger(payload.total) && payload.total >= 0
+          ? payload.total
+          : shown;
+      return { shown, total };
+    };
+    const resetEntries = () => {
+      loaded = false;
+      activeQuery = "";
+      entries.replaceChildren();
+      entries.hidden = true;
+    };
+    const fetchEntries = async (path, marker, payload, emptyMessage) => {
+      const result = await transcriptRequest(path, marker, payload);
+      const info = renderEntries(result, emptyMessage);
+      loaded = true;
+      return info;
+    };
+    const loadTranscripts = async () => {
+      if (busy) {
+        return;
+      }
+      setBusy(true);
+      setStatus("Loading newest companion transcripts...", "neutral");
+      try {
+        const info = await fetchEntries(
+          "/api/companion/transcript/list",
+          "companion-transcript-list",
+          {},
+          "No companion transcripts saved."
+        );
+        activeQuery = "";
+        if (info.shown === 0 && info.total === 0) {
+          setStatus("No companion transcripts are saved.", "neutral");
+        } else if (info.total > info.shown) {
+          setStatus(
+            "Showing the newest " +
+              String(info.shown) +
+              " of " +
+              String(info.total) +
+              " transcripts.",
+            "neutral"
+          );
+        } else {
+          setStatus(
+            "Showing " + String(info.shown) + " saved transcripts.",
+            "positive"
+          );
+        }
+      } catch (error) {
+        setStatus(actionFailureMessage(error), "negative");
+      } finally {
+        setBusy(false);
+      }
+    };
+    const searchTranscripts = async () => {
+      if (busy) {
+        return;
+      }
+      const raw = query.value.trim();
+      if (!raw) {
+        setStatus("Enter a search query first.", "warning");
+        query.focus();
+        return;
+      }
+      if (raw.length > maxQuery) {
+        setStatus(
+          "Keep the search query to " +
+            String(maxQuery) +
+            " characters or fewer.",
+          "warning"
+        );
+        query.focus();
+        return;
+      }
+      const terms = raw.split(/\s+/).filter(Boolean);
+      const distinct = new Set(
+        terms.map((term) => term.toLocaleLowerCase())
+      );
+      if (distinct.size > maxTokens) {
+        setStatus(
+          "Use at most " + String(maxTokens) + " distinct search terms.",
+          "warning"
+        );
+        query.focus();
+        return;
+      }
+      setBusy(true);
+      setStatus("Searching companion transcripts...", "neutral");
+      try {
+        const info = await fetchEntries(
+          "/api/companion/transcript/search",
+          "companion-transcript-search",
+          { query: raw },
+          "No matching companion transcripts."
+        );
+        activeQuery = raw;
+        if (info.shown === 0) {
+          setStatus("No companion transcripts matched that search.", "neutral");
+        } else {
+          setStatus(
+            "Showing " +
+              String(info.shown) +
+              " matching transcript" +
+              (info.shown === 1 ? "" : "s") +
+              ".",
+            "positive"
+          );
+        }
+      } catch (error) {
+        setStatus(actionFailureMessage(error), "negative");
+      } finally {
+        setBusy(false);
+      }
+    };
+    const deleteTranscript = async (id) => {
+      if (busy) {
+        return;
+      }
+      setBusy(true);
+      setStatus(
+        "Deleting companion transcript #" + String(id) + "...",
+        "neutral"
+      );
+      try {
+        await transcriptRequest(
+          "/api/companion/transcript/delete",
+          "companion-transcript-delete",
+          { id }
+        );
+        try {
+          if (activeQuery) {
+            const info = await fetchEntries(
+              "/api/companion/transcript/search",
+              "companion-transcript-search",
+              { query: activeQuery },
+              "No matching companion transcripts."
+            );
+            setStatus(
+              "Deleted companion transcript #" +
+                String(id) +
+                ". Showing " +
+                String(info.shown) +
+                " matching transcript" +
+                (info.shown === 1 ? "" : "s") +
+                ".",
+              "positive"
+            );
+          } else {
+            const info = await fetchEntries(
+              "/api/companion/transcript/list",
+              "companion-transcript-list",
+              {},
+              "No companion transcripts saved."
+            );
+            setStatus(
+              "Deleted companion transcript #" +
+                String(id) +
+                ". Showing " +
+                String(info.shown) +
+                " of " +
+                String(info.total) +
+                ".",
+              "positive"
+            );
+          }
+        } catch (error) {
+          resetEntries();
+          setStatus(
+            "Deleted companion transcript #" +
+              String(id) +
+              ". Reload to refresh the list.",
+            "positive"
+          );
+        }
+      } catch (error) {
+        setStatus(actionFailureMessage(error), "negative");
+      } finally {
+        setBusy(false);
+      }
+    };
+
+    bindConfirmDelete({
+      container: entries,
+      selector: "button[data-transcript-delete-id]",
+      idAttribute: "data-transcript-delete-id",
+      noun: "transcript",
+      isBusy: () => busy,
+      setStatus,
+      onDelete: (id) => {
+        void deleteTranscript(id);
+      },
+    });
+    query.addEventListener("keydown", (event) => {
+      if (event.key === "Enter") {
+        event.preventDefault();
+        void searchTranscripts();
+      }
+    });
+    searchButton.addEventListener("click", () => {
+      void searchTranscripts();
+    });
+    listButton.addEventListener("click", () => {
+      void loadTranscripts();
+    });
+    setBusy(false);
+    return () =>
+      busy ||
+      query.value.trim().length > 0 ||
       loaded;
   }
 
@@ -1309,7 +1686,9 @@
   function start() {
     const qaPaused = setupQa();
     const memoryPaused = setupMemoryActions();
-    const shouldPause = () => qaPaused() || memoryPaused();
+    const transcriptsPaused = setupTranscriptActions();
+    const shouldPause = () =>
+      qaPaused() || memoryPaused() || transcriptsPaused();
     setupAutoRefresh(shouldPause);
     document.querySelectorAll(".chart-frame[data-chart-points]").forEach((frame) => {
       let raw;

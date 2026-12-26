@@ -40,6 +40,16 @@ from jarvis_ext.ui.qa import (
     SnapshotQaService,
 )
 from jarvis_ext.ui.render import render_dashboard
+from jarvis_ext.ui.transcripts import (
+    MAX_TRANSCRIPT_BODY_BYTES,
+    DashboardTranscriptService,
+    TranscriptActionDisabledError,
+    TranscriptActionNotFoundError,
+    TranscriptActionUnavailableError,
+    TranscriptActionValidationError,
+    TranscriptActions,
+    validate_transcript_id,
+)
 from jarvis_ext.ui.types import DashboardData, DashboardError
 
 _CSS_PATH = Path(__file__).with_name("static") / "dashboard.css"
@@ -52,6 +62,9 @@ _POST_ONLY_PATHS = frozenset(
         "/api/companion/memory/add",
         "/api/companion/memory/delete",
         "/api/companion/memory/list",
+        "/api/companion/transcript/delete",
+        "/api/companion/transcript/list",
+        "/api/companion/transcript/search",
     }
 )
 
@@ -67,6 +80,7 @@ class DashboardServer:
         loader: Callable[[], DashboardData] = load_dashboard,
         qa: QaService | None = None,
         memory: MemoryActions | None = None,
+        transcripts: TranscriptActions | None = None,
     ) -> None:
         if host == "localhost":
             bind_host = "127.0.0.1"
@@ -100,6 +114,7 @@ class DashboardServer:
         self._loader = loader
         self._qa = qa
         self._memory = memory
+        self._transcripts = transcripts
         self._httpd: ThreadingHTTPServer | None = None
         self._thread: threading.Thread | None = None
         self._lock = threading.Lock()
@@ -152,6 +167,12 @@ class DashboardServer:
             if self._memory is None:
                 self._memory = DashboardMemoryService()
             return self._memory
+
+    def transcript_service(self) -> TranscriptActions:
+        with self._lock:
+            if self._transcripts is None:
+                self._transcripts = DashboardTranscriptService()
+            return self._transcripts
 
     def bind(self) -> DashboardServer:
         if self._httpd is None:
@@ -264,6 +285,12 @@ class _DashboardHandler(BaseHTTPRequestHandler):
             self._handle_memory_delete_post(dashboard)
         elif path == "/api/companion/memory/list":
             self._handle_memory_list_post(dashboard)
+        elif path == "/api/companion/transcript/list":
+            self._handle_transcript_list_post(dashboard)
+        elif path == "/api/companion/transcript/search":
+            self._handle_transcript_search_post(dashboard)
+        elif path == "/api/companion/transcript/delete":
+            self._handle_transcript_delete_post(dashboard)
         else:
             self._send_not_found()
 
@@ -397,6 +424,75 @@ class _DashboardHandler(BaseHTTPRequestHandler):
 
         self._send_memory_result(list_memories)
 
+    def _handle_transcript_list_post(
+        self,
+        dashboard: DashboardServer,
+    ) -> None:
+        payload = self._read_transcript_json("companion-transcript-list")
+        if payload is None:
+            return
+        if payload:
+            self._send_problem(
+                400,
+                "Request body must be an empty JSON object.",
+            )
+            return
+
+        def list_transcripts() -> dict[str, object]:
+            return dashboard.transcript_service().list().to_dict()
+
+        self._send_transcript_result(list_transcripts)
+
+    def _handle_transcript_search_post(
+        self,
+        dashboard: DashboardServer,
+    ) -> None:
+        payload = self._read_transcript_json("companion-transcript-search")
+        if payload is None:
+            return
+        if set(payload) != {"query"}:
+            self._send_problem(
+                400,
+                'Request body must contain only "query".',
+            )
+            return
+        query = payload.get("query")
+        if not isinstance(query, str):
+            self._send_problem(400, "query must be text.")
+            return
+
+        def search_transcripts() -> dict[str, object]:
+            return dashboard.transcript_service().search(query).to_dict()
+
+        self._send_transcript_result(search_transcripts)
+
+    def _handle_transcript_delete_post(
+        self,
+        dashboard: DashboardServer,
+    ) -> None:
+        payload = self._read_transcript_json("companion-transcript-delete")
+        if payload is None:
+            return
+        if set(payload) != {"id"}:
+            self._send_problem(
+                400,
+                'Request body must contain only "id".',
+            )
+            return
+        try:
+            transcript_id = validate_transcript_id(payload.get("id"))
+        except TranscriptActionValidationError as exc:
+            self._send_problem(400, str(exc))
+            return
+
+        def delete_transcript() -> dict[str, object]:
+            deleted_id = dashboard.transcript_service().delete(
+                transcript_id
+            )
+            return {"deleted": True, "id": deleted_id}
+
+        self._send_transcript_result(delete_transcript)
+
     def _read_memory_json(self, marker: str) -> dict[str, object] | None:
         return self._read_post_json(
             marker=marker,
@@ -404,6 +500,16 @@ class _DashboardHandler(BaseHTTPRequestHandler):
             too_large_message="Companion memory request is too large.",
             read_error_message=(
                 "Companion memory request could not be read."
+            ),
+        )
+
+    def _read_transcript_json(self, marker: str) -> dict[str, object] | None:
+        return self._read_post_json(
+            marker=marker,
+            max_body=MAX_TRANSCRIPT_BODY_BYTES,
+            too_large_message="Companion transcript request is too large.",
+            read_error_message=(
+                "Companion transcript request could not be read."
             ),
         )
 
@@ -468,26 +574,63 @@ class _DashboardHandler(BaseHTTPRequestHandler):
         self,
         action: Callable[[], dict[str, object]],
     ) -> None:
+        self._send_action_result(
+            action,
+            errors=(
+                (MemoryActionDisabledError, 403, None),
+                (MemoryActionValidationError, 400, None),
+                (MemoryActionConflictError, 409, None),
+                (MemoryActionNotFoundError, 404, None),
+                (
+                    MemoryActionUnavailableError,
+                    503,
+                    "Companion memory is unavailable.",
+                ),
+            ),
+            log_message="companion memory action failed",
+            unavailable_message="Companion memory is unavailable.",
+        )
+
+    def _send_transcript_result(
+        self,
+        action: Callable[[], dict[str, object]],
+    ) -> None:
+        self._send_action_result(
+            action,
+            errors=(
+                (TranscriptActionDisabledError, 403, None),
+                (TranscriptActionValidationError, 400, None),
+                (TranscriptActionNotFoundError, 404, None),
+                (
+                    TranscriptActionUnavailableError,
+                    503,
+                    "Companion transcripts are unavailable.",
+                ),
+            ),
+            log_message="companion transcript action failed",
+            unavailable_message="Companion transcripts are unavailable.",
+        )
+
+    def _send_action_result(
+        self,
+        action: Callable[[], dict[str, object]],
+        *,
+        errors: tuple[tuple[type[Exception], int, str | None], ...],
+        log_message: str,
+        unavailable_message: str,
+    ) -> None:
         try:
             payload = action()
-        except MemoryActionDisabledError as exc:
-            self._send_problem(403, str(exc))
-            return
-        except MemoryActionValidationError as exc:
-            self._send_problem(400, str(exc))
-            return
-        except MemoryActionConflictError as exc:
-            self._send_problem(409, str(exc))
-            return
-        except MemoryActionNotFoundError as exc:
-            self._send_problem(404, str(exc))
-            return
-        except MemoryActionUnavailableError:
-            self._send_problem(503, "Companion memory is unavailable.")
-            return
-        except Exception:
-            _LOGGER.error("companion memory action failed")
-            self._send_problem(503, "Companion memory is unavailable.")
+        except Exception as exc:
+            for error_type, status, message in errors:
+                if isinstance(exc, error_type):
+                    self._send_problem(
+                        status,
+                        message if message is not None else str(exc),
+                    )
+                    return
+            _LOGGER.error("%s", log_message)
+            self._send_problem(503, unavailable_message)
             return
         self._send_json_payload(payload)
 

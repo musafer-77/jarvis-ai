@@ -16,6 +16,10 @@ from jarvis_ext.companion.memory import (
     MAX_TAGS,
     MEMORY_KINDS,
 )
+from jarvis_ext.companion.transcripts import (
+    MAX_QUERY_CHARS,
+    MAX_QUERY_TOKENS,
+)
 from jarvis_ext.cot.types import CotContext
 from jarvis_ext.evidence.types import EvidenceManifest
 from jarvis_ext.explanations.types import ExplanationRecord
@@ -46,6 +50,10 @@ from jarvis_ext.specialists.types import (
     MasterSynthesis,
 )
 from jarvis_ext.ui.memory import MEMORY_LIST_LIMIT
+from jarvis_ext.ui.transcripts import (
+    TRANSCRIPT_LIST_LIMIT,
+    TRANSCRIPT_SEARCH_LIMIT,
+)
 from jarvis_ext.ui.types import DashboardData
 
 _BIAS_LABELS = {
@@ -234,6 +242,7 @@ def render_dashboard(
         '<div class="columns columns-wide">'
         + _companion_panel(data.companion)
         + _companion_memory_panel(data.companion)
+        + _companion_transcript_panel(data.companion)
         + "</div>"
     )
     parts.append(
@@ -256,8 +265,9 @@ def render_dashboard(
             "cache, intel cache, companion state, alert, monitor, and log "
             "state. The Ask panel calls the local model on demand; the "
             "dashboard fetches no market data and saves no answers. When "
-            "companion memory is enabled, its panel adds or deletes explicit "
-            "memories in the local companion database only.</p>",
+            "companion memory or transcripts are enabled, their panels list "
+            "or delete explicit local entries on demand; transcript recording "
+            "and clear-all stay CLI-only.</p>",
             "</footer>",
             "</main>",
             "</body>",
@@ -2048,6 +2058,53 @@ def _companion_memory_panel(status: CompanionStatus | None) -> str:
         body,
         subtitle,
         panel_id="companion-memory",
+    )
+
+
+def _companion_transcript_panel(status: CompanionStatus | None) -> str:
+    if status is None or not status.transcripts:
+        return ""
+    subtitle = (
+        "Read, search, and delete only. Local unencrypted storage; content "
+        "loads only when requested and is never part of the page or JSON."
+    )
+    body = (
+        '<div class="transcript-actions" data-transcripts>'
+        '<div class="transcript-search">'
+        '<label class="qa-label" for="companion-transcript-query">'
+        "Search saved transcripts</label>"
+        '<div class="transcript-search-row">'
+        '<input id="companion-transcript-query" class="qa-input '
+        'transcript-input" data-transcript-query '
+        f'data-transcript-max-query="{MAX_QUERY_CHARS}" '
+        f'data-transcript-max-tokens="{MAX_QUERY_TOKENS}" '
+        f'type="search" maxlength="{MAX_QUERY_CHARS}" '
+        'placeholder="gold bias">'
+        '<button class="qa-submit" type="button" data-transcript-search>'
+        "Search transcripts</button>"
+        "</div>"
+        "</div>"
+        '<div class="transcript-browse">'
+        '<div class="transcript-browse-head">'
+        '<button class="transcript-secondary" type="button" '
+        'data-transcript-list>Show newest transcripts</button>'
+        f'<span class="memory-hint">Newest {TRANSCRIPT_LIST_LIMIT} only; '
+        f"search returns up to {TRANSCRIPT_SEARCH_LIMIT}. Clear-all stays "
+        "CLI-only.</span>"
+        "</div>"
+        '<p class="qa-status" role="status" aria-live="polite" '
+        "data-transcript-status>"
+        "Transcript content is fetched only when you request it.</p>"
+        '<div class="transcript-entries" data-transcript-entries hidden>'
+        "</div>"
+        "</div>"
+        "</div>"
+    )
+    return _panel(
+        "Companion transcripts",
+        body,
+        subtitle,
+        panel_id="companion-transcripts",
     )
 
 

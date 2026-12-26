@@ -14,7 +14,12 @@ from typing import TypeVar
 from jarvis_ext import db
 from jarvis_ext.companion.approvals import default_companion_path
 from jarvis_ext.companion.config import CompanionConfig
-from jarvis_ext.companion.errors import CompanionError
+from jarvis_ext.companion.errors import (
+    CompanionError,
+    CompanionTranscriptDisabledError,
+    CompanionTranscriptStorageError,
+    CompanionTranscriptValidationError,
+)
 from jarvis_ext.companion.memory import (
     COMPANION_MEMORY_DB_ENV,
     COMPANION_MEMORY_DB_FILENAME,
@@ -159,14 +164,14 @@ class _TranscriptStore:
                 (transcript_id,),
             ).fetchone()
             if row is None:
-                raise CompanionError(
+                raise CompanionTranscriptStorageError(
                     "companion transcript could not be created."
                 )
             return _row_to_transcript(row)
 
         existed = self.path.exists()
         if existed and not self._is_initialized_file():
-            raise CompanionError(
+            raise CompanionTranscriptStorageError(
                 "companion transcript database is not initialized."
             )
         return self._write(operation, initialize=not existed)
@@ -254,7 +259,7 @@ class _TranscriptStore:
         if not self._is_initialized_file():
             if not self.path.exists():
                 return
-            raise CompanionError(
+            raise CompanionTranscriptStorageError(
                 "companion transcript database is not initialized."
             )
 
@@ -267,7 +272,7 @@ class _TranscriptStore:
         except CompanionError:
             raise
         except (db.DatabaseOpenError, sqlite3.Error) as exc:
-            raise CompanionError(
+            raise CompanionTranscriptStorageError(
                 "companion transcript database read failed."
             ) from exc
 
@@ -289,12 +294,12 @@ class _TranscriptStore:
         except CompanionError:
             raise
         except db.DatabaseBusy as exc:
-            raise CompanionError(
+            raise CompanionTranscriptStorageError(
                 "companion transcript database write lock was not released "
                 "after retries."
             ) from exc
         except (db.DatabaseOpenError, sqlite3.Error) as exc:
-            raise CompanionError(
+            raise CompanionTranscriptStorageError(
                 "companion transcript database write failed."
             ) from exc
 
@@ -313,7 +318,7 @@ class _TranscriptStore:
         except CompanionError:
             raise
         except (db.DatabaseOpenError, sqlite3.Error) as exc:
-            raise CompanionError(
+            raise CompanionTranscriptStorageError(
                 "companion transcript database read failed."
             ) from exc
 
@@ -428,7 +433,7 @@ class CompanionTranscriptService:
 
     def _require_enabled(self) -> None:
         if not (self.config.enabled and self.config.transcripts):
-            raise CompanionError(
+            raise CompanionTranscriptDisabledError(
                 "companion transcripts are disabled; set "
                 "[companion] enabled=true and transcripts=true."
             )
@@ -468,9 +473,11 @@ def _clean_value(value: str, *, label: str, limit: int) -> str:
         raise ValueError(f"companion {label} must be a string.")
     cleaned = redact_text(value, limit=None)
     if not cleaned:
-        raise CompanionError(f"companion {label} must not be empty.")
+        raise CompanionTranscriptValidationError(
+            f"companion {label} must not be empty."
+        )
     if len(cleaned) > limit:
-        raise CompanionError(
+        raise CompanionTranscriptValidationError(
             f"companion {label} exceeds {limit} characters."
         )
     return cleaned
@@ -480,7 +487,7 @@ def _query_tokens(query: str) -> tuple[str, ...]:
     if not isinstance(query, str):
         raise ValueError("companion transcript query must be a string.")
     if len(query) > MAX_QUERY_CHARS:
-        raise CompanionError(
+        raise CompanionTranscriptValidationError(
             "companion transcript query exceeds "
             f"{MAX_QUERY_CHARS} characters."
         )
@@ -488,7 +495,7 @@ def _query_tokens(query: str) -> tuple[str, ...]:
     if not normalized:
         raise ValueError("companion transcript query must not be empty.")
     if len(normalized) > MAX_QUERY_CHARS:
-        raise CompanionError(
+        raise CompanionTranscriptValidationError(
             "companion transcript query exceeds "
             f"{MAX_QUERY_CHARS} characters."
         )
@@ -497,7 +504,7 @@ def _query_tokens(query: str) -> tuple[str, ...]:
         if token not in tokens:
             tokens.append(token)
     if len(tokens) > MAX_QUERY_TOKENS:
-        raise CompanionError(
+        raise CompanionTranscriptValidationError(
             "companion transcript query accepts at most "
             f"{MAX_QUERY_TOKENS} distinct terms."
         )
@@ -532,7 +539,7 @@ def _ensure_schema(
     if _check_schema_version(conn):
         return
     if not initialize:
-        raise CompanionError(
+        raise CompanionTranscriptStorageError(
             "companion transcript database is not initialized."
         )
     for statement in _SCHEMA_STATEMENTS:
@@ -545,7 +552,7 @@ def _ensure_schema(
 def _check_schema_version(conn: sqlite3.Connection) -> bool:
     version = int(conn.execute("PRAGMA user_version").fetchone()[0])
     if version not in (0, TRANSCRIPT_SCHEMA_VERSION):
-        raise CompanionError(
+        raise CompanionTranscriptStorageError(
             "companion transcript database schema version "
             f"{version} is not supported."
         )
@@ -558,13 +565,13 @@ def _check_schema_version(conn: sqlite3.Connection) -> bool:
     }
     if version == 0:
         if tables:
-            raise CompanionError(
+            raise CompanionTranscriptStorageError(
                 "companion transcript database schema version 0 is not "
                 "supported for an existing database."
             )
         return False
     if not {"transcripts", "transcript_events"}.issubset(tables):
-        raise CompanionError(
+        raise CompanionTranscriptStorageError(
             "companion transcript database is missing required tables."
         )
     return True
@@ -609,7 +616,7 @@ def _row_to_transcript(row: sqlite3.Row) -> TranscriptEntry:
             created_at=str(row["created_at"]),
         )
     except (TypeError, ValueError) as exc:
-        raise CompanionError(
+        raise CompanionTranscriptStorageError(
             "stored companion transcript is invalid."
         ) from exc
 

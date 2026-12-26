@@ -31,6 +31,10 @@ from jarvis_ext.companion.errors import (
     CompanionMemoryError,
     CompanionMemoryStorageError,
     CompanionMemoryValidationError,
+    CompanionTranscriptDisabledError,
+    CompanionTranscriptError,
+    CompanionTranscriptStorageError,
+    CompanionTranscriptValidationError,
 )
 from jarvis_ext.companion.context import (
     MAX_CONTEXT_CHARS,
@@ -143,7 +147,11 @@ __all__ = [
     "CompanionPolicy",
     "CompanionService",
     "CompanionStatus",
+    "CompanionTranscriptDisabledError",
+    "CompanionTranscriptError",
     "CompanionTranscriptService",
+    "CompanionTranscriptStorageError",
+    "CompanionTranscriptValidationError",
     "DEFAULT_LIST_LIMIT",
     "DEFAULT_SEARCH_LIMIT",
     "DEFAULT_TIMEOUT_SECONDS",
