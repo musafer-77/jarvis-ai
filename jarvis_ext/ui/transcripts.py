@@ -8,38 +8,32 @@ from typing import Protocol
 
 from jarvis_ext.companion import (
     MAX_SEARCH_LIMIT,
-    CompanionError,
+    CompanionConfig,
     CompanionTranscriptDisabledError,
     CompanionTranscriptService,
     CompanionTranscriptValidationError,
     TranscriptEntry,
-    load_companion_config,
+)
+from jarvis_ext.ui.companion_actions import (
+    MAX_COMPANION_ACTION_BODY_BYTES,
+    CompanionActionDisabledError,
+    CompanionActionError,
+    CompanionActionNotFoundError,
+    CompanionActionService,
+    CompanionActionUnavailableError,
+    CompanionActionValidationError,
 )
 from jarvis_ext.ui.data import CONFIG_PATH
 
-MAX_TRANSCRIPT_BODY_BYTES = 4_096
+MAX_TRANSCRIPT_BODY_BYTES = MAX_COMPANION_ACTION_BODY_BYTES
 TRANSCRIPT_LIST_LIMIT = 50
 TRANSCRIPT_SEARCH_LIMIT = MAX_SEARCH_LIMIT
 
-
-class TranscriptActionError(RuntimeError):
-    """Base error for dashboard companion-transcript actions."""
-
-
-class TranscriptActionDisabledError(TranscriptActionError):
-    """Companion transcripts are disabled by configuration."""
-
-
-class TranscriptActionValidationError(TranscriptActionError):
-    """Companion transcript input is invalid."""
-
-
-class TranscriptActionNotFoundError(TranscriptActionError):
-    """Requested companion transcript was not found."""
-
-
-class TranscriptActionUnavailableError(TranscriptActionError):
-    """Companion transcripts could not be accessed."""
+TranscriptActionError = CompanionActionError
+TranscriptActionDisabledError = CompanionActionDisabledError
+TranscriptActionValidationError = CompanionActionValidationError
+TranscriptActionNotFoundError = CompanionActionNotFoundError
+TranscriptActionUnavailableError = CompanionActionUnavailableError
 
 
 @dataclass(frozen=True, slots=True)
@@ -76,62 +70,62 @@ class TranscriptActions(Protocol):
     def delete(self, transcript_id: int) -> int: ...
 
 
-class DashboardTranscriptService:
+class DashboardTranscriptService(
+    CompanionActionService[CompanionTranscriptService]
+):
     """Expose guarded companion-transcript reads and deletes."""
 
     def __init__(self, *, config_path: str | Path = CONFIG_PATH) -> None:
-        self._config_path = Path(config_path)
+        super().__init__(config_path=config_path)
 
     def list(self) -> TranscriptListResult:
-        service = self._open()
-        try:
-            total = service.count()
-            entries = service.list(limit=TRANSCRIPT_LIST_LIMIT)
-        except (CompanionError, TypeError, ValueError) as exc:
-            raise _translate(exc) from exc
+        total, entries = self._run(
+            lambda service: (
+                service.count(),
+                service.list(limit=TRANSCRIPT_LIST_LIMIT),
+            )
+        )
         return TranscriptListResult(entries=entries, total=total)
 
     def search(self, query: str) -> TranscriptSearchResult:
-        service = self._open()
-        try:
-            entries = service.search(
+        entries = self._run(
+            lambda service: service.search(
                 query,
                 limit=TRANSCRIPT_SEARCH_LIMIT,
             )
-        except (CompanionError, TypeError, ValueError) as exc:
-            raise _translate(exc) from exc
+        )
         return TranscriptSearchResult(entries=entries)
 
     def delete(self, transcript_id: int) -> int:
         transcript_id = validate_transcript_id(transcript_id)
-        service = self._open()
-        try:
-            deleted = service.delete(transcript_id)
-        except (CompanionError, TypeError, ValueError) as exc:
-            raise _translate(exc) from exc
+        deleted = self._run(lambda service: service.delete(transcript_id))
         if not deleted:
             raise TranscriptActionNotFoundError(
                 f"Companion transcript #{transcript_id} was not found."
             )
         return transcript_id
 
-    def _open(self) -> CompanionTranscriptService:
-        try:
-            config = load_companion_config(self._config_path)
-        except (OSError, ValueError, CompanionError) as exc:
-            raise TranscriptActionUnavailableError(
-                "Companion transcripts are unavailable."
-            ) from exc
-        if not (config.enabled and config.transcripts):
-            raise TranscriptActionDisabledError(
-                "Companion transcript actions are disabled."
-            )
-        try:
-            return CompanionTranscriptService(config)
-        except (CompanionError, ValueError) as exc:
-            raise TranscriptActionUnavailableError(
-                "Companion transcripts are unavailable."
-            ) from exc
+    def _build_service(
+        self,
+        config: CompanionConfig,
+    ) -> CompanionTranscriptService:
+        return CompanionTranscriptService(config)
+
+    def _enabled(self, config: CompanionConfig) -> bool:
+        return bool(config.enabled and config.transcripts)
+
+    def _disabled_error(self) -> TranscriptActionError:
+        return TranscriptActionDisabledError(
+            "Companion transcript actions are disabled."
+        )
+
+    def _unavailable_error(self) -> TranscriptActionError:
+        return TranscriptActionUnavailableError(
+            "Companion transcripts are unavailable."
+        )
+
+    def _translate_error(self, exc: Exception) -> TranscriptActionError:
+        return _translate(exc)
 
 
 def validate_transcript_id(value: object) -> int:

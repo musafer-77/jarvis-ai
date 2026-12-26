@@ -712,6 +712,77 @@
     }
   }
 
+  function createPanelBusy(panel, controls) {
+    let busy = false;
+    const isBusy = () => busy;
+    const setBusy = (value) => {
+      busy = value;
+      controls().forEach((control) => {
+        control.disabled = value;
+      });
+      if (value) {
+        panel.setAttribute("aria-busy", "true");
+      } else {
+        panel.removeAttribute("aria-busy");
+      }
+    };
+    return { isBusy, setBusy };
+  }
+
+  function bindConfirmAction(options) {
+    const {
+      container,
+      selector,
+      isBusy,
+      getValue,
+      confirmLabel,
+      prompt,
+      setStatus,
+      onConfirm,
+    } = options;
+    const originalLabels = new WeakMap();
+    const originalLabel = (button) => {
+      if (!originalLabels.has(button)) {
+        originalLabels.set(button, button.textContent);
+      }
+      return originalLabels.get(button);
+    };
+    const resetButton = (button) => {
+      if (button.dataset.confirm !== "yes") {
+        return;
+      }
+      button.dataset.confirm = "";
+      button.textContent = originalLabel(button);
+    };
+    const resetConfirm = () => {
+      container.querySelectorAll(selector).forEach(resetButton);
+    };
+    container.addEventListener("click", (event) => {
+      const target = event.target;
+      if (!(target instanceof Element)) {
+        return;
+      }
+      const button = target.closest(selector);
+      if (!button || !container.contains(button) || isBusy()) {
+        return;
+      }
+      const value = getValue(button);
+      if (value === null || value === undefined) {
+        return;
+      }
+      if (button.dataset.confirm !== "yes") {
+        resetConfirm();
+        originalLabel(button);
+        button.dataset.confirm = "yes";
+        button.textContent = confirmLabel(button, value);
+        setStatus(prompt(button, value), "warning");
+        return;
+      }
+      onConfirm(button, value);
+    });
+    return { resetConfirm };
+  }
+
   function bindConfirmDelete(options) {
     const {
       container,
@@ -722,39 +793,23 @@
       setStatus,
       onDelete,
     } = options;
-    container.addEventListener("click", (event) => {
-      const target = event.target;
-      if (!(target instanceof Element)) {
-        return;
-      }
-      const button = target.closest(selector);
-      if (!button || isBusy()) {
-        return;
-      }
-      const id = Number(button.getAttribute(idAttribute));
-      if (!Number.isInteger(id) || id < 1) {
-        return;
-      }
-      if (button.dataset.confirm !== "yes") {
-        container.querySelectorAll(selector).forEach((other) => {
-          if (other !== button) {
-            other.dataset.confirm = "";
-            other.textContent = "Delete";
-          }
-        });
-        button.dataset.confirm = "yes";
-        button.textContent = "Confirm delete";
-        setStatus(
-          "Click Confirm delete to remove " +
-            noun +
-            " #" +
-            String(id) +
-            ".",
-          "warning"
-        );
-        return;
-      }
-      onDelete(id);
+    bindConfirmAction({
+      container,
+      selector,
+      isBusy,
+      getValue: (button) => {
+        const id = Number(button.getAttribute(idAttribute));
+        return Number.isInteger(id) && id >= 1 ? id : null;
+      },
+      confirmLabel: () => "Confirm delete",
+      prompt: (button, id) =>
+        "Click Confirm delete to remove " +
+        noun +
+        " #" +
+        String(id) +
+        ".",
+      setStatus,
+      onConfirm: (button, id) => onDelete(id),
     });
   }
 
@@ -1020,7 +1075,6 @@
     ) {
       return () => false;
     }
-    let busy = false;
     let loaded = false;
     const maxContent = parsePositiveInt(
       content.dataset.memoryMaxContent,
@@ -1038,19 +1092,13 @@
     const setStatus = (message, state) => {
       qaStatus(status, message, state);
     };
-    const setBusy = (value) => {
-      busy = value;
-      content.disabled = value;
-      kind.disabled = value;
-      tags.disabled = value;
-      addButton.disabled = value;
-      listButton.disabled = value;
-      if (value) {
-        panel.setAttribute("aria-busy", "true");
-      } else {
-        panel.removeAttribute("aria-busy");
-      }
-    };
+    const { isBusy, setBusy } = createPanelBusy(panel, () => [
+      content,
+      kind,
+      tags,
+      addButton,
+      listButton,
+    ]);
     const parseTags = () => {
       const raw = tags.value
         .split(",")
@@ -1160,7 +1208,7 @@
       return info;
     };
     const addMemory = async () => {
-      if (busy) {
+      if (isBusy()) {
         return;
       }
       const text = content.value.trim();
@@ -1226,7 +1274,7 @@
       }
     };
     const loadMemories = async () => {
-      if (busy) {
+      if (isBusy()) {
         return;
       }
       setBusy(true);
@@ -1257,7 +1305,7 @@
       }
     };
     const deleteMemory = async (id) => {
-      if (busy) {
+      if (isBusy()) {
         return;
       }
       setBusy(true);
@@ -1299,7 +1347,7 @@
       selector: "button[data-memory-delete-id]",
       idAttribute: "data-memory-delete-id",
       noun: "memory",
-      isBusy: () => busy,
+      isBusy,
       setStatus,
       onDelete: (id) => {
         void deleteMemory(id);
@@ -1321,7 +1369,7 @@
     updateCount();
     setBusy(false);
     return () =>
-      busy ||
+      isBusy() ||
       content.value.trim().length > 0 ||
       tags.value.trim().length > 0 ||
       loaded;
@@ -1340,7 +1388,6 @@
     if (!query || !searchButton || !listButton || !status || !entries) {
       return () => false;
     }
-    let busy = false;
     let loaded = false;
     let activeQuery = "";
     const maxQuery = parsePositiveInt(
@@ -1354,17 +1401,11 @@
     const setStatus = (message, state) => {
       qaStatus(status, message, state);
     };
-    const setBusy = (value) => {
-      busy = value;
-      query.disabled = value;
-      searchButton.disabled = value;
-      listButton.disabled = value;
-      if (value) {
-        panel.setAttribute("aria-busy", "true");
-      } else {
-        panel.removeAttribute("aria-busy");
-      }
-    };
+    const { isBusy, setBusy } = createPanelBusy(panel, () => [
+      query,
+      searchButton,
+      listButton,
+    ]);
     const transcriptRequest = (path, marker, payload) =>
       requestDashboardAction(path, marker, payload, {
         failed: "Companion transcript request failed.",
@@ -1464,7 +1505,7 @@
       return info;
     };
     const loadTranscripts = async () => {
-      if (busy) {
+      if (isBusy()) {
         return;
       }
       setBusy(true);
@@ -1501,7 +1542,7 @@
       }
     };
     const searchTranscripts = async () => {
-      if (busy) {
+      if (isBusy()) {
         return;
       }
       const raw = query.value.trim();
@@ -1561,7 +1602,7 @@
       }
     };
     const deleteTranscript = async (id) => {
-      if (busy) {
+      if (isBusy()) {
         return;
       }
       setBusy(true);
@@ -1632,7 +1673,7 @@
       selector: "button[data-transcript-delete-id]",
       idAttribute: "data-transcript-delete-id",
       noun: "transcript",
-      isBusy: () => busy,
+      isBusy,
       setStatus,
       onDelete: (id) => {
         void deleteTranscript(id);
@@ -1652,7 +1693,7 @@
     });
     setBusy(false);
     return () =>
-      busy ||
+      isBusy() ||
       query.value.trim().length > 0 ||
       loaded;
   }
@@ -1668,7 +1709,6 @@
     if (!listButton || !status || !entries) {
       return () => false;
     }
-    let busy = false;
     let loaded = false;
     const setStatus = (message, state) => {
       qaStatus(status, message, state);
@@ -1677,18 +1717,10 @@
       entries.querySelectorAll(
         "button[data-approval-approve-id], button[data-approval-deny-id]"
       );
-    const setBusy = (value) => {
-      busy = value;
-      listButton.disabled = value;
-      decisionButtons().forEach((button) => {
-        button.disabled = value;
-      });
-      if (value) {
-        panel.setAttribute("aria-busy", "true");
-      } else {
-        panel.removeAttribute("aria-busy");
-      }
-    };
+    const { isBusy, setBusy } = createPanelBusy(panel, () => [
+      listButton,
+      ...decisionButtons(),
+    ]);
     const approvalRequest = (path, marker, payload) =>
       requestDashboardAction(path, marker, payload, {
         failed: "Companion approval request failed.",
@@ -1746,13 +1778,13 @@
         approve.className = "approval-approve";
         approve.dataset.approvalApproveId = String(entry.id);
         approve.textContent = "Approve";
-        approve.disabled = busy;
+        approve.disabled = isBusy();
         const deny = document.createElement("button");
         deny.type = "button";
         deny.className = "approval-deny";
         deny.dataset.approvalDenyId = String(entry.id);
         deny.textContent = "Deny";
-        deny.disabled = busy;
+        deny.disabled = isBusy();
         head.append(title, tier, expires, approve, deny);
         item.appendChild(head);
         const permission = document.createElement("p");
@@ -1818,7 +1850,7 @@
       return info;
     };
     const loadApprovals = async () => {
-      if (busy) {
+      if (isBusy()) {
         return;
       }
       setBusy(true);
@@ -1853,7 +1885,7 @@
       }
     };
     const decideApproval = async (id, kind) => {
-      if (busy) {
+      if (isBusy()) {
         return;
       }
       const approving = kind === "approve";
@@ -1906,62 +1938,45 @@
         setBusy(false);
       }
     };
-    const resetConfirm = () => {
-      decisionButtons().forEach((button) => {
-        if (button.dataset.confirm === "yes") {
-          button.dataset.confirm = "";
-          button.textContent = button.hasAttribute(
-            "data-approval-approve-id"
-          )
-            ? "Approve"
-            : "Deny";
-        }
-      });
-    };
-    entries.addEventListener("click", (event) => {
-      const target = event.target;
-      if (!(target instanceof Element)) {
-        return;
-      }
-      const button = target.closest(
-        "button[data-approval-approve-id], button[data-approval-deny-id]"
-      );
-      if (!button || busy) {
-        return;
-      }
-      const approving = button.hasAttribute("data-approval-approve-id");
-      const id = Number(
-        button.getAttribute(
-          approving
-            ? "data-approval-approve-id"
-            : "data-approval-deny-id"
-        )
-      );
-      if (!Number.isInteger(id) || id < 1) {
-        return;
-      }
-      const kind = approving ? "approve" : "deny";
-      if (button.dataset.confirm !== "yes") {
-        resetConfirm();
-        button.dataset.confirm = "yes";
-        button.textContent = approving ? "Confirm approve" : "Confirm deny";
-        setStatus(
-          "Click Confirm " +
-            kind +
-            " for companion approval #" +
-            String(id) +
-            ". This records the decision only and never executes the action.",
-          "warning"
+    const { resetConfirm } = bindConfirmAction({
+      container: entries,
+      selector:
+        "button[data-approval-approve-id], button[data-approval-deny-id]",
+      isBusy,
+      getValue: (button) => {
+        const approving = button.hasAttribute(
+          "data-approval-approve-id"
         );
-        return;
-      }
-      void decideApproval(id, kind);
+        const id = Number(
+          button.getAttribute(
+            approving
+              ? "data-approval-approve-id"
+              : "data-approval-deny-id"
+          )
+        );
+        if (!Number.isInteger(id) || id < 1) {
+          return null;
+        }
+        return { kind: approving ? "approve" : "deny", id };
+      },
+      confirmLabel: (_, value) =>
+        value.kind === "approve" ? "Confirm approve" : "Confirm deny",
+      prompt: (_, value) =>
+        "Click Confirm " +
+        value.kind +
+        " for companion approval #" +
+        String(value.id) +
+        ". This records the decision only and never executes the action.",
+      setStatus,
+      onConfirm: (_, value) => {
+        void decideApproval(value.id, value.kind);
+      },
     });
     listButton.addEventListener("click", () => {
       void loadApprovals();
     });
     setBusy(false);
-    return () => busy || loaded;
+    return () => isBusy() || loaded;
   }
 
   function setupPermissionActions() {
@@ -1975,25 +1990,16 @@
     if (!listButton || !status || !entries) {
       return () => false;
     }
-    let busy = false;
     let loaded = false;
     const setStatus = (message, state) => {
       qaStatus(status, message, state);
     };
     const revokeButtons = () =>
       entries.querySelectorAll("button[data-permission-revoke-key]");
-    const setBusy = (value) => {
-      busy = value;
-      listButton.disabled = value;
-      revokeButtons().forEach((button) => {
-        button.disabled = value;
-      });
-      if (value) {
-        panel.setAttribute("aria-busy", "true");
-      } else {
-        panel.removeAttribute("aria-busy");
-      }
-    };
+    const { isBusy, setBusy } = createPanelBusy(panel, () => [
+      listButton,
+      ...revokeButtons(),
+    ]);
     const permissionRequest = (path, marker, payload) =>
       requestDashboardAction(path, marker, payload, {
         failed: "Companion permission request failed.",
@@ -2088,7 +2094,7 @@
         revoke.className = "permission-revoke";
         revoke.dataset.permissionRevokeKey = entry.permission_key;
         revoke.textContent = "Revoke";
-        revoke.disabled = busy;
+        revoke.disabled = isBusy();
         head.append(title, tierBadge(entry.tier), decision, revoke);
         item.appendChild(head);
         const key = document.createElement("p");
@@ -2130,7 +2136,7 @@
       return info;
     };
     const loadPermissions = async () => {
-      if (busy) {
+      if (isBusy()) {
         return;
       }
       setBusy(true);
@@ -2178,7 +2184,7 @@
       }
     };
     const revokePermission = async (permissionKey) => {
-      if (busy) {
+      if (isBusy()) {
         return;
       }
       setBusy(true);
@@ -2220,50 +2226,31 @@
         setBusy(false);
       }
     };
-    const resetConfirm = () => {
-      revokeButtons().forEach((button) => {
-        if (button.dataset.confirm === "yes") {
-          button.dataset.confirm = "";
-          button.textContent = "Revoke";
-        }
-      });
-    };
-    entries.addEventListener("click", (event) => {
-      const target = event.target;
-      if (!(target instanceof Element)) {
-        return;
-      }
-      const button = target.closest(
-        "button[data-permission-revoke-key]"
-      );
-      if (!button || busy) {
-        return;
-      }
-      const permissionKey = button.getAttribute(
-        "data-permission-revoke-key"
-      );
-      if (!permissionKey) {
-        return;
-      }
-      if (button.dataset.confirm !== "yes") {
-        resetConfirm();
-        button.dataset.confirm = "yes";
-        button.textContent = "Confirm revoke";
-        setStatus(
-          "Click Confirm revoke for permission " +
-            permissionKey +
-            ". Revoking removes the remembered decision.",
-          "warning"
+    const { resetConfirm } = bindConfirmAction({
+      container: entries,
+      selector: "button[data-permission-revoke-key]",
+      isBusy,
+      getValue: (button) => {
+        const permissionKey = button.getAttribute(
+          "data-permission-revoke-key"
         );
-        return;
-      }
-      void revokePermission(permissionKey);
+        return permissionKey ? permissionKey : null;
+      },
+      confirmLabel: () => "Confirm revoke",
+      prompt: (_, permissionKey) =>
+        "Click Confirm revoke for permission " +
+        permissionKey +
+        ". Revoking removes the remembered decision.",
+      setStatus,
+      onConfirm: (_, permissionKey) => {
+        void revokePermission(permissionKey);
+      },
     });
     listButton.addEventListener("click", () => {
       void loadPermissions();
     });
     setBusy(false);
-    return () => busy || loaded;
+    return () => isBusy() || loaded;
   }
 
   function setupAutoRefresh(shouldPause) {

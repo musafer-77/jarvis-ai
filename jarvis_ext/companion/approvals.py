@@ -508,18 +508,15 @@ class ApprovalStore:
             or limit < 1
         ):
             raise ValueError("limit must be a positive integer.")
-        if limit is None:
-            rows = self._read(
-                "SELECT * FROM approval_permissions "
-                "ORDER BY updated_at DESC, permission_key ASC",
-                (),
-            )
-        else:
-            rows = self._read(
-                "SELECT * FROM approval_permissions "
-                "ORDER BY updated_at DESC, permission_key ASC LIMIT ?",
-                (limit,),
-            )
+        query = (
+            "SELECT * FROM approval_permissions "
+            "ORDER BY updated_at DESC, permission_key ASC"
+        )
+        params: tuple[object, ...] = ()
+        if limit is not None:
+            query += " LIMIT ?"
+            params = (limit,)
+        rows = self._read(query, params)
         return tuple(_row_to_permission(row) for row in rows)
 
     def count_permissions(self) -> int:
@@ -800,6 +797,9 @@ class CompanionService:
 
     def permission_count(self) -> int:
         return self._store.count_permissions()
+
+    def allowlist_items(self) -> tuple[tuple[str, str], ...]:
+        return self.config.allowlist_items()
 
     def revoke_permission(self, permission_key: str) -> bool:
         key = validate_permission_key(permission_key)

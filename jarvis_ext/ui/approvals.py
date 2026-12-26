@@ -3,48 +3,37 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import datetime
-from pathlib import Path
-from typing import Callable, Protocol
+from typing import Protocol
 
 from jarvis_ext.companion import (
     ApprovalAction,
     CompanionApprovalConflictError,
     CompanionApprovalNotFoundError,
     CompanionApprovalValidationError,
-    CompanionError,
+    CompanionConfig,
     CompanionService,
     MAX_ACTION_ID,
-    load_companion_config,
 )
-from jarvis_ext.ui.data import CONFIG_PATH
+from jarvis_ext.ui.companion_actions import (
+    MAX_COMPANION_ACTION_BODY_BYTES,
+    CompanionActionConflictError,
+    CompanionActionDisabledError,
+    CompanionActionError,
+    CompanionActionNotFoundError,
+    CompanionActionService,
+    CompanionActionUnavailableError,
+    CompanionActionValidationError,
+)
 
-MAX_APPROVAL_BODY_BYTES = 4_096
+MAX_APPROVAL_BODY_BYTES = MAX_COMPANION_ACTION_BODY_BYTES
 APPROVAL_LIST_LIMIT = 50
 
-
-class ApprovalActionError(RuntimeError):
-    """Base error for dashboard companion-approval actions."""
-
-
-class ApprovalActionDisabledError(ApprovalActionError):
-    """Companion approvals are disabled by configuration."""
-
-
-class ApprovalActionValidationError(ApprovalActionError):
-    """Companion approval input is invalid."""
-
-
-class ApprovalActionNotFoundError(ApprovalActionError):
-    """Requested companion approval action was not found."""
-
-
-class ApprovalActionConflictError(ApprovalActionError):
-    """Companion approval action is no longer pending or cannot transition."""
-
-
-class ApprovalActionUnavailableError(ApprovalActionError):
-    """Companion approvals could not be accessed."""
+ApprovalActionError = CompanionActionError
+ApprovalActionDisabledError = CompanionActionDisabledError
+ApprovalActionValidationError = CompanionActionValidationError
+ApprovalActionNotFoundError = CompanionActionNotFoundError
+ApprovalActionConflictError = CompanionActionConflictError
+ApprovalActionUnavailableError = CompanionActionUnavailableError
 
 
 @dataclass(frozen=True, slots=True)
@@ -69,60 +58,45 @@ class ApprovalActions(Protocol):
     def deny(self, approval_id: int) -> ApprovalAction: ...
 
 
-class DashboardApprovalService:
+class DashboardApprovalService(CompanionActionService[CompanionService]):
     """Expose guarded one-off companion approval decisions."""
 
-    def __init__(
-        self,
-        *,
-        config_path: str | Path = CONFIG_PATH,
-        now: Callable[[], datetime] | None = None,
-    ) -> None:
-        self._config_path = Path(config_path)
-        self._now = now
-
     def list(self) -> ApprovalListResult:
-        service = self._open()
-        try:
-            total = service.pending_count()
-            approvals = service.pending(limit=APPROVAL_LIST_LIMIT)
-        except (CompanionError, TypeError, ValueError) as exc:
-            raise _translate(exc) from exc
+        total, approvals = self._run(
+            lambda service: (
+                service.pending_count(),
+                service.pending(limit=APPROVAL_LIST_LIMIT),
+            )
+        )
         return ApprovalListResult(approvals=approvals, total=total)
 
     def approve(self, approval_id: int) -> ApprovalAction:
         approval_id = validate_approval_id(approval_id)
-        service = self._open()
-        try:
-            return service.approve(approval_id, remember=False)
-        except (CompanionError, TypeError, ValueError) as exc:
-            raise _translate(exc) from exc
+        return self._run(
+            lambda service: service.approve(approval_id, remember=False)
+        )
 
     def deny(self, approval_id: int) -> ApprovalAction:
         approval_id = validate_approval_id(approval_id)
-        service = self._open()
-        try:
-            return service.deny(approval_id, remember=False)
-        except (CompanionError, TypeError, ValueError) as exc:
-            raise _translate(exc) from exc
+        return self._run(
+            lambda service: service.deny(approval_id, remember=False)
+        )
 
-    def _open(self) -> CompanionService:
-        try:
-            config = load_companion_config(self._config_path)
-        except (OSError, ValueError, CompanionError) as exc:
-            raise ApprovalActionUnavailableError(
-                "Companion approvals are unavailable."
-            ) from exc
-        if not config.enabled:
-            raise ApprovalActionDisabledError(
-                "Companion approval actions are disabled."
-            )
-        try:
-            return CompanionService(config, now=self._now)
-        except (CompanionError, ValueError) as exc:
-            raise ApprovalActionUnavailableError(
-                "Companion approvals are unavailable."
-            ) from exc
+    def _build_service(self, config: CompanionConfig) -> CompanionService:
+        return CompanionService(config, now=self._now)
+
+    def _disabled_error(self) -> ApprovalActionError:
+        return ApprovalActionDisabledError(
+            "Companion approval actions are disabled."
+        )
+
+    def _unavailable_error(self) -> ApprovalActionError:
+        return ApprovalActionUnavailableError(
+            "Companion approvals are unavailable."
+        )
+
+    def _translate_error(self, exc: Exception) -> ApprovalActionError:
+        return _translate(exc)
 
 
 def validate_approval_id(value: object) -> int:

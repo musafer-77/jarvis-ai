@@ -4,6 +4,13 @@ Append-only. Newest under "Unreleased".
 
 ## Unreleased
 
+### 2026-12-26 - Dashboard companion-action cleanup (behavior-preserving refactor)
+- Added `jarvis_ext/ui/companion_actions.py` with the shared `CompanionActionService[TService]` base (config reload, `[companion]` gating, service construction, typed error translation) and `CompanionAction*Error` hierarchy plus `MAX_COMPANION_ACTION_BODY_BYTES=4096`. The memory, transcript, approval, and permission action modules now share this base while keeping their public error aliases/names, per-module body-byte aliases, validation-before-open ordering, and exact messages unchanged.
+- Consolidated duplicated dashboard companion read/send plumbing in `jarvis_ext/ui/server.py` into `_read_companion_json(marker, noun)` and `_send_companion_result(action, *, action_name, unavailable_message)` with the same status mapping, fixed unavailable messages, no-store redacted responses, log actions, and unexpected-error fallback.
+- Simplified `ApprovalStore.list_permissions` to one query path and added `CompanionService.allowlist_items()` so `DashboardPermissionService` no longer reaches into `service.config` directly.
+- Shared `createPanelBusy(panel, controls)` and `bindConfirmAction(options)` (WeakMap original-label restore) across all four companion dashboard panels, retaining `bindConfirmDelete` as a wrapper and preserving confirm labels, prompts, statuses, payloads, ARIA busy state, and auto-refresh pauses.
+- `.\scripts\check.ps1` passes **1247 tests** with ruff/compileall clean; `node --check jarvis_ext\ui\static\dashboard.js` passes. No behavior, route, marker, payload, config, schema, dependency, provider/data-source, scheduler, prompt/decision-path, or trading change; no new capability ADR.
+
 ### 2026-12-26 - Guarded dashboard companion permission list/revoke actions (ADR-088)
 - Added `jarvis_ext/ui/permissions.py` (`DashboardPermissionService`, `PermissionActions`, `PermissionListResult`, typed action errors, `validate_permission_key`, `PERMISSION_LIST_LIMIT=50`, `MAX_PERMISSION_BODY_BYTES=4096`) wrapping `CompanionService` behind existing `[companion] enabled=true` gating (no new config flag): lists the read-only config allowlist plus the newest 50 remembered permissions on demand, revokes one remembered permission by key, keeps absent-DB reads/revokes read-only with no file creation, and never exposes permission/allowlist content in default HTML or `/api/dashboard.json` (existing counts only).
 - Extended `ApprovalStore.list_permissions(limit=...)`/`count_permissions()` and `CompanionService.permissions(limit=...)`/`permission_count()` without schema or default-caller changes.

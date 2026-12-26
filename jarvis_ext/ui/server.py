@@ -18,35 +18,26 @@ from jarvis_ext.security import (
     validate_dashboard_request,
 )
 from jarvis_ext.ui.approvals import (
-    MAX_APPROVAL_BODY_BYTES,
-    ApprovalActionConflictError,
-    ApprovalActionDisabledError,
-    ApprovalActionNotFoundError,
-    ApprovalActionUnavailableError,
-    ApprovalActionValidationError,
     ApprovalActions,
     DashboardApprovalService,
     validate_approval_id,
 )
+from jarvis_ext.ui.companion_actions import (
+    MAX_COMPANION_ACTION_BODY_BYTES,
+    CompanionActionConflictError,
+    CompanionActionDisabledError,
+    CompanionActionNotFoundError,
+    CompanionActionUnavailableError,
+    CompanionActionValidationError,
+)
 from jarvis_ext.ui.data import load_dashboard
 from jarvis_ext.ui.memory import (
-    MAX_MEMORY_BODY_BYTES,
     DashboardMemoryService,
-    MemoryActionConflictError,
-    MemoryActionDisabledError,
-    MemoryActionNotFoundError,
-    MemoryActionUnavailableError,
-    MemoryActionValidationError,
     MemoryActions,
     validate_memory_id,
 )
 from jarvis_ext.ui.permissions import (
-    MAX_PERMISSION_BODY_BYTES,
     DashboardPermissionService,
-    PermissionActionDisabledError,
-    PermissionActionNotFoundError,
-    PermissionActionUnavailableError,
-    PermissionActionValidationError,
     PermissionActions,
     validate_permission_key,
 )
@@ -62,12 +53,7 @@ from jarvis_ext.ui.qa import (
 )
 from jarvis_ext.ui.render import render_dashboard
 from jarvis_ext.ui.transcripts import (
-    MAX_TRANSCRIPT_BODY_BYTES,
     DashboardTranscriptService,
-    TranscriptActionDisabledError,
-    TranscriptActionNotFoundError,
-    TranscriptActionUnavailableError,
-    TranscriptActionValidationError,
     TranscriptActions,
     validate_transcript_id,
 )
@@ -401,7 +387,9 @@ class _DashboardHandler(BaseHTTPRequestHandler):
         self._send_json_payload(answer.to_dict())
 
     def _handle_approval_list_post(self, dashboard: DashboardServer) -> None:
-        payload = self._read_approval_json("companion-approval-list")
+        payload = self._read_companion_json(
+            "companion-approval-list", "approval"
+        )
         if payload is None:
             return
         if payload:
@@ -414,7 +402,11 @@ class _DashboardHandler(BaseHTTPRequestHandler):
         def list_approvals() -> dict[str, object]:
             return dashboard.approval_service().list().to_dict()
 
-        self._send_approval_result(list_approvals)
+        self._send_companion_result(
+            list_approvals,
+            action_name="approval",
+            unavailable_message="Companion approvals are unavailable.",
+        )
 
     def _handle_approval_decision_post(
         self,
@@ -422,7 +414,9 @@ class _DashboardHandler(BaseHTTPRequestHandler):
         *,
         decision: Literal["approve", "deny"],
     ) -> None:
-        payload = self._read_approval_json(f"companion-approval-{decision}")
+        payload = self._read_companion_json(
+            f"companion-approval-{decision}", "approval"
+        )
         if payload is None:
             return
         if set(payload) != {"id"}:
@@ -433,7 +427,7 @@ class _DashboardHandler(BaseHTTPRequestHandler):
             return
         try:
             approval_id = validate_approval_id(payload.get("id"))
-        except ApprovalActionValidationError as exc:
+        except CompanionActionValidationError as exc:
             self._send_problem(400, str(exc))
             return
 
@@ -446,10 +440,16 @@ class _DashboardHandler(BaseHTTPRequestHandler):
             )
             return {"approval": action.to_dict()}
 
-        self._send_approval_result(decide_approval)
+        self._send_companion_result(
+            decide_approval,
+            action_name="approval",
+            unavailable_message="Companion approvals are unavailable.",
+        )
 
     def _handle_memory_add_post(self, dashboard: DashboardServer) -> None:
-        payload = self._read_memory_json("companion-memory-add")
+        payload = self._read_companion_json(
+            "companion-memory-add", "memory"
+        )
         if payload is None:
             return
         if "content" not in payload or not set(payload) <= {
@@ -487,13 +487,19 @@ class _DashboardHandler(BaseHTTPRequestHandler):
             )
             return {"memory": entry.to_dict()}
 
-        self._send_memory_result(add_memory)
+        self._send_companion_result(
+            add_memory,
+            action_name="memory",
+            unavailable_message="Companion memory is unavailable.",
+        )
 
     def _handle_memory_delete_post(
         self,
         dashboard: DashboardServer,
     ) -> None:
-        payload = self._read_memory_json("companion-memory-delete")
+        payload = self._read_companion_json(
+            "companion-memory-delete", "memory"
+        )
         if payload is None:
             return
         if set(payload) != {"id"}:
@@ -504,7 +510,7 @@ class _DashboardHandler(BaseHTTPRequestHandler):
             return
         try:
             memory_id = validate_memory_id(payload.get("id"))
-        except MemoryActionValidationError as exc:
+        except CompanionActionValidationError as exc:
             self._send_problem(400, str(exc))
             return
 
@@ -512,10 +518,16 @@ class _DashboardHandler(BaseHTTPRequestHandler):
             deleted_id = dashboard.memory_service().delete(memory_id)
             return {"deleted": True, "id": deleted_id}
 
-        self._send_memory_result(delete_memory)
+        self._send_companion_result(
+            delete_memory,
+            action_name="memory",
+            unavailable_message="Companion memory is unavailable.",
+        )
 
     def _handle_memory_list_post(self, dashboard: DashboardServer) -> None:
-        payload = self._read_memory_json("companion-memory-list")
+        payload = self._read_companion_json(
+            "companion-memory-list", "memory"
+        )
         if payload is None:
             return
         if payload:
@@ -528,13 +540,19 @@ class _DashboardHandler(BaseHTTPRequestHandler):
         def list_memories() -> dict[str, object]:
             return dashboard.memory_service().list().to_dict()
 
-        self._send_memory_result(list_memories)
+        self._send_companion_result(
+            list_memories,
+            action_name="memory",
+            unavailable_message="Companion memory is unavailable.",
+        )
 
     def _handle_permission_list_post(
         self,
         dashboard: DashboardServer,
     ) -> None:
-        payload = self._read_permission_json("companion-permission-list")
+        payload = self._read_companion_json(
+            "companion-permission-list", "permission"
+        )
         if payload is None:
             return
         if payload:
@@ -547,13 +565,19 @@ class _DashboardHandler(BaseHTTPRequestHandler):
         def list_permissions() -> dict[str, object]:
             return dashboard.permission_service().list().to_dict()
 
-        self._send_permission_result(list_permissions)
+        self._send_companion_result(
+            list_permissions,
+            action_name="permission",
+            unavailable_message="Companion permissions are unavailable.",
+        )
 
     def _handle_permission_revoke_post(
         self,
         dashboard: DashboardServer,
     ) -> None:
-        payload = self._read_permission_json("companion-permission-revoke")
+        payload = self._read_companion_json(
+            "companion-permission-revoke", "permission"
+        )
         if payload is None:
             return
         if set(payload) != {"permission_key"}:
@@ -566,7 +590,7 @@ class _DashboardHandler(BaseHTTPRequestHandler):
             permission_key = validate_permission_key(
                 payload.get("permission_key")
             )
-        except PermissionActionValidationError as exc:
+        except CompanionActionValidationError as exc:
             self._send_problem(400, str(exc))
             return
 
@@ -574,13 +598,19 @@ class _DashboardHandler(BaseHTTPRequestHandler):
             revoked = dashboard.permission_service().revoke(permission_key)
             return {"revoked": True, "permission_key": revoked}
 
-        self._send_permission_result(revoke_permission)
+        self._send_companion_result(
+            revoke_permission,
+            action_name="permission",
+            unavailable_message="Companion permissions are unavailable.",
+        )
 
     def _handle_transcript_list_post(
         self,
         dashboard: DashboardServer,
     ) -> None:
-        payload = self._read_transcript_json("companion-transcript-list")
+        payload = self._read_companion_json(
+            "companion-transcript-list", "transcript"
+        )
         if payload is None:
             return
         if payload:
@@ -593,13 +623,19 @@ class _DashboardHandler(BaseHTTPRequestHandler):
         def list_transcripts() -> dict[str, object]:
             return dashboard.transcript_service().list().to_dict()
 
-        self._send_transcript_result(list_transcripts)
+        self._send_companion_result(
+            list_transcripts,
+            action_name="transcript",
+            unavailable_message="Companion transcripts are unavailable.",
+        )
 
     def _handle_transcript_search_post(
         self,
         dashboard: DashboardServer,
     ) -> None:
-        payload = self._read_transcript_json("companion-transcript-search")
+        payload = self._read_companion_json(
+            "companion-transcript-search", "transcript"
+        )
         if payload is None:
             return
         if set(payload) != {"query"}:
@@ -616,13 +652,19 @@ class _DashboardHandler(BaseHTTPRequestHandler):
         def search_transcripts() -> dict[str, object]:
             return dashboard.transcript_service().search(query).to_dict()
 
-        self._send_transcript_result(search_transcripts)
+        self._send_companion_result(
+            search_transcripts,
+            action_name="transcript",
+            unavailable_message="Companion transcripts are unavailable.",
+        )
 
     def _handle_transcript_delete_post(
         self,
         dashboard: DashboardServer,
     ) -> None:
-        payload = self._read_transcript_json("companion-transcript-delete")
+        payload = self._read_companion_json(
+            "companion-transcript-delete", "transcript"
+        )
         if payload is None:
             return
         if set(payload) != {"id"}:
@@ -633,7 +675,7 @@ class _DashboardHandler(BaseHTTPRequestHandler):
             return
         try:
             transcript_id = validate_transcript_id(payload.get("id"))
-        except TranscriptActionValidationError as exc:
+        except CompanionActionValidationError as exc:
             self._send_problem(400, str(exc))
             return
 
@@ -643,48 +685,23 @@ class _DashboardHandler(BaseHTTPRequestHandler):
             )
             return {"deleted": True, "id": deleted_id}
 
-        self._send_transcript_result(delete_transcript)
-
-    def _read_approval_json(self, marker: str) -> dict[str, object] | None:
-        return self._read_post_json(
-            marker=marker,
-            max_body=MAX_APPROVAL_BODY_BYTES,
-            too_large_message="Companion approval request is too large.",
-            read_error_message=(
-                "Companion approval request could not be read."
-            ),
+        self._send_companion_result(
+            delete_transcript,
+            action_name="transcript",
+            unavailable_message="Companion transcripts are unavailable.",
         )
 
-    def _read_memory_json(self, marker: str) -> dict[str, object] | None:
-        return self._read_post_json(
-            marker=marker,
-            max_body=MAX_MEMORY_BODY_BYTES,
-            too_large_message="Companion memory request is too large.",
-            read_error_message=(
-                "Companion memory request could not be read."
-            ),
-        )
-
-    def _read_permission_json(
+    def _read_companion_json(
         self,
         marker: str,
+        noun: str,
     ) -> dict[str, object] | None:
         return self._read_post_json(
             marker=marker,
-            max_body=MAX_PERMISSION_BODY_BYTES,
-            too_large_message="Companion permission request is too large.",
+            max_body=MAX_COMPANION_ACTION_BODY_BYTES,
+            too_large_message=f"Companion {noun} request is too large.",
             read_error_message=(
-                "Companion permission request could not be read."
-            ),
-        )
-
-    def _read_transcript_json(self, marker: str) -> dict[str, object] | None:
-        return self._read_post_json(
-            marker=marker,
-            max_body=MAX_TRANSCRIPT_BODY_BYTES,
-            too_large_message="Companion transcript request is too large.",
-            read_error_message=(
-                "Companion transcript request could not be read."
+                f"Companion {noun} request could not be read."
             ),
         )
 
@@ -745,96 +762,20 @@ class _DashboardHandler(BaseHTTPRequestHandler):
             return None
         return payload
 
-    def _send_approval_result(
-        self,
-        action: Callable[[], dict[str, object]],
-    ) -> None:
-        self._send_action_result(
-            action,
-            errors=(
-                (ApprovalActionDisabledError, 403, None),
-                (ApprovalActionValidationError, 400, None),
-                (ApprovalActionConflictError, 409, None),
-                (ApprovalActionNotFoundError, 404, None),
-                (
-                    ApprovalActionUnavailableError,
-                    503,
-                    "Companion approvals are unavailable.",
-                ),
-            ),
-            log_message="companion approval action failed",
-            unavailable_message="Companion approvals are unavailable.",
-        )
-
-    def _send_permission_result(
-        self,
-        action: Callable[[], dict[str, object]],
-    ) -> None:
-        self._send_action_result(
-            action,
-            errors=(
-                (PermissionActionDisabledError, 403, None),
-                (PermissionActionValidationError, 400, None),
-                (PermissionActionNotFoundError, 404, None),
-                (
-                    PermissionActionUnavailableError,
-                    503,
-                    "Companion permissions are unavailable.",
-                ),
-            ),
-            log_message="companion permission action failed",
-            unavailable_message="Companion permissions are unavailable.",
-        )
-
-    def _send_memory_result(
-        self,
-        action: Callable[[], dict[str, object]],
-    ) -> None:
-        self._send_action_result(
-            action,
-            errors=(
-                (MemoryActionDisabledError, 403, None),
-                (MemoryActionValidationError, 400, None),
-                (MemoryActionConflictError, 409, None),
-                (MemoryActionNotFoundError, 404, None),
-                (
-                    MemoryActionUnavailableError,
-                    503,
-                    "Companion memory is unavailable.",
-                ),
-            ),
-            log_message="companion memory action failed",
-            unavailable_message="Companion memory is unavailable.",
-        )
-
-    def _send_transcript_result(
-        self,
-        action: Callable[[], dict[str, object]],
-    ) -> None:
-        self._send_action_result(
-            action,
-            errors=(
-                (TranscriptActionDisabledError, 403, None),
-                (TranscriptActionValidationError, 400, None),
-                (TranscriptActionNotFoundError, 404, None),
-                (
-                    TranscriptActionUnavailableError,
-                    503,
-                    "Companion transcripts are unavailable.",
-                ),
-            ),
-            log_message="companion transcript action failed",
-            unavailable_message="Companion transcripts are unavailable.",
-        )
-
-    def _send_action_result(
+    def _send_companion_result(
         self,
         action: Callable[[], dict[str, object]],
         *,
-        errors: tuple[tuple[type[Exception], int, str | None], ...],
-        log_message: str,
+        action_name: str,
         unavailable_message: str,
     ) -> None:
+        errors = (
+            (CompanionActionDisabledError, 403, None),
+            (CompanionActionValidationError, 400, None),
+            (CompanionActionConflictError, 409, None),
+            (CompanionActionNotFoundError, 404, None),
+            (CompanionActionUnavailableError, 503, unavailable_message),
+        )
         try:
             payload = action()
         except Exception as exc:
@@ -845,7 +786,7 @@ class _DashboardHandler(BaseHTTPRequestHandler):
                         message if message is not None else str(exc),
                     )
                     return
-            _LOGGER.error("%s", log_message)
+            _LOGGER.error("companion %s action failed", action_name)
             self._send_problem(503, unavailable_message)
             return
         self._send_json_payload(payload)

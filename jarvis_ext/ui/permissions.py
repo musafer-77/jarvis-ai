@@ -3,42 +3,33 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import datetime
-from pathlib import Path
-from typing import Callable, Protocol
+from typing import Protocol
 
 from jarvis_ext.companion import (
     CompanionApprovalValidationError,
-    CompanionError,
+    CompanionConfig,
     CompanionService,
     PermissionMemory,
-    load_companion_config,
     validate_permission_key as validate_companion_permission_key,
 )
-from jarvis_ext.ui.data import CONFIG_PATH
+from jarvis_ext.ui.companion_actions import (
+    MAX_COMPANION_ACTION_BODY_BYTES,
+    CompanionActionDisabledError,
+    CompanionActionError,
+    CompanionActionNotFoundError,
+    CompanionActionService,
+    CompanionActionUnavailableError,
+    CompanionActionValidationError,
+)
 
-MAX_PERMISSION_BODY_BYTES = 4_096
+MAX_PERMISSION_BODY_BYTES = MAX_COMPANION_ACTION_BODY_BYTES
 PERMISSION_LIST_LIMIT = 50
 
-
-class PermissionActionError(RuntimeError):
-    """Base error for dashboard companion-permission actions."""
-
-
-class PermissionActionDisabledError(PermissionActionError):
-    """Companion permissions are disabled by configuration."""
-
-
-class PermissionActionValidationError(PermissionActionError):
-    """Companion permission input is invalid."""
-
-
-class PermissionActionNotFoundError(PermissionActionError):
-    """Requested companion permission was not found."""
-
-
-class PermissionActionUnavailableError(PermissionActionError):
-    """Companion permissions could not be accessed."""
+PermissionActionError = CompanionActionError
+PermissionActionDisabledError = CompanionActionDisabledError
+PermissionActionValidationError = CompanionActionValidationError
+PermissionActionNotFoundError = CompanionActionNotFoundError
+PermissionActionUnavailableError = CompanionActionUnavailableError
 
 
 @dataclass(frozen=True, slots=True)
@@ -67,26 +58,17 @@ class PermissionActions(Protocol):
     def revoke(self, permission_key: str) -> str: ...
 
 
-class DashboardPermissionService:
+class DashboardPermissionService(CompanionActionService[CompanionService]):
     """Expose the read-only allowlist and confirm-click permission revoke."""
 
-    def __init__(
-        self,
-        *,
-        config_path: str | Path = CONFIG_PATH,
-        now: Callable[[], datetime] | None = None,
-    ) -> None:
-        self._config_path = Path(config_path)
-        self._now = now
-
     def list(self) -> PermissionListResult:
-        service = self._open()
-        try:
-            total = service.permission_count()
-            permissions = service.permissions(limit=PERMISSION_LIST_LIMIT)
-            allowlist = service.config.allowlist_items()
-        except (CompanionError, TypeError, ValueError) as exc:
-            raise _translate(exc) from exc
+        total, permissions, allowlist = self._run(
+            lambda service: (
+                service.permission_count(),
+                service.permissions(limit=PERMISSION_LIST_LIMIT),
+                service.allowlist_items(),
+            )
+        )
         return PermissionListResult(
             permissions=permissions,
             allowlist=allowlist,
@@ -95,34 +77,28 @@ class DashboardPermissionService:
 
     def revoke(self, permission_key: str) -> str:
         key = validate_permission_key(permission_key)
-        service = self._open()
-        try:
-            removed = service.revoke_permission(key)
-        except (CompanionError, TypeError, ValueError) as exc:
-            raise _translate(exc) from exc
+        removed = self._run(lambda service: service.revoke_permission(key))
         if not removed:
             raise PermissionActionNotFoundError(
                 "Companion permission was not found."
             )
         return key
 
-    def _open(self) -> CompanionService:
-        try:
-            config = load_companion_config(self._config_path)
-        except (OSError, ValueError, CompanionError) as exc:
-            raise PermissionActionUnavailableError(
-                "Companion permissions are unavailable."
-            ) from exc
-        if not config.enabled:
-            raise PermissionActionDisabledError(
-                "Companion permission actions are disabled."
-            )
-        try:
-            return CompanionService(config, now=self._now)
-        except (CompanionError, ValueError) as exc:
-            raise PermissionActionUnavailableError(
-                "Companion permissions are unavailable."
-            ) from exc
+    def _build_service(self, config: CompanionConfig) -> CompanionService:
+        return CompanionService(config, now=self._now)
+
+    def _disabled_error(self) -> PermissionActionError:
+        return PermissionActionDisabledError(
+            "Companion permission actions are disabled."
+        )
+
+    def _unavailable_error(self) -> PermissionActionError:
+        return PermissionActionUnavailableError(
+            "Companion permissions are unavailable."
+        )
+
+    def _translate_error(self, exc: Exception) -> PermissionActionError:
+        return _translate(exc)
 
 
 def validate_permission_key(value: object) -> str:

@@ -8,42 +8,34 @@ from pathlib import Path
 from typing import Protocol
 
 from jarvis_ext.companion import (
-    CompanionError,
+    CompanionConfig,
     CompanionMemoryConflictError,
     CompanionMemoryDisabledError,
     CompanionMemoryService,
     CompanionMemoryValidationError,
     MemoryEntry,
-    load_companion_config,
+)
+from jarvis_ext.ui.companion_actions import (
+    MAX_COMPANION_ACTION_BODY_BYTES,
+    CompanionActionConflictError,
+    CompanionActionDisabledError,
+    CompanionActionError,
+    CompanionActionNotFoundError,
+    CompanionActionService,
+    CompanionActionUnavailableError,
+    CompanionActionValidationError,
 )
 from jarvis_ext.ui.data import CONFIG_PATH
 
-MAX_MEMORY_BODY_BYTES = 4_096
+MAX_MEMORY_BODY_BYTES = MAX_COMPANION_ACTION_BODY_BYTES
 MEMORY_LIST_LIMIT = 50
 
-
-class MemoryActionError(RuntimeError):
-    """Base error for dashboard companion-memory actions."""
-
-
-class MemoryActionDisabledError(MemoryActionError):
-    """Companion memory is disabled by configuration."""
-
-
-class MemoryActionValidationError(MemoryActionError):
-    """Companion memory input is invalid."""
-
-
-class MemoryActionConflictError(MemoryActionError):
-    """Companion memory already exists or reached its entry limit."""
-
-
-class MemoryActionNotFoundError(MemoryActionError):
-    """Requested companion memory was not found."""
-
-
-class MemoryActionUnavailableError(MemoryActionError):
-    """Companion memory could not be accessed."""
+MemoryActionError = CompanionActionError
+MemoryActionDisabledError = CompanionActionDisabledError
+MemoryActionValidationError = CompanionActionValidationError
+MemoryActionConflictError = CompanionActionConflictError
+MemoryActionNotFoundError = CompanionActionNotFoundError
+MemoryActionUnavailableError = CompanionActionUnavailableError
 
 
 @dataclass(frozen=True, slots=True)
@@ -74,11 +66,11 @@ class MemoryActions(Protocol):
     def list(self) -> MemoryListResult: ...
 
 
-class DashboardMemoryService:
+class DashboardMemoryService(CompanionActionService[CompanionMemoryService]):
     """Expose explicit companion-memory mutations through existing services."""
 
     def __init__(self, *, config_path: str | Path = CONFIG_PATH) -> None:
-        self._config_path = Path(config_path)
+        super().__init__(config_path=config_path)
 
     def add(
         self,
@@ -87,19 +79,13 @@ class DashboardMemoryService:
         kind: str = "fact",
         tags: Iterable[str] = (),
     ) -> MemoryEntry:
-        service = self._open()
-        try:
-            return service.add(content, kind=kind, tags=tags)
-        except (CompanionError, TypeError, ValueError) as exc:
-            raise _translate(exc) from exc
+        return self._run(
+            lambda service: service.add(content, kind=kind, tags=tags)
+        )
 
     def delete(self, memory_id: int) -> int:
         memory_id = validate_memory_id(memory_id)
-        service = self._open()
-        try:
-            deleted = service.delete(memory_id)
-        except (CompanionError, TypeError, ValueError) as exc:
-            raise _translate(exc) from exc
+        deleted = self._run(lambda service: service.delete(memory_id))
         if not deleted:
             raise MemoryActionNotFoundError(
                 f"Companion memory #{memory_id} was not found."
@@ -107,31 +93,35 @@ class DashboardMemoryService:
         return memory_id
 
     def list(self) -> MemoryListResult:
-        service = self._open()
-        try:
-            total = service.count()
-            entries = service.list(limit=MEMORY_LIST_LIMIT)
-        except (CompanionError, TypeError, ValueError) as exc:
-            raise _translate(exc) from exc
+        total, entries = self._run(
+            lambda service: (
+                service.count(),
+                service.list(limit=MEMORY_LIST_LIMIT),
+            )
+        )
         return MemoryListResult(entries=entries, total=total)
 
-    def _open(self) -> CompanionMemoryService:
-        try:
-            config = load_companion_config(self._config_path)
-        except (OSError, ValueError, CompanionError) as exc:
-            raise MemoryActionUnavailableError(
-                "Companion memory is unavailable."
-            ) from exc
-        if not (config.enabled and config.memory):
-            raise MemoryActionDisabledError(
-                "Companion memory actions are disabled."
-            )
-        try:
-            return CompanionMemoryService(config)
-        except (CompanionError, ValueError) as exc:
-            raise MemoryActionUnavailableError(
-                "Companion memory is unavailable."
-            ) from exc
+    def _build_service(
+        self,
+        config: CompanionConfig,
+    ) -> CompanionMemoryService:
+        return CompanionMemoryService(config)
+
+    def _enabled(self, config: CompanionConfig) -> bool:
+        return bool(config.enabled and config.memory)
+
+    def _disabled_error(self) -> MemoryActionError:
+        return MemoryActionDisabledError(
+            "Companion memory actions are disabled."
+        )
+
+    def _unavailable_error(self) -> MemoryActionError:
+        return MemoryActionUnavailableError(
+            "Companion memory is unavailable."
+        )
+
+    def _translate_error(self, exc: Exception) -> MemoryActionError:
+        return _translate(exc)
 
 
 def validate_memory_id(value: object) -> int:
