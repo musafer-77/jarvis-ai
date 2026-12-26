@@ -4,7 +4,7 @@ Append-only. Newest under "Unreleased".
 
 ## Unreleased
 
-### 2026-12-26 - ADR-087 code-review hardening
+### 2026-12-26 - ADR-087 code-review hardening (commit `52ad695`)
 - Bounded companion approval IDs to SQLite's positive 64-bit range via exported `MAX_ACTION_ID = (1 << 63) - 1`, enforced by `ApprovalStore`/`CompanionService` and dashboard `validate_approval_id`; oversized IDs now return 400 validation/no-store instead of escaping as a SQLite `OverflowError` and 503. Typed the approval decision route as `Literal["approve", "deny"]` and removed the unreachable decision guard.
 - Added boundary/oversized-ID regression tests in `tests/test_companion.py` and `tests/test_dashboard_approvals.py` (68 tests in `tests/test_dashboard_approvals.py`; 18 in `tests/test_companion.py`), including real-service HTTP approve/deny oversized-ID 400 coverage. `.\scripts\check.ps1` passes **1193 tests** with ruff/compileall clean; temporary loopback smoke passed oversized-ID 400/no-store for approve and deny with the pending action untouched, then closed the port and removed temp files. No config/dependency/data-source/provider/scheduler/decision-path/trading change.
 
@@ -14,7 +14,7 @@ Append-only. Newest under "Unreleased".
 - Verified cached intel reads (drivers all `ok` at 30 obs, CB reserves `ok` with 3 IMF warnings, 6 FX pairs `ok`, Fed market path `ok`), monitor health `closed` with 0 consecutive errors (alerts pending 0/16, Telegram not configured), both scheduled tasks `Ready`/`LastTaskResult=0`/`MissedRuns=0`, and temporary loopback dashboard smoke on `127.0.0.1:8775` (default 200s, `warnings=[]`, explanation fresh for `#254`, companion default-off/all DBs absent, no approval/transcript panels, guard 403/405 boundaries, disabled approval 403/no-store/no DB creation, server stopped/port closed, no new files).
 - No code/config/data-source/provider/scheduler/decision-path/trading change; history/runtime DBs unchanged; suite not rerun (baseline remains 1189 tests).
 
-### 2026-12-26 - Guarded dashboard companion approval actions (ADR-087)
+### 2026-12-26 - Guarded dashboard companion approval actions (ADR-087; commit `74ef42f`)
 - Added `jarvis_ext/ui/approvals.py` (`DashboardApprovalService`, `ApprovalActions`, `ApprovalListResult`, typed action errors, `validate_approval_id`, `APPROVAL_LIST_LIMIT=50`, `MAX_APPROVAL_BODY_BYTES=4096`) wrapping existing `CompanionService` behind existing `[companion] enabled=true` gating with no new config key; narrow approval error subclasses in `jarvis_ext/companion/errors.py`; `ApprovalStore.count_pending`/`CompanionService.pending_count` for non-expired pending counts without DB creation.
 - Added guarded loopback same-origin POST routes `/api/companion/approval/list`, `/api/companion/approval/approve`, and `/api/companion/approval/deny` with per-route `X-JARVIS-Request` markers (`companion-approval-list|approve|deny`), strict JSON/body/framing guards, early-reject body drain, 400/403/404/409/503 mapping, no-store redacted responses, and GET 405/POST 404 boundaries.
 - Initial dashboard HTML and `/api/dashboard.json` remain approval-content-free (pending count only); an opt-in `Companion approvals` panel renders only when `CompanionStatus.enabled` is true, loads the soonest-expiring 50 pending actions with their full stored redacted payload on demand, renders via DOM `textContent`, requires confirm-click approve/deny, reloads after decisions, and pauses auto-refresh while busy/showing entries.
