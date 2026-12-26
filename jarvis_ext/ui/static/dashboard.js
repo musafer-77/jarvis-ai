@@ -1964,6 +1964,308 @@
     return () => busy || loaded;
   }
 
+  function setupPermissionActions() {
+    const panel = document.querySelector("[data-permissions]");
+    if (!panel) {
+      return () => false;
+    }
+    const listButton = panel.querySelector("[data-permission-list]");
+    const status = panel.querySelector("[data-permission-status]");
+    const entries = panel.querySelector("[data-permission-entries]");
+    if (!listButton || !status || !entries) {
+      return () => false;
+    }
+    let busy = false;
+    let loaded = false;
+    const setStatus = (message, state) => {
+      qaStatus(status, message, state);
+    };
+    const revokeButtons = () =>
+      entries.querySelectorAll("button[data-permission-revoke-key]");
+    const setBusy = (value) => {
+      busy = value;
+      listButton.disabled = value;
+      revokeButtons().forEach((button) => {
+        button.disabled = value;
+      });
+      if (value) {
+        panel.setAttribute("aria-busy", "true");
+      } else {
+        panel.removeAttribute("aria-busy");
+      }
+    };
+    const permissionRequest = (path, marker, payload) =>
+      requestDashboardAction(path, marker, payload, {
+        failed: "Companion permission request failed.",
+        unreadable:
+          "The dashboard returned an unreadable permission response.",
+      });
+    const resetEntries = () => {
+      loaded = false;
+      entries.replaceChildren();
+      entries.hidden = true;
+    };
+    const tierBadge = (tier) =>
+      qaBadge(
+        "tier " + tier,
+        tier === "high"
+          ? "negative"
+          : tier === "medium"
+          ? "warning"
+          : "neutral"
+      );
+    const renderEntries = (payload) => {
+      entries.replaceChildren();
+      const rawAllowlist =
+        payload.allowlist &&
+        typeof payload.allowlist === "object" &&
+        !Array.isArray(payload.allowlist)
+          ? payload.allowlist
+          : {};
+      const allowlisted = Object.entries(rawAllowlist).filter(
+        ([action, tier]) =>
+          typeof action === "string" && typeof tier === "string"
+      );
+      const permissions = Array.isArray(payload.permissions)
+        ? payload.permissions
+        : [];
+      const allowlistTitle = document.createElement("h3");
+      allowlistTitle.className = "subhead";
+      allowlistTitle.textContent = "Allowlist (read-only)";
+      entries.appendChild(allowlistTitle);
+      if (allowlisted.length) {
+        const allowlist = document.createElement("ul");
+        allowlist.className = "permission-list";
+        allowlisted.forEach(([action, tier]) => {
+          const item = document.createElement("li");
+          item.className = "permission-entry";
+          const head = document.createElement("div");
+          head.className = "permission-entry-head";
+          const title = document.createElement("strong");
+          title.textContent = action;
+          head.append(title, tierBadge(tier));
+          item.appendChild(head);
+          allowlist.appendChild(item);
+        });
+        entries.appendChild(allowlist);
+      } else {
+        const emptyAllowlist = document.createElement("p");
+        emptyAllowlist.className = "empty";
+        emptyAllowlist.textContent =
+          "No allowlisted companion actions.";
+        entries.appendChild(emptyAllowlist);
+      }
+      const rememberedTitle = document.createElement("h3");
+      rememberedTitle.className = "subhead";
+      rememberedTitle.textContent = "Remembered permissions";
+      entries.appendChild(rememberedTitle);
+      const list = document.createElement("ul");
+      list.className = "permission-list";
+      let shown = 0;
+      permissions.forEach((entry) => {
+        if (
+          !entry ||
+          typeof entry !== "object" ||
+          typeof entry.permission_key !== "string" ||
+          typeof entry.action_type !== "string" ||
+          typeof entry.tier !== "string" ||
+          typeof entry.decision !== "string"
+        ) {
+          return;
+        }
+        const item = document.createElement("li");
+        item.className = "permission-entry";
+        const head = document.createElement("div");
+        head.className = "permission-entry-head";
+        const title = document.createElement("strong");
+        title.textContent = entry.action_type;
+        const decision = qaBadge(
+          entry.decision,
+          entry.decision === "allow" ? "positive" : "negative"
+        );
+        const revoke = document.createElement("button");
+        revoke.type = "button";
+        revoke.className = "permission-revoke";
+        revoke.dataset.permissionRevokeKey = entry.permission_key;
+        revoke.textContent = "Revoke";
+        revoke.disabled = busy;
+        head.append(title, tierBadge(entry.tier), decision, revoke);
+        item.appendChild(head);
+        const key = document.createElement("p");
+        key.className = "permission-meta";
+        key.textContent = "permission: " + entry.permission_key;
+        item.appendChild(key);
+        if (typeof entry.updated_at === "string" && entry.updated_at) {
+          const updated = document.createElement("p");
+          updated.className = "permission-meta";
+          updated.textContent = "updated: " + entry.updated_at;
+          item.appendChild(updated);
+        }
+        list.appendChild(item);
+        shown += 1;
+      });
+      if (shown) {
+        entries.appendChild(list);
+      } else {
+        const empty = document.createElement("p");
+        empty.className = "empty";
+        empty.textContent = "No remembered companion permissions.";
+        entries.appendChild(empty);
+      }
+      entries.hidden = false;
+      const total =
+        Number.isInteger(payload.total) && payload.total >= 0
+          ? payload.total
+          : shown;
+      return { shown, total, allowlisted: allowlisted.length };
+    };
+    const fetchEntries = async () => {
+      const payload = await permissionRequest(
+        "/api/companion/permission/list",
+        "companion-permission-list",
+        {}
+      );
+      const info = renderEntries(payload);
+      loaded = true;
+      return info;
+    };
+    const loadPermissions = async () => {
+      if (busy) {
+        return;
+      }
+      setBusy(true);
+      setStatus("Loading companion permissions...", "neutral");
+      try {
+        const info = await fetchEntries();
+        const allowText =
+          String(info.allowlisted) +
+          " allowlisted action" +
+          (info.allowlisted === 1 ? "" : "s");
+        if (info.shown === 0) {
+          setStatus(
+            "Showing " +
+              allowText +
+              "; no remembered companion permissions.",
+            "neutral"
+          );
+        } else if (info.total > info.shown) {
+          setStatus(
+            "Showing the newest " +
+              String(info.shown) +
+              " of " +
+              String(info.total) +
+              " remembered permissions plus " +
+              allowText +
+              ".",
+            "neutral"
+          );
+        } else {
+          setStatus(
+            "Showing " +
+              String(info.shown) +
+              " remembered permission" +
+              (info.shown === 1 ? "" : "s") +
+              " plus " +
+              allowText +
+              ".",
+            "positive"
+          );
+        }
+      } catch (error) {
+        setStatus(actionFailureMessage(error), "negative");
+      } finally {
+        setBusy(false);
+      }
+    };
+    const revokePermission = async (permissionKey) => {
+      if (busy) {
+        return;
+      }
+      setBusy(true);
+      setStatus(
+        "Revoking permission " + permissionKey + "...",
+        "neutral"
+      );
+      try {
+        await permissionRequest(
+          "/api/companion/permission/revoke",
+          "companion-permission-revoke",
+          { permission_key: permissionKey }
+        );
+        try {
+          const info = await fetchEntries();
+          setStatus(
+            "Revoked permission " +
+              permissionKey +
+              ". Showing " +
+              String(info.shown) +
+              " of " +
+              String(info.total) +
+              " remembered permissions.",
+            "positive"
+          );
+        } catch (error) {
+          resetEntries();
+          setStatus(
+            "Revoked permission " +
+              permissionKey +
+              ". Reload to refresh the list.",
+            "positive"
+          );
+        }
+      } catch (error) {
+        setStatus(actionFailureMessage(error), "negative");
+      } finally {
+        resetConfirm();
+        setBusy(false);
+      }
+    };
+    const resetConfirm = () => {
+      revokeButtons().forEach((button) => {
+        if (button.dataset.confirm === "yes") {
+          button.dataset.confirm = "";
+          button.textContent = "Revoke";
+        }
+      });
+    };
+    entries.addEventListener("click", (event) => {
+      const target = event.target;
+      if (!(target instanceof Element)) {
+        return;
+      }
+      const button = target.closest(
+        "button[data-permission-revoke-key]"
+      );
+      if (!button || busy) {
+        return;
+      }
+      const permissionKey = button.getAttribute(
+        "data-permission-revoke-key"
+      );
+      if (!permissionKey) {
+        return;
+      }
+      if (button.dataset.confirm !== "yes") {
+        resetConfirm();
+        button.dataset.confirm = "yes";
+        button.textContent = "Confirm revoke";
+        setStatus(
+          "Click Confirm revoke for permission " +
+            permissionKey +
+            ". Revoking removes the remembered decision.",
+          "warning"
+        );
+        return;
+      }
+      void revokePermission(permissionKey);
+    });
+    listButton.addEventListener("click", () => {
+      void loadPermissions();
+    });
+    setBusy(false);
+    return () => busy || loaded;
+  }
+
   function setupAutoRefresh(shouldPause) {
     const interval = 60 * 1000;
     let lastActive = Date.now();
@@ -1995,11 +2297,13 @@
     const memoryPaused = setupMemoryActions();
     const transcriptsPaused = setupTranscriptActions();
     const approvalsPaused = setupApprovalActions();
+    const permissionsPaused = setupPermissionActions();
     const shouldPause = () =>
       qaPaused() ||
       memoryPaused() ||
       transcriptsPaused() ||
-      approvalsPaused();
+      approvalsPaused() ||
+      permissionsPaused();
     setupAutoRefresh(shouldPause);
     document.querySelectorAll(".chart-frame[data-chart-points]").forEach((frame) => {
       let raw;

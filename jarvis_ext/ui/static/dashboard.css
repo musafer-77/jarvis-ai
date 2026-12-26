@@ -1532,3 +1532,94 @@ table.data-table td.wrap {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+
+.permission-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.permission-browse {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.permission-browse-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 12px;
+}
+
+.permission-secondary,
+.permission-revoke {
+  padding: 8px 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: 7px;
+  background: transparent;
+  color: var(--text);
+  font: 600 12px/1 var(--sans);
+  cursor: pointer;
+}
+
+.permission-secondary:hover,
+.permission-secondary:focus-visible,
+.permission-revoke:hover,
+.permission-revoke:focus-visible {
+  border-color: var(--gold);
+  color: var(--gold);
+  outline: none;
+}
+
+.permission-secondary:disabled,
+.permission-revoke:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.permission-revoke[data-confirm="yes"] {
+  border-color: var(--negative);
+  color: var(--negative);
+}
+
+.permission-entries[hidden] {
+  display: none;
+}
+
+.permission-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.permission-entry {
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--panel-2);
+}
+
+.permission-entry-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+  margin-bottom: 6px;
+}
+
+.permission-entry-head strong {
+  margin-right: auto;
+  color: var(--text);
+  font-size: 12px;
+}
+
+.permission-meta {
+  margin: 0 0 4px;
+  color: var(--muted);
+  font-size: 11px;
+  overflow-wrap: anywhere;
+}

@@ -40,6 +40,16 @@ from jarvis_ext.ui.memory import (
     MemoryActions,
     validate_memory_id,
 )
+from jarvis_ext.ui.permissions import (
+    MAX_PERMISSION_BODY_BYTES,
+    DashboardPermissionService,
+    PermissionActionDisabledError,
+    PermissionActionNotFoundError,
+    PermissionActionUnavailableError,
+    PermissionActionValidationError,
+    PermissionActions,
+    validate_permission_key,
+)
 from jarvis_ext.ui.qa import (
     MAX_BODY_BYTES,
     MAX_QUESTION_CHARS,
@@ -76,6 +86,8 @@ _POST_ONLY_PATHS = frozenset(
         "/api/companion/memory/add",
         "/api/companion/memory/delete",
         "/api/companion/memory/list",
+        "/api/companion/permission/list",
+        "/api/companion/permission/revoke",
         "/api/companion/transcript/delete",
         "/api/companion/transcript/list",
         "/api/companion/transcript/search",
@@ -96,6 +108,7 @@ class DashboardServer:
         memory: MemoryActions | None = None,
         transcripts: TranscriptActions | None = None,
         approvals: ApprovalActions | None = None,
+        permissions: PermissionActions | None = None,
     ) -> None:
         if host == "localhost":
             bind_host = "127.0.0.1"
@@ -131,6 +144,7 @@ class DashboardServer:
         self._memory = memory
         self._transcripts = transcripts
         self._approvals = approvals
+        self._permissions = permissions
         self._httpd: ThreadingHTTPServer | None = None
         self._thread: threading.Thread | None = None
         self._lock = threading.Lock()
@@ -195,6 +209,12 @@ class DashboardServer:
             if self._approvals is None:
                 self._approvals = DashboardApprovalService()
             return self._approvals
+
+    def permission_service(self) -> PermissionActions:
+        with self._lock:
+            if self._permissions is None:
+                self._permissions = DashboardPermissionService()
+            return self._permissions
 
     def bind(self) -> DashboardServer:
         if self._httpd is None:
@@ -319,6 +339,10 @@ class _DashboardHandler(BaseHTTPRequestHandler):
             self._handle_memory_delete_post(dashboard)
         elif path == "/api/companion/memory/list":
             self._handle_memory_list_post(dashboard)
+        elif path == "/api/companion/permission/list":
+            self._handle_permission_list_post(dashboard)
+        elif path == "/api/companion/permission/revoke":
+            self._handle_permission_revoke_post(dashboard)
         elif path == "/api/companion/transcript/list":
             self._handle_transcript_list_post(dashboard)
         elif path == "/api/companion/transcript/search":
@@ -506,6 +530,52 @@ class _DashboardHandler(BaseHTTPRequestHandler):
 
         self._send_memory_result(list_memories)
 
+    def _handle_permission_list_post(
+        self,
+        dashboard: DashboardServer,
+    ) -> None:
+        payload = self._read_permission_json("companion-permission-list")
+        if payload is None:
+            return
+        if payload:
+            self._send_problem(
+                400,
+                "Request body must be an empty JSON object.",
+            )
+            return
+
+        def list_permissions() -> dict[str, object]:
+            return dashboard.permission_service().list().to_dict()
+
+        self._send_permission_result(list_permissions)
+
+    def _handle_permission_revoke_post(
+        self,
+        dashboard: DashboardServer,
+    ) -> None:
+        payload = self._read_permission_json("companion-permission-revoke")
+        if payload is None:
+            return
+        if set(payload) != {"permission_key"}:
+            self._send_problem(
+                400,
+                'Request body must contain only "permission_key".',
+            )
+            return
+        try:
+            permission_key = validate_permission_key(
+                payload.get("permission_key")
+            )
+        except PermissionActionValidationError as exc:
+            self._send_problem(400, str(exc))
+            return
+
+        def revoke_permission() -> dict[str, object]:
+            revoked = dashboard.permission_service().revoke(permission_key)
+            return {"revoked": True, "permission_key": revoked}
+
+        self._send_permission_result(revoke_permission)
+
     def _handle_transcript_list_post(
         self,
         dashboard: DashboardServer,
@@ -595,6 +665,19 @@ class _DashboardHandler(BaseHTTPRequestHandler):
             ),
         )
 
+    def _read_permission_json(
+        self,
+        marker: str,
+    ) -> dict[str, object] | None:
+        return self._read_post_json(
+            marker=marker,
+            max_body=MAX_PERMISSION_BODY_BYTES,
+            too_large_message="Companion permission request is too large.",
+            read_error_message=(
+                "Companion permission request could not be read."
+            ),
+        )
+
     def _read_transcript_json(self, marker: str) -> dict[str, object] | None:
         return self._read_post_json(
             marker=marker,
@@ -681,6 +764,26 @@ class _DashboardHandler(BaseHTTPRequestHandler):
             ),
             log_message="companion approval action failed",
             unavailable_message="Companion approvals are unavailable.",
+        )
+
+    def _send_permission_result(
+        self,
+        action: Callable[[], dict[str, object]],
+    ) -> None:
+        self._send_action_result(
+            action,
+            errors=(
+                (PermissionActionDisabledError, 403, None),
+                (PermissionActionValidationError, 400, None),
+                (PermissionActionNotFoundError, 404, None),
+                (
+                    PermissionActionUnavailableError,
+                    503,
+                    "Companion permissions are unavailable.",
+                ),
+            ),
+            log_message="companion permission action failed",
+            unavailable_message="Companion permissions are unavailable.",
         )
 
     def _send_memory_result(

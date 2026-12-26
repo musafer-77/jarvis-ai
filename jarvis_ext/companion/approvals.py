@@ -497,13 +497,37 @@ class ApprovalStore:
         )
         return _row_to_permission(rows[0]) if rows else None
 
-    def list_permissions(self) -> tuple[PermissionMemory, ...]:
+    def list_permissions(
+        self,
+        *,
+        limit: int | None = None,
+    ) -> tuple[PermissionMemory, ...]:
+        if limit is not None and (
+            isinstance(limit, bool)
+            or not isinstance(limit, int)
+            or limit < 1
+        ):
+            raise ValueError("limit must be a positive integer.")
+        if limit is None:
+            rows = self._read(
+                "SELECT * FROM approval_permissions "
+                "ORDER BY updated_at DESC, permission_key ASC",
+                (),
+            )
+        else:
+            rows = self._read(
+                "SELECT * FROM approval_permissions "
+                "ORDER BY updated_at DESC, permission_key ASC LIMIT ?",
+                (limit,),
+            )
+        return tuple(_row_to_permission(row) for row in rows)
+
+    def count_permissions(self) -> int:
         rows = self._read(
-            "SELECT * FROM approval_permissions "
-            "ORDER BY updated_at DESC, permission_key ASC",
+            "SELECT COUNT(*) AS total FROM approval_permissions",
             (),
         )
-        return tuple(_row_to_permission(row) for row in rows)
+        return int(rows[0]["total"]) if rows else 0
 
     def revoke_permission(
         self,
@@ -767,8 +791,15 @@ class CompanionService:
     def pending_count(self) -> int:
         return self._store.count_pending(now=self._current_time())
 
-    def permissions(self) -> tuple[PermissionMemory, ...]:
-        return self._store.list_permissions()
+    def permissions(
+        self,
+        *,
+        limit: int | None = None,
+    ) -> tuple[PermissionMemory, ...]:
+        return self._store.list_permissions(limit=limit)
+
+    def permission_count(self) -> int:
+        return self._store.count_permissions()
 
     def revoke_permission(self, permission_key: str) -> bool:
         key = validate_permission_key(permission_key)

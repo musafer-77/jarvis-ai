@@ -470,7 +470,7 @@ def test_dashboard_enabled_approvals_panel_is_on_demand_and_content_free(
     assert "data-approval-entries hidden" in html
     assert "Show pending approvals" in html
     assert "Pending approval content is fetched only when you request it." in html
-    assert "remembered permissions and revoke stay CLI-only." in html
+    assert "remembered permissions and revoke live in Companion permissions." in html
     assert "<form" not in html.lower()
     assert 'method="post"' not in html.lower()
 

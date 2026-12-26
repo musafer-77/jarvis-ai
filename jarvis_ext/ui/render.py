@@ -51,6 +51,7 @@ from jarvis_ext.specialists.types import (
 )
 from jarvis_ext.ui.approvals import APPROVAL_LIST_LIMIT
 from jarvis_ext.ui.memory import MEMORY_LIST_LIMIT
+from jarvis_ext.ui.permissions import PERMISSION_LIST_LIMIT
 from jarvis_ext.ui.transcripts import (
     TRANSCRIPT_LIST_LIMIT,
     TRANSCRIPT_SEARCH_LIMIT,
@@ -243,6 +244,7 @@ def render_dashboard(
         '<div class="columns columns-wide">'
         + _companion_panel(data.companion)
         + _companion_approvals_panel(data.companion)
+        + _companion_permissions_panel(data.companion)
         + _companion_memory_panel(data.companion)
         + _companion_transcript_panel(data.companion)
         + "</div>"
@@ -267,9 +269,10 @@ def render_dashboard(
             "cache, intel cache, companion state, alert, monitor, and log "
             "state. The Ask panel calls the local model on demand; the "
             "dashboard fetches no market data and saves no answers. When "
-            "companion memory or transcripts are enabled, their panels list "
-            "or delete explicit local entries on demand; transcript recording "
-            "and clear-all stay CLI-only.</p>",
+            "companion memory, transcripts, approvals, or permissions are "
+            "enabled, their panels list, decide, or revoke explicit local "
+            "entries on demand; transcript recording, remembering "
+            "permissions, and clear-all stay CLI-only.</p>",
             "</footer>",
             "</main>",
             "</body>",
@@ -2011,7 +2014,8 @@ def _companion_approvals_panel(status: CompanionStatus | None) -> str:
         'data-approval-list>Show pending approvals</button>'
         f'<span class="memory-hint">Soonest-expiring first, up to '
         f"{APPROVAL_LIST_LIMIT}. Decisions never execute actions; "
-        "remembered permissions and revoke stay CLI-only.</span>"
+        "remembered permissions and revoke live in Companion "
+        "permissions.</span>"
         "</div>"
         '<p class="qa-status" role="status" aria-live="polite" '
         "data-approval-status>"
@@ -2026,6 +2030,41 @@ def _companion_approvals_panel(status: CompanionStatus | None) -> str:
         body,
         subtitle,
         panel_id="companion-approvals",
+    )
+
+
+def _companion_permissions_panel(status: CompanionStatus | None) -> str:
+    if status is None or not status.enabled:
+        return ""
+    subtitle = (
+        "Allowlist is read-only; remembered permissions can be revoked. "
+        "Local unencrypted storage; details load only when requested and are "
+        "never part of the page or JSON."
+    )
+    body = (
+        '<div class="permission-actions" data-permissions>'
+        '<div class="permission-browse">'
+        '<div class="permission-browse-head">'
+        '<button class="permission-secondary" type="button" '
+        'data-permission-list>Show permissions</button>'
+        '<span class="memory-hint">Allowlist comes from config; newest '
+        f"{PERMISSION_LIST_LIMIT} remembered permissions shown. Revoke "
+        "removes one remembered permission; remembering stays "
+        "CLI-only.</span>"
+        "</div>"
+        '<p class="qa-status" role="status" aria-live="polite" '
+        "data-permission-status>"
+        "Permission details are fetched only when you request it.</p>"
+        '<div class="permission-entries" data-permission-entries hidden>'
+        "</div>"
+        "</div>"
+        "</div>"
+    )
+    return _panel(
+        "Companion permissions",
+        body,
+        subtitle,
+        panel_id="companion-permissions",
     )
 
 
