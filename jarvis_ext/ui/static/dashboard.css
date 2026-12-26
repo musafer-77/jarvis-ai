@@ -1391,3 +1391,144 @@ table.data-table td.wrap {
   overflow-wrap: anywhere;
   white-space: pre-wrap;
 }
+
+.approval-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.approval-browse {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.approval-browse-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 12px;
+}
+
+.approval-secondary,
+.approval-approve,
+.approval-deny {
+  padding: 8px 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: 7px;
+  background: transparent;
+  color: var(--text);
+  font: 600 12px/1 var(--sans);
+  cursor: pointer;
+}
+
+.approval-secondary:hover,
+.approval-secondary:focus-visible,
+.approval-approve:hover,
+.approval-approve:focus-visible,
+.approval-deny:hover,
+.approval-deny:focus-visible {
+  border-color: var(--gold);
+  color: var(--gold);
+  outline: none;
+}
+
+.approval-secondary:disabled,
+.approval-approve:disabled,
+.approval-deny:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.approval-approve[data-confirm="yes"] {
+  border-color: var(--positive);
+  color: var(--positive);
+}
+
+.approval-deny[data-confirm="yes"] {
+  border-color: var(--negative);
+  color: var(--negative);
+}
+
+.approval-entries[hidden] {
+  display: none;
+}
+
+.approval-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.approval-entry {
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--panel-2);
+}
+
+.approval-entry-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+  margin-bottom: 6px;
+}
+
+.approval-entry-head strong {
+  color: var(--text);
+  font-size: 12px;
+}
+
+.approval-expires {
+  margin-right: auto;
+  color: var(--faint);
+  font: 10px/1.3 var(--mono);
+}
+
+.approval-meta {
+  margin: 0 0 4px;
+  color: var(--muted);
+  font-size: 11px;
+  overflow-wrap: anywhere;
+}
+
+.approval-summary {
+  margin: 0 0 8px;
+  color: #c5d2df;
+  font-size: 13px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.approval-payload-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.approval-payload-label {
+  color: var(--faint);
+  font: 10px/1.3 var(--mono);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.approval-payload {
+  max-height: 220px;
+  margin: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--panel);
+  color: #c5d2df;
+  font: 11px/1.5 var(--mono);
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

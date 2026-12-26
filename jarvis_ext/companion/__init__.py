@@ -26,6 +26,11 @@ from jarvis_ext.companion.config import (
     load_companion_config,
 )
 from jarvis_ext.companion.errors import (
+    CompanionApprovalConflictError,
+    CompanionApprovalError,
+    CompanionApprovalNotFoundError,
+    CompanionApprovalStorageError,
+    CompanionApprovalValidationError,
     CompanionMemoryConflictError,
     CompanionMemoryDisabledError,
     CompanionMemoryError,
@@ -136,6 +141,11 @@ __all__ = [
     "COMPANION_MEMORY_DB_FILENAME",
     "COMPANION_TRANSCRIPT_DB_ENV",
     "COMPANION_TRANSCRIPT_DB_FILENAME",
+    "CompanionApprovalConflictError",
+    "CompanionApprovalError",
+    "CompanionApprovalNotFoundError",
+    "CompanionApprovalStorageError",
+    "CompanionApprovalValidationError",
     "CompanionConfig",
     "CompanionError",
     "CompanionMemoryConflictError",

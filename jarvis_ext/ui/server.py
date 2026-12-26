@@ -17,6 +17,17 @@ from jarvis_ext.security import (
     redact_text,
     validate_dashboard_request,
 )
+from jarvis_ext.ui.approvals import (
+    MAX_APPROVAL_BODY_BYTES,
+    ApprovalActionConflictError,
+    ApprovalActionDisabledError,
+    ApprovalActionNotFoundError,
+    ApprovalActionUnavailableError,
+    ApprovalActionValidationError,
+    ApprovalActions,
+    DashboardApprovalService,
+    validate_approval_id,
+)
 from jarvis_ext.ui.data import load_dashboard
 from jarvis_ext.ui.memory import (
     MAX_MEMORY_BODY_BYTES,
@@ -59,6 +70,9 @@ _LOGGER = logging.getLogger(__name__)
 _POST_ONLY_PATHS = frozenset(
     {
         "/api/qa",
+        "/api/companion/approval/approve",
+        "/api/companion/approval/deny",
+        "/api/companion/approval/list",
         "/api/companion/memory/add",
         "/api/companion/memory/delete",
         "/api/companion/memory/list",
@@ -81,6 +95,7 @@ class DashboardServer:
         qa: QaService | None = None,
         memory: MemoryActions | None = None,
         transcripts: TranscriptActions | None = None,
+        approvals: ApprovalActions | None = None,
     ) -> None:
         if host == "localhost":
             bind_host = "127.0.0.1"
@@ -115,6 +130,7 @@ class DashboardServer:
         self._qa = qa
         self._memory = memory
         self._transcripts = transcripts
+        self._approvals = approvals
         self._httpd: ThreadingHTTPServer | None = None
         self._thread: threading.Thread | None = None
         self._lock = threading.Lock()
@@ -173,6 +189,12 @@ class DashboardServer:
             if self._transcripts is None:
                 self._transcripts = DashboardTranscriptService()
             return self._transcripts
+
+    def approval_service(self) -> ApprovalActions:
+        with self._lock:
+            if self._approvals is None:
+                self._approvals = DashboardApprovalService()
+            return self._approvals
 
     def bind(self) -> DashboardServer:
         if self._httpd is None:
@@ -279,6 +301,18 @@ class _DashboardHandler(BaseHTTPRequestHandler):
         path = urlsplit(self.path).path
         if path == "/api/qa":
             self._handle_qa_post(dashboard)
+        elif path == "/api/companion/approval/list":
+            self._handle_approval_list_post(dashboard)
+        elif path == "/api/companion/approval/approve":
+            self._handle_approval_decision_post(
+                dashboard,
+                decision="approve",
+            )
+        elif path == "/api/companion/approval/deny":
+            self._handle_approval_decision_post(
+                dashboard,
+                decision="deny",
+            )
         elif path == "/api/companion/memory/add":
             self._handle_memory_add_post(dashboard)
         elif path == "/api/companion/memory/delete":
@@ -341,6 +375,56 @@ class _DashboardHandler(BaseHTTPRequestHandler):
             self._send_problem(503, "Snapshot Q&A is unavailable.")
             return
         self._send_json_payload(answer.to_dict())
+
+    def _handle_approval_list_post(self, dashboard: DashboardServer) -> None:
+        payload = self._read_approval_json("companion-approval-list")
+        if payload is None:
+            return
+        if payload:
+            self._send_problem(
+                400,
+                "Request body must be an empty JSON object.",
+            )
+            return
+
+        def list_approvals() -> dict[str, object]:
+            return dashboard.approval_service().list().to_dict()
+
+        self._send_approval_result(list_approvals)
+
+    def _handle_approval_decision_post(
+        self,
+        dashboard: DashboardServer,
+        *,
+        decision: str,
+    ) -> None:
+        if decision not in ("approve", "deny"):
+            raise ValueError("approval decision must be approve or deny.")
+        payload = self._read_approval_json(f"companion-approval-{decision}")
+        if payload is None:
+            return
+        if set(payload) != {"id"}:
+            self._send_problem(
+                400,
+                'Request body must contain only "id".',
+            )
+            return
+        try:
+            approval_id = validate_approval_id(payload.get("id"))
+        except ApprovalActionValidationError as exc:
+            self._send_problem(400, str(exc))
+            return
+
+        def decide_approval() -> dict[str, object]:
+            service = dashboard.approval_service()
+            action = (
+                service.approve(approval_id)
+                if decision == "approve"
+                else service.deny(approval_id)
+            )
+            return {"approval": action.to_dict()}
+
+        self._send_approval_result(decide_approval)
 
     def _handle_memory_add_post(self, dashboard: DashboardServer) -> None:
         payload = self._read_memory_json("companion-memory-add")
@@ -493,6 +577,16 @@ class _DashboardHandler(BaseHTTPRequestHandler):
 
         self._send_transcript_result(delete_transcript)
 
+    def _read_approval_json(self, marker: str) -> dict[str, object] | None:
+        return self._read_post_json(
+            marker=marker,
+            max_body=MAX_APPROVAL_BODY_BYTES,
+            too_large_message="Companion approval request is too large.",
+            read_error_message=(
+                "Companion approval request could not be read."
+            ),
+        )
+
     def _read_memory_json(self, marker: str) -> dict[str, object] | None:
         return self._read_post_json(
             marker=marker,
@@ -569,6 +663,27 @@ class _DashboardHandler(BaseHTTPRequestHandler):
             )
             return None
         return payload
+
+    def _send_approval_result(
+        self,
+        action: Callable[[], dict[str, object]],
+    ) -> None:
+        self._send_action_result(
+            action,
+            errors=(
+                (ApprovalActionDisabledError, 403, None),
+                (ApprovalActionValidationError, 400, None),
+                (ApprovalActionConflictError, 409, None),
+                (ApprovalActionNotFoundError, 404, None),
+                (
+                    ApprovalActionUnavailableError,
+                    503,
+                    "Companion approvals are unavailable.",
+                ),
+            ),
+            log_message="companion approval action failed",
+            unavailable_message="Companion approvals are unavailable.",
+        )
 
     def _send_memory_result(
         self,

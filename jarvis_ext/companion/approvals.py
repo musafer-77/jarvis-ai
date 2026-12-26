@@ -12,7 +12,14 @@ from typing import Callable, Literal, Mapping, TypeVar
 
 from jarvis_ext import db
 from jarvis_ext.companion.config import CompanionConfig
-from jarvis_ext.companion.errors import CompanionError
+from jarvis_ext.companion.errors import (
+    CompanionApprovalConflictError,
+    CompanionApprovalError,
+    CompanionApprovalNotFoundError,
+    CompanionApprovalStorageError,
+    CompanionApprovalValidationError,
+    CompanionError,
+)
 from jarvis_ext.companion.paths import (
     resolve_local_db_path,
     validate_db_path,
@@ -269,7 +276,9 @@ class ApprovalStore:
                 (action_id,),
             ).fetchone()
             if row is None:
-                raise CompanionError("approval action could not be created.")
+                raise CompanionApprovalStorageError(
+                    "approval action could not be created."
+                )
             return _row_to_action(row)
 
         return self._write(operation)
@@ -313,6 +322,19 @@ class ApprovalStore:
                 break
         return tuple(result)
 
+    def count_pending(self, *, now: datetime) -> int:
+        current = _normalize_time(now)
+        rows = self._read(
+            "SELECT * FROM approval_actions WHERE status = 'pending'",
+            (),
+        )
+        count = 0
+        for row in rows:
+            action = _effective_action(_row_to_action(row), current)
+            if action.status == "pending":
+                count += 1
+        return count
+
     def decide(
         self,
         action_id: int,
@@ -338,10 +360,12 @@ class ApprovalStore:
                 (action_id,),
             ).fetchone()
             if row is None:
-                raise CompanionError("approval action was not found.")
+                raise CompanionApprovalNotFoundError(
+                    "approval action was not found."
+                )
             existing = _effective_action(_row_to_action(row), current)
             if existing.status != "pending":
-                raise CompanionError(
+                raise CompanionApprovalConflictError(
                     f"approval action is {existing.status} and cannot be {decision}."
                 )
             if remember is not None:
@@ -350,11 +374,11 @@ class ApprovalStore:
                     or remember.action_type != existing.action_type
                     or remember.tier != existing.tier
                 ):
-                    raise CompanionError(
+                    raise CompanionApprovalConflictError(
                         "remembered permission does not match the action."
                     )
                 if existing.tier not in ("low", "medium"):
-                    raise CompanionError(
+                    raise CompanionApprovalValidationError(
                         "only low and medium tier actions can be remembered."
                     )
             cursor = conn.execute(
@@ -363,7 +387,7 @@ class ApprovalStore:
                 (decision, now_text, action_id, now_text),
             )
             if cursor.rowcount != 1:
-                raise CompanionError(
+                raise CompanionApprovalConflictError(
                     "approval action could not be updated."
                 )
             event = "approved" if decision == "approved" else "denied"
@@ -393,7 +417,9 @@ class ApprovalStore:
                 (action_id,),
             ).fetchone()
             if updated is None:
-                raise CompanionError("approval action was not found.")
+                raise CompanionApprovalNotFoundError(
+                    "approval action was not found."
+                )
             return _row_to_action(updated)
 
         return self._write(operation)
@@ -415,10 +441,12 @@ class ApprovalStore:
                 (action_id,),
             ).fetchone()
             if row is None:
-                raise CompanionError("approval action was not found.")
+                raise CompanionApprovalNotFoundError(
+                    "approval action was not found."
+                )
             existing = _row_to_action(row)
             if existing.status != "approved":
-                raise CompanionError(
+                raise CompanionApprovalConflictError(
                     f"approval action is {existing.status} and cannot be claimed."
                 )
             cursor = conn.execute(
@@ -428,7 +456,7 @@ class ApprovalStore:
                 (now_text, action_id, now_text),
             )
             if cursor.rowcount != 1:
-                raise CompanionError(
+                raise CompanionApprovalConflictError(
                     "approval action could not be claimed."
                 )
             _log_event(
@@ -443,7 +471,9 @@ class ApprovalStore:
                 (action_id,),
             ).fetchone()
             if updated is None:
-                raise CompanionError("approval action was not found.")
+                raise CompanionApprovalNotFoundError(
+                    "approval action was not found."
+                )
             return _row_to_action(updated)
 
         return self._write(operation)
@@ -544,11 +574,11 @@ class ApprovalStore:
         except CompanionError:
             raise
         except db.DatabaseBusy as exc:
-            raise CompanionError(
+            raise CompanionApprovalStorageError(
                 "companion database write lock was not released after retries."
             ) from exc
         except (db.DatabaseOpenError, sqlite3.Error) as exc:
-            raise CompanionError(
+            raise CompanionApprovalStorageError(
                 "companion database write failed."
             ) from exc
 
@@ -568,11 +598,11 @@ class ApprovalStore:
         except sqlite3.OperationalError as exc:
             if "no such table" in str(exc).lower():
                 return []
-            raise CompanionError(
+            raise CompanionApprovalStorageError(
                 "companion database read failed."
             ) from exc
         except (db.DatabaseOpenError, sqlite3.Error) as exc:
-            raise CompanionError(
+            raise CompanionApprovalStorageError(
                 "companion database read failed."
             ) from exc
 
@@ -618,7 +648,7 @@ class CompanionService:
         if decision.outcome != "ask":
             return ApprovalSubmission(decision=decision)
         if decision.tier is None:
-            raise CompanionError("approval tier is missing.")
+            raise CompanionApprovalError("approval tier is missing.")
         action = self._store.create(
             request,
             tier=decision.tier,
@@ -637,16 +667,18 @@ class CompanionService:
         now = self._current_time()
         action = self._store.get(action_id, now=now)
         if action is None:
-            raise CompanionError("approval action was not found.")
+            raise CompanionApprovalNotFoundError(
+                "approval action was not found."
+            )
         current = self._evaluate_action(action)
         if current.outcome == "deny":
-            raise CompanionError(
+            raise CompanionApprovalConflictError(
                 f"action cannot be approved: {current.reason}"
             )
         permission = None
         if remember:
             if not self.policy.rememberable(current.tier):
-                raise CompanionError(
+                raise CompanionApprovalValidationError(
                     "only low and medium tier actions can be remembered."
                 )
             permission = PermissionMemory(
@@ -674,17 +706,19 @@ class CompanionService:
         now = self._current_time()
         action = self._store.get(action_id, now=now)
         if action is None:
-            raise CompanionError("approval action was not found.")
+            raise CompanionApprovalNotFoundError(
+                "approval action was not found."
+            )
         permission = None
         if remember:
             current = self._evaluate_action(action)
             if current.outcome == "deny":
-                raise CompanionError(
+                raise CompanionApprovalConflictError(
                     "action cannot be remembered: "
                     f"{current.reason}"
                 )
             if not self.policy.rememberable(current.tier):
-                raise CompanionError(
+                raise CompanionApprovalValidationError(
                     "only low and medium tier actions can be remembered."
                 )
             permission = PermissionMemory(
@@ -705,14 +739,16 @@ class CompanionService:
         now = self._current_time()
         action = self._store.get(action_id, now=now)
         if action is None:
-            raise CompanionError("approval action was not found.")
+            raise CompanionApprovalNotFoundError(
+                "approval action was not found."
+            )
         if action.status != "approved":
-            raise CompanionError(
+            raise CompanionApprovalConflictError(
                 f"approval action is {action.status} and cannot be claimed."
             )
         current = self._evaluate_action(action)
         if current.outcome == "deny":
-            raise CompanionError(
+            raise CompanionApprovalConflictError(
                 f"action cannot be claimed: {current.reason}"
             )
         return self._store._claim(action_id, now=now)
@@ -726,6 +762,9 @@ class CompanionService:
             now=self._current_time(),
             limit=limit,
         )
+
+    def pending_count(self) -> int:
+        return self._store.count_pending(now=self._current_time())
 
     def permissions(self) -> tuple[PermissionMemory, ...]:
         return self._store.list_permissions()
@@ -803,7 +842,9 @@ class CompanionService:
     def _current_time(self) -> datetime:
         value = self._now()
         if not isinstance(value, datetime):
-            raise CompanionError("companion clock must return a datetime.")
+            raise CompanionApprovalError(
+                "companion clock must return a datetime."
+            )
         return _normalize_time(value)
 
 
@@ -813,7 +854,9 @@ def _utc_now() -> datetime:
 
 def _normalize_time(value: datetime) -> datetime:
     if not isinstance(value, datetime):
-        raise CompanionError("companion timestamp must be a datetime.")
+        raise CompanionApprovalError(
+            "companion timestamp must be a datetime."
+        )
     if value.tzinfo is None:
         return value.replace(tzinfo=timezone.utc)
     return value.astimezone(timezone.utc)
@@ -825,11 +868,15 @@ def _format_time(value: datetime) -> str:
 
 def _parse_time(value: object) -> datetime:
     if not isinstance(value, str) or not value:
-        raise CompanionError("stored approval timestamp is invalid.")
+        raise CompanionApprovalStorageError(
+            "stored approval timestamp is invalid."
+        )
     try:
         parsed = datetime.fromisoformat(value)
     except ValueError as exc:
-        raise CompanionError("stored approval timestamp is invalid.") from exc
+        raise CompanionApprovalStorageError(
+            "stored approval timestamp is invalid."
+        ) from exc
     return _normalize_time(parsed)
 
 
@@ -898,7 +945,7 @@ def _ensure_schema(conn: sqlite3.Connection) -> None:
 def _check_schema_version(conn: sqlite3.Connection) -> None:
     version = int(conn.execute("PRAGMA user_version").fetchone()[0])
     if version not in (0, SCHEMA_VERSION):
-        raise CompanionError(
+        raise CompanionApprovalStorageError(
             f"companion database schema version {version} is not supported."
         )
 
@@ -908,14 +955,18 @@ def _sanitize_action(
 ) -> tuple[str, dict[str, object]]:
     summary = redact_text(request.summary, limit=MAX_SUMMARY_CHARS).strip()
     if not summary:
-        raise CompanionError("action summary must not be empty.")
+        raise CompanionApprovalValidationError(
+            "action summary must not be empty."
+        )
     cleaned = _sanitize_value(request.payload)
     if not isinstance(cleaned, dict):
-        raise CompanionError("action payload must be a mapping.")
+        raise CompanionApprovalValidationError(
+            "action payload must be a mapping."
+        )
     metadata: dict[str, object] = dict(cleaned)
     size = len(_encode_json(metadata).encode("utf-8"))
     if size > MAX_PAYLOAD_BYTES:
-        raise CompanionError(
+        raise CompanionApprovalValidationError(
             f"action payload exceeds {MAX_PAYLOAD_BYTES} bytes."
         )
     return summary, metadata
@@ -923,14 +974,16 @@ def _sanitize_action(
 
 def _sanitize_value(value: object, *, depth: int = 0) -> object:
     if depth > MAX_NESTING_DEPTH:
-        raise CompanionError("action payload is nested too deeply.")
+        raise CompanionApprovalValidationError(
+            "action payload is nested too deeply."
+        )
     if value is None or isinstance(value, bool):
         return value
     if isinstance(value, int):
         return value
     if isinstance(value, float):
         if not math.isfinite(value):
-            raise CompanionError(
+            raise CompanionApprovalValidationError(
                 "action payload numbers must be finite."
             )
         return value
@@ -940,7 +993,9 @@ def _sanitize_value(value: object, *, depth: int = 0) -> object:
         result: dict[str, object] = {}
         for key, item in value.items():
             if not isinstance(key, str):
-                raise CompanionError("action payload keys must be strings.")
+                raise CompanionApprovalValidationError(
+                    "action payload keys must be strings."
+                )
             clean_key = redact_text(key, limit=None)
             result[clean_key] = _sanitize_value(item, depth=depth + 1)
         return result
@@ -949,7 +1004,9 @@ def _sanitize_value(value: object, *, depth: int = 0) -> object:
             _sanitize_value(item, depth=depth + 1)
             for item in value
         ]
-    raise CompanionError("action payload must be JSON-compatible.")
+    raise CompanionApprovalValidationError(
+        "action payload must be JSON-compatible."
+    )
 
 
 def _encode_json(value: object) -> str:
@@ -961,7 +1018,7 @@ def _encode_json(value: object) -> str:
             separators=(",", ":"),
         )
     except (TypeError, ValueError) as exc:
-        raise CompanionError(
+        raise CompanionApprovalValidationError(
             "action payload must be JSON-compatible."
         ) from exc
 
@@ -1013,15 +1070,23 @@ def _row_to_action(row: sqlite3.Row) -> ApprovalAction:
     try:
         raw_payload = json.loads(row["payload_json"])
     except (TypeError, ValueError) as exc:
-        raise CompanionError("stored approval payload is invalid.") from exc
+        raise CompanionApprovalStorageError(
+            "stored approval payload is invalid."
+        ) from exc
     if not isinstance(raw_payload, dict):
-        raise CompanionError("stored approval payload is invalid.")
+        raise CompanionApprovalStorageError(
+            "stored approval payload is invalid."
+        )
     tier = str(row["tier"])
     if tier not in APPROVAL_TIERS:
-        raise CompanionError("stored approval tier is invalid.")
+        raise CompanionApprovalStorageError(
+            "stored approval tier is invalid."
+        )
     status = str(row["status"])
     if status not in APPROVAL_STATUSES:
-        raise CompanionError("stored approval status is invalid.")
+        raise CompanionApprovalStorageError(
+            "stored approval status is invalid."
+        )
     return ApprovalAction(
         id=int(row["id"]),
         action_type=str(row["action_type"]),
@@ -1048,10 +1113,14 @@ def _row_to_action(row: sqlite3.Row) -> ApprovalAction:
 def _row_to_permission(row: sqlite3.Row) -> PermissionMemory:
     tier = str(row["tier"])
     if tier not in APPROVAL_TIERS:
-        raise CompanionError("stored permission tier is invalid.")
+        raise CompanionApprovalStorageError(
+            "stored permission tier is invalid."
+        )
     decision = str(row["decision"])
     if decision not in ("allow", "deny"):
-        raise CompanionError("stored permission decision is invalid.")
+        raise CompanionApprovalStorageError(
+            "stored permission decision is invalid."
+        )
     return PermissionMemory(
         permission_key=str(row["permission_key"]),
         action_type=str(row["action_type"]),
@@ -1065,9 +1134,13 @@ def _row_to_event(row: sqlite3.Row) -> ApprovalEvent:
     try:
         raw_detail = json.loads(row["detail_json"])
     except (TypeError, ValueError) as exc:
-        raise CompanionError("stored approval event is invalid.") from exc
+        raise CompanionApprovalStorageError(
+            "stored approval event is invalid."
+        ) from exc
     if not isinstance(raw_detail, dict):
-        raise CompanionError("stored approval event is invalid.")
+        raise CompanionApprovalStorageError(
+            "stored approval event is invalid."
+        )
     return ApprovalEvent(
         id=int(row["id"]),
         action_id=(

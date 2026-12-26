@@ -27,6 +27,26 @@ class CompanionMemoryStorageError(CompanionMemoryError):
     """Companion memory storage could not be read or written."""
 
 
+class CompanionApprovalError(CompanionError):
+    """Base error for companion approval operations."""
+
+
+class CompanionApprovalValidationError(CompanionApprovalError):
+    """Companion approval input failed validation."""
+
+
+class CompanionApprovalNotFoundError(CompanionApprovalError):
+    """Requested companion approval action was not found."""
+
+
+class CompanionApprovalConflictError(CompanionApprovalError):
+    """Companion approval action is no longer pending or cannot transition."""
+
+
+class CompanionApprovalStorageError(CompanionApprovalError):
+    """Companion approval storage could not be read or written."""
+
+
 class CompanionTranscriptError(CompanionError):
     """Base error for companion transcript operations."""
 
@@ -44,6 +64,11 @@ class CompanionTranscriptStorageError(CompanionTranscriptError):
 
 
 __all__ = [
+    "CompanionApprovalConflictError",
+    "CompanionApprovalError",
+    "CompanionApprovalNotFoundError",
+    "CompanionApprovalStorageError",
+    "CompanionApprovalValidationError",
     "CompanionError",
     "CompanionMemoryConflictError",
     "CompanionMemoryDisabledError",

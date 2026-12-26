@@ -49,6 +49,7 @@ from jarvis_ext.specialists.types import (
     CONSENSUS_LABELS,
     MasterSynthesis,
 )
+from jarvis_ext.ui.approvals import APPROVAL_LIST_LIMIT
 from jarvis_ext.ui.memory import MEMORY_LIST_LIMIT
 from jarvis_ext.ui.transcripts import (
     TRANSCRIPT_LIST_LIMIT,
@@ -241,6 +242,7 @@ def render_dashboard(
     parts.append(
         '<div class="columns columns-wide">'
         + _companion_panel(data.companion)
+        + _companion_approvals_panel(data.companion)
         + _companion_memory_panel(data.companion)
         + _companion_transcript_panel(data.companion)
         + "</div>"
@@ -1990,6 +1992,40 @@ def _companion_panel(status: CompanionStatus | None) -> str:
         "Companion",
         flags + databases + counts,
         subtitle,
+    )
+
+
+def _companion_approvals_panel(status: CompanionStatus | None) -> str:
+    if status is None or not status.enabled:
+        return ""
+    subtitle = (
+        "One-off approve or deny only. Local unencrypted storage; pending "
+        "requests load only when requested and are never part of the page "
+        "or JSON."
+    )
+    body = (
+        '<div class="approval-actions" data-approvals>'
+        '<div class="approval-browse">'
+        '<div class="approval-browse-head">'
+        '<button class="approval-secondary" type="button" '
+        'data-approval-list>Show pending approvals</button>'
+        f'<span class="memory-hint">Soonest-expiring first, up to '
+        f"{APPROVAL_LIST_LIMIT}. Decisions never execute actions; "
+        "remembered permissions and revoke stay CLI-only.</span>"
+        "</div>"
+        '<p class="qa-status" role="status" aria-live="polite" '
+        "data-approval-status>"
+        "Pending approval content is fetched only when you request it.</p>"
+        '<div class="approval-entries" data-approval-entries hidden>'
+        "</div>"
+        "</div>"
+        "</div>"
+    )
+    return _panel(
+        "Companion approvals",
+        body,
+        subtitle,
+        panel_id="companion-approvals",
     )
 
 

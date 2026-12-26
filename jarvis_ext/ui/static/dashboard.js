@@ -1657,6 +1657,313 @@
       loaded;
   }
 
+  function setupApprovalActions() {
+    const panel = document.querySelector("[data-approvals]");
+    if (!panel) {
+      return () => false;
+    }
+    const listButton = panel.querySelector("[data-approval-list]");
+    const status = panel.querySelector("[data-approval-status]");
+    const entries = panel.querySelector("[data-approval-entries]");
+    if (!listButton || !status || !entries) {
+      return () => false;
+    }
+    let busy = false;
+    let loaded = false;
+    const setStatus = (message, state) => {
+      qaStatus(status, message, state);
+    };
+    const decisionButtons = () =>
+      entries.querySelectorAll(
+        "button[data-approval-approve-id], button[data-approval-deny-id]"
+      );
+    const setBusy = (value) => {
+      busy = value;
+      listButton.disabled = value;
+      decisionButtons().forEach((button) => {
+        button.disabled = value;
+      });
+      if (value) {
+        panel.setAttribute("aria-busy", "true");
+      } else {
+        panel.removeAttribute("aria-busy");
+      }
+    };
+    const approvalRequest = (path, marker, payload) =>
+      requestDashboardAction(path, marker, payload, {
+        failed: "Companion approval request failed.",
+        unreadable:
+          "The dashboard returned an unreadable approval response.",
+      });
+    const resetEntries = () => {
+      loaded = false;
+      entries.replaceChildren();
+      entries.hidden = true;
+    };
+    const renderEntries = (payload) => {
+      const approvals = Array.isArray(payload.approvals)
+        ? payload.approvals
+        : [];
+      entries.replaceChildren();
+      const list = document.createElement("ul");
+      list.className = "approval-list";
+      let shown = 0;
+      approvals.forEach((entry) => {
+        if (
+          !entry ||
+          typeof entry !== "object" ||
+          !Number.isInteger(entry.id) ||
+          entry.id < 1 ||
+          typeof entry.action_type !== "string" ||
+          typeof entry.tier !== "string" ||
+          typeof entry.permission_key !== "string" ||
+          typeof entry.summary !== "string"
+        ) {
+          return;
+        }
+        const item = document.createElement("li");
+        item.className = "approval-entry";
+        const head = document.createElement("div");
+        head.className = "approval-entry-head";
+        const title = document.createElement("strong");
+        title.textContent =
+          "#" + String(entry.id) + " " + entry.action_type;
+        const tier = qaBadge(
+          "tier " + entry.tier,
+          entry.tier === "high"
+            ? "negative"
+            : entry.tier === "medium"
+            ? "warning"
+            : "neutral"
+        );
+        const expires = document.createElement("span");
+        expires.className = "approval-expires";
+        expires.textContent =
+          "expires: " +
+          (typeof entry.expires_at === "string" ? entry.expires_at : "");
+        const approve = document.createElement("button");
+        approve.type = "button";
+        approve.className = "approval-approve";
+        approve.dataset.approvalApproveId = String(entry.id);
+        approve.textContent = "Approve";
+        approve.disabled = busy;
+        const deny = document.createElement("button");
+        deny.type = "button";
+        deny.className = "approval-deny";
+        deny.dataset.approvalDenyId = String(entry.id);
+        deny.textContent = "Deny";
+        deny.disabled = busy;
+        head.append(title, tier, expires, approve, deny);
+        item.appendChild(head);
+        const permission = document.createElement("p");
+        permission.className = "approval-meta";
+        permission.textContent = "permission: " + entry.permission_key;
+        item.appendChild(permission);
+        if (typeof entry.created_at === "string" && entry.created_at) {
+          const created = document.createElement("p");
+          created.className = "approval-meta";
+          created.textContent = "created: " + entry.created_at;
+          item.appendChild(created);
+        }
+        const summary = document.createElement("p");
+        summary.className = "approval-summary";
+        summary.textContent = entry.summary;
+        item.appendChild(summary);
+        const payloadLabel = document.createElement("span");
+        payloadLabel.className = "approval-payload-label";
+        payloadLabel.textContent = "payload";
+        const payloadBlock = document.createElement("pre");
+        payloadBlock.className = "approval-payload";
+        const rawPayload =
+          entry.payload &&
+          typeof entry.payload === "object" &&
+          !Array.isArray(entry.payload)
+            ? entry.payload
+            : {};
+        try {
+          payloadBlock.textContent = JSON.stringify(rawPayload, null, 2);
+        } catch (error) {
+          payloadBlock.textContent = "{}";
+        }
+        const payloadWrap = document.createElement("div");
+        payloadWrap.className = "approval-payload-wrap";
+        payloadWrap.append(payloadLabel, payloadBlock);
+        item.appendChild(payloadWrap);
+        list.appendChild(item);
+        shown += 1;
+      });
+      if (shown) {
+        entries.appendChild(list);
+      } else {
+        const empty = document.createElement("p");
+        empty.className = "empty";
+        empty.textContent = "No pending companion approvals.";
+        entries.appendChild(empty);
+      }
+      entries.hidden = false;
+      const total =
+        Number.isInteger(payload.total) && payload.total >= 0
+          ? payload.total
+          : shown;
+      return { shown, total };
+    };
+    const fetchEntries = async () => {
+      const payload = await approvalRequest(
+        "/api/companion/approval/list",
+        "companion-approval-list",
+        {}
+      );
+      const info = renderEntries(payload);
+      loaded = true;
+      return info;
+    };
+    const loadApprovals = async () => {
+      if (busy) {
+        return;
+      }
+      setBusy(true);
+      setStatus("Loading pending companion approvals...", "neutral");
+      try {
+        const info = await fetchEntries();
+        if (info.shown === 0 && info.total === 0) {
+          setStatus("No companion approvals are pending.", "neutral");
+        } else if (info.total > info.shown) {
+          setStatus(
+            "Showing the soonest-expiring " +
+              String(info.shown) +
+              " of " +
+              String(info.total) +
+              " pending approvals.",
+            "neutral"
+          );
+        } else {
+          setStatus(
+            "Showing " +
+              String(info.shown) +
+              " pending approval" +
+              (info.shown === 1 ? "" : "s") +
+              ".",
+            "positive"
+          );
+        }
+      } catch (error) {
+        setStatus(actionFailureMessage(error), "negative");
+      } finally {
+        setBusy(false);
+      }
+    };
+    const decideApproval = async (id, kind) => {
+      if (busy) {
+        return;
+      }
+      const approving = kind === "approve";
+      const done = approving ? "Approved" : "Denied";
+      setBusy(true);
+      setStatus(
+        (approving ? "Approving" : "Denying") +
+          " companion approval #" +
+          String(id) +
+          "...",
+        "neutral"
+      );
+      try {
+        await approvalRequest(
+          approving
+            ? "/api/companion/approval/approve"
+            : "/api/companion/approval/deny",
+          approving
+            ? "companion-approval-approve"
+            : "companion-approval-deny",
+          { id }
+        );
+        try {
+          const info = await fetchEntries();
+          setStatus(
+            done +
+              " companion approval #" +
+              String(id) +
+              ". Showing " +
+              String(info.shown) +
+              " of " +
+              String(info.total) +
+              " pending. Actions are not executed here.",
+            "positive"
+          );
+        } catch (error) {
+          resetEntries();
+          setStatus(
+            done +
+              " companion approval #" +
+              String(id) +
+              ". Reload to refresh the list.",
+            "positive"
+          );
+        }
+      } catch (error) {
+        setStatus(actionFailureMessage(error), "negative");
+      } finally {
+        resetConfirm();
+        setBusy(false);
+      }
+    };
+    const resetConfirm = () => {
+      decisionButtons().forEach((button) => {
+        if (button.dataset.confirm === "yes") {
+          button.dataset.confirm = "";
+          button.textContent = button.hasAttribute(
+            "data-approval-approve-id"
+          )
+            ? "Approve"
+            : "Deny";
+        }
+      });
+    };
+    entries.addEventListener("click", (event) => {
+      const target = event.target;
+      if (!(target instanceof Element)) {
+        return;
+      }
+      const button = target.closest(
+        "button[data-approval-approve-id], button[data-approval-deny-id]"
+      );
+      if (!button || busy) {
+        return;
+      }
+      const approving = button.hasAttribute("data-approval-approve-id");
+      const id = Number(
+        button.getAttribute(
+          approving
+            ? "data-approval-approve-id"
+            : "data-approval-deny-id"
+        )
+      );
+      if (!Number.isInteger(id) || id < 1) {
+        return;
+      }
+      const kind = approving ? "approve" : "deny";
+      if (button.dataset.confirm !== "yes") {
+        resetConfirm();
+        button.dataset.confirm = "yes";
+        button.textContent = approving ? "Confirm approve" : "Confirm deny";
+        setStatus(
+          "Click Confirm " +
+            kind +
+            " for companion approval #" +
+            String(id) +
+            ". This records the decision only and never executes the action.",
+          "warning"
+        );
+        return;
+      }
+      void decideApproval(id, kind);
+    });
+    listButton.addEventListener("click", () => {
+      void loadApprovals();
+    });
+    setBusy(false);
+    return () => busy || loaded;
+  }
+
   function setupAutoRefresh(shouldPause) {
     const interval = 60 * 1000;
     let lastActive = Date.now();
@@ -1687,8 +1994,12 @@
     const qaPaused = setupQa();
     const memoryPaused = setupMemoryActions();
     const transcriptsPaused = setupTranscriptActions();
+    const approvalsPaused = setupApprovalActions();
     const shouldPause = () =>
-      qaPaused() || memoryPaused() || transcriptsPaused();
+      qaPaused() ||
+      memoryPaused() ||
+      transcriptsPaused() ||
+      approvalsPaused();
     setupAutoRefresh(shouldPause);
     document.querySelectorAll(".chart-frame[data-chart-points]").forEach((frame) => {
       let raw;
