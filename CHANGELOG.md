@@ -4,6 +4,10 @@ Append-only. Newest under "Unreleased".
 
 ## Unreleased
 
+### 2026-12-26 - ADR-087 code-review hardening
+- Bounded companion approval IDs to SQLite's positive 64-bit range via exported `MAX_ACTION_ID = (1 << 63) - 1`, enforced by `ApprovalStore`/`CompanionService` and dashboard `validate_approval_id`; oversized IDs now return 400 validation/no-store instead of escaping as a SQLite `OverflowError` and 503. Typed the approval decision route as `Literal["approve", "deny"]` and removed the unreachable decision guard.
+- Added boundary/oversized-ID regression tests in `tests/test_companion.py` and `tests/test_dashboard_approvals.py` (68 tests total), including real-service HTTP approve/deny oversized-ID 400 coverage. `.\scripts\check.ps1` passes **1193 tests** with ruff/compileall clean; temporary loopback smoke passed oversized-ID 400/no-store for approve and deny with the pending action untouched, then closed the port and removed temp files. No config/dependency/data-source/provider/scheduler/decision-path/trading change.
+
 ### 2026-12-26 - Read-only operational verification pass
 - Verified cached master explanation is already fresh for latest snapshot `#254` (cache SHA-256 `B84C2D79...`, `payload_sha256` matching `#254`, `fallback=false`/`error=false`, 23 sources, 13 cited/10 uncited, 0 unknown, 15 citations, 1,165 chars), so no refresh/model run was needed; no `llama-server` process or `8080`/`8775` listener was left running.
 - Verified history DB SHA-256 unchanged `D9F6622F...` with `integrity_check=ok`/`foreign_key_check=[]`, 254 snapshots/latest `#254`, 1,016 outcome rows across 254 snapshots (`+1d` 239 complete/15 pending, `+5d` 150/104, `+10d` 105/149, `+20d` 0/254 pending, 0 unavailable/orphans), and review analytics/diagnostics/sensitivity warning-free (7 directional/247 non-directional, 0 directional hits, 232 near-miss/81 replayable).

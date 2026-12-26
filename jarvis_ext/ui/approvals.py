@@ -14,6 +14,7 @@ from jarvis_ext.companion import (
     CompanionApprovalValidationError,
     CompanionError,
     CompanionService,
+    MAX_ACTION_ID,
     load_companion_config,
 )
 from jarvis_ext.ui.data import CONFIG_PATH
@@ -125,9 +126,13 @@ class DashboardApprovalService:
 
 
 def validate_approval_id(value: object) -> int:
-    if isinstance(value, bool) or not isinstance(value, int) or value < 1:
+    if (
+        isinstance(value, bool)
+        or not isinstance(value, int)
+        or not 1 <= value <= MAX_ACTION_ID
+    ):
         raise ApprovalActionValidationError(
-            "id must be a positive integer."
+            "id must be a positive 64-bit integer."
         )
     return value
 

@@ -9,7 +9,7 @@ import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from typing import Callable
+from typing import Callable, Literal
 from urllib.parse import parse_qs, urlsplit
 
 from jarvis_ext.security import (
@@ -396,10 +396,8 @@ class _DashboardHandler(BaseHTTPRequestHandler):
         self,
         dashboard: DashboardServer,
         *,
-        decision: str,
+        decision: Literal["approve", "deny"],
     ) -> None:
-        if decision not in ("approve", "deny"):
-            raise ValueError("approval decision must be approve or deny.")
         payload = self._read_approval_json(f"companion-approval-{decision}")
         if payload is None:
             return

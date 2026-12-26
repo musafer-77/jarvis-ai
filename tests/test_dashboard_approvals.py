@@ -18,6 +18,7 @@ from jarvis_ext.companion import (
     ApprovalStore,
     CompanionConfig,
     CompanionService,
+    MAX_ACTION_ID,
 )
 from jarvis_ext.history import SnapshotStore
 from jarvis_ext.monitor import MonitorStateStore
@@ -335,13 +336,26 @@ def test_service_validation_and_unavailable_errors(
         now=FakeClock(),
     )
 
-    for bad_id in (0, -1, True, "1", None):
+    assert validate_approval_id(MAX_ACTION_ID) == MAX_ACTION_ID
+    for bad_id in (
+        0,
+        -1,
+        True,
+        "1",
+        None,
+        MAX_ACTION_ID + 1,
+        10**30,
+    ):
         with pytest.raises(ApprovalActionValidationError):
             validate_approval_id(bad_id)
     with pytest.raises(ApprovalActionValidationError):
         service.approve(0)
     with pytest.raises(ApprovalActionValidationError):
         service.deny(True)
+    with pytest.raises(ApprovalActionValidationError):
+        service.approve(MAX_ACTION_ID + 1)
+    with pytest.raises(ApprovalActionValidationError):
+        service.deny(MAX_ACTION_ID + 1)
 
     bad_config = tmp_path / "bad.toml"
     bad_config.write_text("[companion\nenabled = maybe\n", encoding="utf-8")
@@ -843,6 +857,11 @@ def test_server_approval_list_and_decision_success_shapes_and_headers() -> None:
         (
             "/api/companion/approval/approve",
             "companion-approval-approve",
+            {"id": MAX_ACTION_ID + 1},
+        ),
+        (
+            "/api/companion/approval/approve",
+            "companion-approval-approve",
             {"id": 1, "extra": 1},
         ),
         (
@@ -869,6 +888,11 @@ def test_server_approval_list_and_decision_success_shapes_and_headers() -> None:
             "/api/companion/approval/deny",
             "companion-approval-deny",
             {"id": "1"},
+        ),
+        (
+            "/api/companion/approval/deny",
+            "companion-approval-deny",
+            {"id": MAX_ACTION_ID + 1},
         ),
         (
             "/api/companion/approval/deny",
@@ -977,6 +1001,46 @@ def test_server_approval_unexpected_error_is_generic_and_redacted(
     assert b"secretvalue12345" not in body
     assert b"Companion approvals are unavailable." in body
     assert "secretvalue12345" not in caplog.text
+
+
+def test_server_approval_real_service_rejects_out_of_range_id(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    approval_db = _approval_path(tmp_path)
+    monkeypatch.setenv("JARVIS_COMPANION_DB", str(approval_db))
+    clock = FakeClock()
+    config = _write_config(tmp_path / "enabled.toml")
+    actions = _seed(approval_db, clock, [_request()])
+
+    with _server(
+        DashboardApprovalService(config_path=config, now=clock)
+    ) as server:
+        for path, marker in (
+            ("/api/companion/approval/approve", "companion-approval-approve"),
+            ("/api/companion/approval/deny", "companion-approval-deny"),
+        ):
+            status, headers, body = _post_approval(
+                server,
+                path,
+                marker,
+                {"id": 10**30},
+            )
+            assert status == 400
+            assert headers["Cache-Control"] == "no-store"
+            assert body.endswith(b"\n")
+
+        status, _, body = _post_approval(
+            server,
+            "/api/companion/approval/list",
+            "companion-approval-list",
+            {},
+        )
+        assert status == 200
+        listed = json.loads(body)
+        assert listed["total"] == 1
+        assert listed["approvals"][0]["id"] == actions[0].id
+        assert listed["approvals"][0]["status"] == "pending"
 
 
 def test_server_approval_real_service_disabled_and_round_trip(

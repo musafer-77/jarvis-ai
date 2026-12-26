@@ -17,6 +17,7 @@ from jarvis_ext.companion import (
     CompanionPolicy,
     CompanionService,
     LocalVoice,
+    MAX_ACTION_ID,
     PermissionMemory,
     VoiceError,
     default_companion_path,
@@ -425,6 +426,27 @@ def test_expiry_is_lazy_and_reads_do_not_mutate_or_create(
     assert row_status == "pending"
     assert store.expire_due(now=clock.value) == 1
     assert store.events(pending_first.id)[-1].event == "expired"
+
+
+def test_approval_ids_are_bounded_to_sqlite_integer_range(
+    tmp_path: Path,
+) -> None:
+    path = tmp_path / "companion.sqlite3"
+    clock = FakeClock()
+    store = ApprovalStore(path)
+    service = CompanionService(_config(), store=store, now=clock)
+    action = service.submit(_request()).action
+    assert action is not None
+
+    assert store.get(MAX_ACTION_ID, now=clock.value) is None
+    for invalid in (MAX_ACTION_ID + 1, 10**30):
+        with pytest.raises(ValueError, match="positive"):
+            store.get(invalid, now=clock.value)
+        with pytest.raises(ValueError, match="positive"):
+            service.approve(invalid)
+        with pytest.raises(ValueError, match="positive"):
+            service.deny(invalid)
+    assert service.approve(action.id).status == "approved"
 
 
 def test_redaction_bounds_and_audit(

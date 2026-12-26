@@ -39,6 +39,7 @@ COMPANION_DB_ENV = "JARVIS_COMPANION_DB"
 COMPANION_DB_FILENAME = "companion.sqlite3"
 SCHEMA_VERSION = 1
 DEFAULT_TTL_HOURS = 24
+MAX_ACTION_ID = (1 << 63) - 1
 MAX_PAYLOAD_BYTES = 32_768
 MAX_SUMMARY_CHARS = 500
 MAX_EVENT_BYTES = 8_192
@@ -1163,9 +1164,9 @@ def _validate_action_id(action_id: object) -> None:
     if (
         isinstance(action_id, bool)
         or not isinstance(action_id, int)
-        or action_id < 1
+        or not 1 <= action_id <= MAX_ACTION_ID
     ):
-        raise ValueError("action_id must be a positive integer.")
+        raise ValueError("action_id must be a positive 64-bit integer.")
 
 
 def _validate_limit(limit: object) -> None:
@@ -1190,6 +1191,7 @@ __all__ = [
     "CompanionService",
     "CompanionStatus",
     "DEFAULT_TTL_HOURS",
+    "MAX_ACTION_ID",
     "MAX_PAYLOAD_BYTES",
     "SCHEMA_VERSION",
     "default_companion_path",
