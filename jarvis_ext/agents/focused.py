@@ -128,11 +128,29 @@ class UsdRatesAgent(FocusedSpecialistAgent):
 
 @AgentRegistry.register("events")
 class EventsAgent(FocusedSpecialistAgent):
-    """Events, news, and release-surprise specialist."""
+    """Scheduled-event and release-surprise specialist."""
 
     agent_id = "events"
-    focus_title = "events and news"
+    focus_title = "events and releases"
     view_names = ("events_context",)
+
+
+@AgentRegistry.register("news")
+class NewsAgent(FocusedSpecialistAgent):
+    """News headline and source-coverage specialist."""
+
+    agent_id = "news"
+    focus_title = "news context"
+    view_names = ("news_context",)
+
+
+@AgentRegistry.register("regime")
+class RegimeAgent(FocusedSpecialistAgent):
+    """Volatility, regime, and higher-timeframe alignment specialist."""
+
+    agent_id = "regime"
+    focus_title = "market regime and timeframes"
+    view_names = ("volatility_regime", "timeframe_context")
 
 
 @AgentRegistry.register("risk")
@@ -147,6 +165,8 @@ class RiskAgent(FocusedSpecialistAgent):
 __all__ = [
     "EventsAgent",
     "FocusedSpecialistAgent",
+    "NewsAgent",
+    "RegimeAgent",
     "RiskAgent",
     "TechnicalAgent",
     "UsdRatesAgent",

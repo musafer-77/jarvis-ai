@@ -668,6 +668,8 @@ def test_cli_doctor_reports_master_agent(
     output = capsys.readouterr().out
     assert "agent.gold: registered" in output
     assert "agent.master: registered" in output
+    assert "agent.news: registered" in output
+    assert "agent.regime: registered" in output
 
 
 def test_cli_master_ask_enables_snapshot_tool(

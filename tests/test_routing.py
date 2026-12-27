@@ -23,7 +23,19 @@ def test_routes_usd_and_rate_phrases() -> None:
 
 def test_routes_event_phrases() -> None:
     assert route_query("Any CPI today?").agent == "events"
-    assert route_query("Summarize the news").agent == "events"
+    assert route_query("What is on the calendar?").agent == "events"
+
+
+def test_routes_news_phrases() -> None:
+    assert route_query("Summarize the news").agent == "news"
+    assert route_query("Any gold headlines?").agent == "news"
+
+
+def test_routes_regime_and_timeframe_phrases() -> None:
+    assert route_query("What is the weekly trend?").agent == "regime"
+    assert route_query("Describe the market regime").agent == "regime"
+    assert route_query("Check 4H alignment").agent == "regime"
+    assert route_query("Is volatility regime extreme?").agent == "regime"
 
 
 def test_routes_risk_phrases() -> None:
@@ -73,11 +85,11 @@ def test_master_phrases_route_to_master() -> None:
 
 def test_route_cli_text_and_json(capsys: pytest.CaptureFixture[str]) -> None:
     assert cli.main(["route", "Any news?"]) == 0
-    assert "agent: events" in capsys.readouterr().out
+    assert "agent: news" in capsys.readouterr().out
 
     assert cli.main(["route", "Any news?", "--format", "json"]) == 0
     output = capsys.readouterr().out
-    assert '"agent": "events"' in output
+    assert '"agent": "news"' in output
     assert '"matched_phrase": "news"' in output
 
 

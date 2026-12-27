@@ -10,6 +10,8 @@ from openjarvis.tools._stubs import BaseTool, ToolSpec
 
 from jarvis_ext.agents.focused import (
     EventsAgent,
+    NewsAgent,
+    RegimeAgent,
     RiskAgent,
     TechnicalAgent,
     UsdRatesAgent,
@@ -61,12 +63,29 @@ def _payload() -> dict[str, Any]:
         "news_context": {
             "available": True,
             "items": [{"title": "Gold steady"}],
-            "categories": ["market"],
+            "categories": ["gold"],
             "warnings": [],
+            "category_coverage": [
+                {
+                    "category": "gold",
+                    "headline_count": 1,
+                    "sources": ["Test", "Other Feed"],
+                    "multi_source": True,
+                    "official_source": False,
+                }
+            ],
         },
         "surprise_context": {"available": True, "events": [], "warnings": []},
-        "weekly_context": {"alignment": "supports"},
-        "four_hour_context": {"alignment": "supports"},
+        "weekly_context": {
+            "available": True,
+            "alignment": "confirms",
+            "note": "Weekly trend matches the daily setup.",
+        },
+        "four_hour_context": {
+            "available": True,
+            "alignment": "confirms",
+            "note": "4H trend and momentum match the daily setup.",
+        },
         "quality": {"macro_complete": True, "warnings": []},
         "explanation": {
             "could_change": ["DXY strength returns."],
@@ -127,7 +146,9 @@ _AGENTS = [
     ),
     (UsdRatesAgent, "usd_rates", ("usd", "rates")),
     (EventsAgent, "events", ("events_context",)),
+    (NewsAgent, "news", ("news_context",)),
     (RiskAgent, "risk", ("data_quality", "volatility_regime")),
+    (RegimeAgent, "regime", ("volatility_regime", "timeframe_context")),
 ]
 
 
@@ -232,7 +253,9 @@ def _titles(view_names: tuple[str, ...]) -> list[str]:
         "volatility_regime": "Volatility and regime",
         "usd": "USD (DXY)",
         "rates": "US rates",
-        "events_context": "Events and news",
+        "events_context": "Events and releases",
+        "news_context": "News and headlines",
+        "timeframe_context": "Weekly and 4H context",
         "data_quality": "Data quality and risk",
     }
     return [titles[name] for name in view_names]

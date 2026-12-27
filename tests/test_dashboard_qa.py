@@ -488,8 +488,13 @@ def test_service_answers_latest_snapshot_with_citations_and_bounded_engines(
         ),
         (
             "Summarize the news.",
-            "events",
-            "You are JARVIS's events and news specialist.",
+            "news",
+            "You are JARVIS's news context specialist.",
+        ),
+        (
+            "What is the weekly context?",
+            "regime",
+            "You are JARVIS's market regime and timeframes specialist.",
         ),
         (
             "What are the data quality warnings?",
@@ -812,7 +817,7 @@ def test_service_wraps_untrusted_snapshot_context_in_prompt(
 
     result = service.ask("Summarize the news.")
 
-    assert result.route.agent == "events"
+    assert result.route.agent == "news"
     generation = factory.generation_engines()[0]
     system = generation.calls[0]["messages"][0].content
     content = generation.calls[0]["messages"][-1].content

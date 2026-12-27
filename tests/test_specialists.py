@@ -61,12 +61,30 @@ def _payload(**overrides: Any) -> dict[str, Any]:
         "news_context": {
             "available": True,
             "items": [{"title": "Gold steady"}],
-            "categories": ["market"],
+            "categories": ["gold"],
+            "summary": "1 relevant headline in the last 24h.",
             "warnings": [],
+            "category_coverage": [
+                {
+                    "category": "gold",
+                    "headline_count": 1,
+                    "sources": ["Test", "Other Feed"],
+                    "multi_source": True,
+                    "official_source": False,
+                }
+            ],
         },
         "surprise_context": {"available": True, "events": [], "warnings": []},
-        "weekly_context": {"alignment": "supports"},
-        "four_hour_context": {"alignment": "supports"},
+        "weekly_context": {
+            "available": True,
+            "alignment": "confirms",
+            "note": "Weekly trend matches the daily setup.",
+        },
+        "four_hour_context": {
+            "available": True,
+            "alignment": "confirms",
+            "note": "4H trend and momentum match the daily setup.",
+        },
         "quality": {"macro_complete": True, "warnings": []},
         "explanation": {
             "could_change": ["DXY strength returns."],
@@ -86,6 +104,8 @@ def test_specialist_names_are_stable_and_ordered() -> None:
         "usd",
         "rates",
         "events_context",
+        "news_context",
+        "timeframe_context",
         "data_quality",
     )
     assert CONSENSUS_LABELS["non_directional"] == "non-directional"
@@ -199,7 +219,7 @@ def test_insufficient_when_only_one_directional_family() -> None:
     assert "Macro (USD and rates) is unavailable" in synthesis.consensus_reason
 
 
-def test_events_and_news_are_context_only() -> None:
+def test_events_are_context_only() -> None:
     synthesis = analyze_snapshot(_payload())
 
     events = synthesis.view("events_context")
@@ -209,6 +229,91 @@ def test_events_and_news_are_context_only() -> None:
     assert events.strength == 2
     assert "Context only" in events.summary
     assert any("never change bias" in item for item in events.caveats)
+    assert "headline" not in events.summary.lower()
+    assert all("headline" not in item.lower() for item in events.evidence)
+
+
+def test_news_view_reports_counts_and_coverage() -> None:
+    news = analyze_snapshot(_payload()).view("news_context")
+
+    assert news.available is True
+    assert news.stance == "neutral"
+    assert news.strength == 2
+    assert "1 headline(s)" in news.summary
+    assert "1 multi-source category(ies)" in news.summary
+    assert "1 headline(s) in categories: gold." in news.evidence[1]
+    assert "Category coverage: 1 category(ies)" in news.evidence[2]
+    assert any("never change bias" in item for item in news.caveats)
+
+
+def test_news_unavailable_without_context() -> None:
+    payload = _payload(
+        news_context={
+            "available": False,
+            "items": [],
+            "categories": [],
+            "warnings": [],
+        }
+    )
+
+    news = analyze_snapshot(payload).view("news_context")
+
+    assert news.available is False
+    assert news.stance == "unavailable"
+    assert news.strength == 0
+
+
+def test_timeframe_view_reports_alignments_and_notes() -> None:
+    timeframe = analyze_snapshot(_payload()).view("timeframe_context")
+
+    assert timeframe.available is True
+    assert timeframe.stance == "neutral"
+    assert timeframe.strength == 1
+    assert "Weekly confirms; 4H confirms" in timeframe.summary
+    assert any("Weekly context confirms" in item for item in timeframe.evidence)
+    assert any("4H context confirms" in item for item in timeframe.evidence)
+    assert any("does not recompute" in item for item in timeframe.caveats)
+
+
+def test_timeframe_view_highlights_opposition() -> None:
+    payload = _payload(
+        four_hour_context={
+            "available": True,
+            "alignment": "opposes",
+            "note": "4H momentum is bearish against the daily setup.",
+        }
+    )
+
+    timeframe = analyze_snapshot(payload).view("timeframe_context")
+
+    assert timeframe.available is True
+    assert timeframe.strength == 2
+    assert "includes opposition" in timeframe.summary
+    assert any(item == "4H context opposes: 4H momentum is bearish against the daily setup." for item in timeframe.evidence)
+
+
+def test_timeframe_view_unavailable_without_contexts() -> None:
+    payload = _payload(weekly_context={}, four_hour_context={})
+
+    timeframe = analyze_snapshot(payload).view("timeframe_context")
+
+    assert timeframe.available is False
+    assert timeframe.stance == "unavailable"
+    assert timeframe.strength == 0
+
+
+def test_context_views_do_not_change_consensus() -> None:
+    payload = _payload(
+        four_hour_context={
+            "available": True,
+            "alignment": "opposes",
+            "note": "4H momentum is bearish against the daily setup.",
+        }
+    )
+
+    synthesis = analyze_snapshot(payload)
+
+    assert synthesis.consensus == "aligned"
 
 
 def test_events_unavailable_when_all_sources_missing() -> None:

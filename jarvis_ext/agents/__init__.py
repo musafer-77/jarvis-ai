@@ -5,6 +5,8 @@ from __future__ import annotations
 from jarvis_ext.agents.focused import (
     EventsAgent,
     FocusedSpecialistAgent,
+    NewsAgent,
+    RegimeAgent,
     RiskAgent,
     TechnicalAgent,
     UsdRatesAgent,
@@ -17,6 +19,8 @@ __all__ = [
     "FocusedSpecialistAgent",
     "GoldAgent",
     "MasterAgent",
+    "NewsAgent",
+    "RegimeAgent",
     "RiskAgent",
     "TechnicalAgent",
     "UsdRatesAgent",

@@ -17,7 +17,16 @@ if TYPE_CHECKING:
 
 _ROOT = Path(__file__).resolve().parent.parent
 _CONFIG_PATH = _ROOT / "config" / "jarvis.toml"
-_SNAPSHOT_AGENTS = ("gold", "master", "technical", "usd_rates", "events", "risk")
+_SNAPSHOT_AGENTS = (
+    "gold",
+    "master",
+    "technical",
+    "usd_rates",
+    "events",
+    "news",
+    "risk",
+    "regime",
+)
 
 
 def _configure_console() -> None:
@@ -59,7 +68,16 @@ def _cmd_doctor(args: argparse.Namespace) -> int:
     ):
         state = "registered" if ToolRegistry.contains(name) else "missing"
         print(f"tool.{name}: {state}")
-    for name in ("gold", "master", "technical", "usd_rates", "events", "risk"):
+    for name in (
+        "gold",
+        "master",
+        "technical",
+        "usd_rates",
+        "events",
+        "news",
+        "risk",
+        "regime",
+    ):
         agent_state = "registered" if AgentRegistry.contains(name) else "missing"
         print(f"agent.{name}: {agent_state}")
     resolved = get_engine(config, "llamacpp")

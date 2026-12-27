@@ -14,6 +14,8 @@ SpecialistName = Literal[
     "usd",
     "rates",
     "events_context",
+    "news_context",
+    "timeframe_context",
     "data_quality",
 ]
 Stance = Literal["bullish", "bearish", "neutral", "unavailable"]
@@ -32,6 +34,8 @@ SPECIALIST_NAMES: tuple[SpecialistName, ...] = (
     "usd",
     "rates",
     "events_context",
+    "news_context",
+    "timeframe_context",
     "data_quality",
 )
 

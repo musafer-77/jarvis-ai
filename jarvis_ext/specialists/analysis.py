@@ -36,6 +36,8 @@ _VIEW_FAMILIES: dict[str, str] = {
     "rates": "macro",
     "volatility_regime": "volatility",
     "events_context": "events",
+    "news_context": "news",
+    "timeframe_context": "timeframes",
     "data_quality": "quality",
 }
 _VALID_BIASES = ("buy_bias", "sell_bias", "wait", "no_clear_direction")
@@ -72,7 +74,9 @@ def analyze_snapshot(payload: Mapping[str, Any]) -> MasterSynthesis:
         _volatility_regime_view(evidence, technical),
         _usd_view(evidence),
         _rates_view(evidence, macro),
-        _events_view(event_risk, news, surprises),
+        _events_view(event_risk, surprises),
+        _news_view(news),
+        _timeframe_view(weekly, four_hour),
         _data_quality_view(
             technical,
             quality,
@@ -276,25 +280,22 @@ def _rates_view(
 
 def _events_view(
     event_risk: Mapping[str, Any],
-    news: Mapping[str, Any],
     surprises: Mapping[str, Any],
 ) -> SpecialistView:
     risk_available = event_risk.get("available") is True
-    news_items = _list_value(news.get("items"))
     surprise_events = _list_value(surprises.get("events"))
-    news_available = news.get("available") is True or bool(news_items)
     surprises_available = (
         surprises.get("available") is True or bool(surprise_events)
     )
 
-    if not (risk_available or news_available or surprises_available):
+    if not (risk_available or surprises_available):
         return SpecialistView(
             name="events_context",
-            title="Events and news",
+            title="Events and releases",
             available=False,
             stance="unavailable",
             strength=0,
-            summary="Scheduled events, news, and release surprises are unavailable.",
+            summary="Scheduled events and release surprises are unavailable.",
             caveats=(
                 "Context is missing; this is not evidence that no catalyst exists.",
             ),
@@ -302,7 +303,6 @@ def _events_view(
 
     level = _text(event_risk.get("level")) or "unknown"
     blackout = event_risk.get("blackout") is True
-    categories = _text_list(news.get("categories"))
     reactions = [
         event
         for event in surprise_events
@@ -319,11 +319,6 @@ def _events_view(
             + (", blackout active" if blackout else "")
             + "."
         )
-    if news_available:
-        evidence.append(
-            f"{len(news_items)} headline(s) across "
-            f"{', '.join(categories) or 'no categorized'} categories."
-        )
     if surprises_available:
         evidence.append(f"{len(surprise_events)} release surprise(s).")
     if reactions:
@@ -337,12 +332,12 @@ def _events_view(
         strength = 1
 
     caveats = [
-        "Context only: events, news, and surprises never change bias or confidence.",
-        "Third-party headlines and release data are unverified.",
+        "Context only: scheduled events and release surprises never change "
+        "bias or confidence.",
+        "Third-party calendar and release data are unverified.",
     ]
     warnings = (
         _text_list(event_risk.get("warnings"))
-        + _text_list(news.get("warnings"))
         + _text_list(surprises.get("warnings"))
     )
     if warnings:
@@ -350,17 +345,147 @@ def _events_view(
 
     return SpecialistView(
         name="events_context",
-        title="Events and news",
+        title="Events and releases",
         available=True,
         stance="neutral",
         strength=strength,
         summary=(
-            f"Event risk {level}; {len(news_items)} headline(s); "
-            f"{len(surprise_events)} release surprise(s); "
+            f"Event risk {level}; {len(surprise_events)} release surprise(s); "
             f"{len(reactions)} observed move set(s). Context only."
         ),
         evidence=tuple(evidence),
         caveats=tuple(caveats),
+    )
+
+
+def _news_view(news: Mapping[str, Any]) -> SpecialistView:
+    items = _list_value(news.get("items"))
+    if not (news.get("available") is True or items):
+        return SpecialistView(
+            name="news_context",
+            title="News and headlines",
+            available=False,
+            stance="unavailable",
+            strength=0,
+            summary="Recent news context is unavailable.",
+            caveats=(
+                "Absence of headlines does not mean an absence of catalysts.",
+            ),
+        )
+
+    categories = _dedupe(_text_list(news.get("categories")))
+    coverage = [
+        entry
+        for entry in _list_value(news.get("category_coverage"))
+        if isinstance(entry, Mapping)
+    ]
+    multi_source = sum(
+        1
+        for entry in coverage
+        if entry.get("multi_source") is True
+        or len(_list_value(entry.get("sources"))) >= 2
+    )
+    official = sum(
+        1 for entry in coverage if entry.get("official_source") is True
+    )
+    evidence: list[str] = []
+    summary_text = _text(news.get("summary"))
+    if summary_text:
+        evidence.append(summary_text)
+    headline_line = f"{len(items)} headline(s)"
+    if categories:
+        headline_line += f" in categories: {', '.join(categories)}"
+    evidence.append(headline_line + ".")
+    if coverage:
+        evidence.append(
+            f"Category coverage: {len(coverage)} category(ies), "
+            f"{multi_source} with 2+ sources, "
+            f"{official} with an official source."
+        )
+    warnings = _text_list(news.get("warnings"))
+    if warnings:
+        evidence.append("Warnings: " + "; ".join(_dedupe(warnings)))
+
+    category_text = (
+        f" across {len(categories)} category(ies)" if categories else ""
+    )
+    return SpecialistView(
+        name="news_context",
+        title="News and headlines",
+        available=True,
+        stance="neutral",
+        strength=2 if items else 1,
+        summary=(
+            f"{len(items)} headline(s){category_text}; "
+            f"{multi_source} multi-source category(ies), "
+            f"{official} official-source category(ies). Context only."
+        ),
+        evidence=tuple(evidence),
+        caveats=(
+            "Context only: news and headlines never change bias or confidence.",
+            "Headlines and third-party reports are unverified; source counts "
+            "indicate corroboration, not truth.",
+        ),
+    )
+
+
+def _timeframe_view(
+    weekly: Mapping[str, Any],
+    four_hour: Mapping[str, Any],
+) -> SpecialistView:
+    states: list[tuple[str, str, str]] = []
+    evidence: list[str] = []
+    for label, context in (("Weekly", weekly), ("4H", four_hour)):
+        alignment = _text(context.get("alignment")).lower()
+        available = (
+            bool(context)
+            and context.get("available") is not False
+            and alignment in ("confirms", "opposes", "neutral")
+        )
+        note = _text(context.get("note"))
+        if available:
+            states.append((label, alignment, note))
+            line = f"{label} context {alignment}"
+            line += f": {note}" if note else "."
+            evidence.append(line)
+        elif context:
+            line = f"{label} context is unavailable"
+            line += f": {note}" if note else "."
+            evidence.append(line)
+        else:
+            evidence.append(f"{label} context is not provided.")
+
+    if not states:
+        return SpecialistView(
+            name="timeframe_context",
+            title="Weekly and 4H context",
+            available=False,
+            stance="unavailable",
+            strength=0,
+            summary="Weekly and 4H context are unavailable.",
+            evidence=tuple(evidence),
+            caveats=("Higher-timeframe alignment could not be assessed.",),
+        )
+
+    opposes = any(alignment == "opposes" for _, alignment, _ in states)
+    detail = "; ".join(f"{label} {alignment}" for label, alignment, _ in states)
+    return SpecialistView(
+        name="timeframe_context",
+        title="Weekly and 4H context",
+        available=True,
+        stance="neutral",
+        strength=2 if opposes else 1,
+        summary=(
+            f"Higher-timeframe context: {detail}"
+            + (" (includes opposition)." if opposes else ".")
+            + " Context only."
+        ),
+        evidence=tuple(evidence),
+        caveats=(
+            "Higher-timeframe context is descriptive and does not recompute "
+            "the daily decision.",
+            "Weekly and 4H alignment is not a separate directional vote.",
+        ),
     )
 
 

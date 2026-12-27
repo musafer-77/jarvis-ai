@@ -1,7 +1,7 @@
 # ARCHITECTURE — JARVIS AI
 
 > **Status legend:** `PLANNED` = designed, not built. `IMPLEMENTED` = built and verified.
-> As of the deeper-specialists slice, engine wiring, the price/macro/calendar/news/release adapters, the deterministic TA core, **Gold Snapshot v6**, **scheduled-event risk**, **news context**, **release-surprise context**, **observed post-release moves**, **local snapshot history**, **snapshot outcome review**, **deterministic outcome analytics (calibration + patterns)**, **scheduled monitor runs**, **local-first alerts with priority tiers and escalation**, **adaptive session-aware scheduling**, the **Gold specialist agent**, the **seven-view deterministic specialist panel with family-based consensus + master synthesis**, **deterministic phrase routing + focused specialist agents**, the **cached master explanation**, the **deterministic explanation output
+> As of the news/timeframe specialist slice, engine wiring, the price/macro/calendar/news/release adapters, the deterministic TA core, **Gold Snapshot v6**, **scheduled-event risk**, **news context**, **release-surprise context**, **observed post-release moves**, **local snapshot history**, **snapshot outcome review**, **deterministic outcome analytics (calibration + patterns)**, **scheduled monitor runs**, **local-first alerts with priority tiers and escalation**, **adaptive session-aware scheduling**, the **Gold specialist agent**, the **nine-view deterministic specialist panel with family-based consensus + master synthesis**, **deterministic phrase routing + focused specialist agents (news and regime included)**, the **cached master explanation**, the **deterministic explanation output
 guard**, the **read-only decision diagnostics and dashboard panel**, the **one-pass citation repair**, the **read-only sensitivity gate report**, the **deterministic evidence manifest + citation audit**,
 **historical +1d analog matching**, **official CFTC COT positioning context**, **hidden scheduled-task execution**,
 **daily outcome refresh**, the **local dashboard with read-only default panels (interactive saved-close chart,
@@ -180,7 +180,7 @@ jarvis_ext/
   tools/news.py          # BaseTool -> ToolRegistry "news" (injected NewsProvider)
   tools/technical.py     # BaseTool -> ToolRegistry "technical_analysis" (injected PriceProvider)
   tools/gold_snapshot.py # BaseTool -> ToolRegistry "gold_snapshot" (fetch + build + JSON)
-  __main__.py            # doctor / price / macro / calendar / news / surprises / cot / intel gold / intel fed / forecast / signals / companion (including memory and transcript) / ta / snapshot / synthesize / explain / route / history / review outcomes / review analytics / review diagnostics / review sensitivity / monitor / dashboard / ask launcher (ask --agent gold|master|technical|usd_rates|events|risk|auto)
+  __main__.py            # doctor / price / macro / calendar / news / surprises / cot / intel gold / intel fed / forecast / signals / companion (including memory and transcript) / ta / snapshot / synthesize / explain / route / history / review outcomes / review analytics / review diagnostics / review sensitivity / monitor / dashboard / ask launcher (ask --agent gold|master|technical|usd_rates|events|news|risk|regime|auto)
 ```
 
 Planned:
@@ -190,7 +190,7 @@ jarvis_ext/
   modes/       ModeManager, personas, tool-permission gating, memory namespaces
   data/        geopolitics adapters (no cme-fedwatch/FedWatch scraping)
   tools/       advanced TA (cross-market divergence, deeper economic surprise)
-  specialists/ deeper context opinions (the deterministic seven-view panel exists today)
+  specialists/ deeper context opinions (the deterministic nine-view panel exists today)
   agents/      Forex, USD/DXY, News, Economic, Fed, Risk, Regime, Global (master synthesis IMPLEMENTED)
   pipeline/    Observe→Validate→Detect→Classify→Investigate→Analyze→Synthesize→Decide→Explain→Alert→Record→Review
   alerts/      desktop delivery (local log, dedup, priority routing, escalation, retry; Telegram IMPLEMENTED)
@@ -435,14 +435,18 @@ source. Metadata, the benchmark, and `explain --format json` expose `citation_ta
 (`ok`/`repaired`/`failed`/`not_applicable`). This path never changes the snapshot, bias,
 confidence, decision, alerts, monitoring, or trade execution.
 
-Specialist-panel rules: `jarvis_ext/specialists/` derives seven views from one saved
+Specialist-panel rules: `jarvis_ext/specialists/` derives nine views from one saved
 `gold_snapshot` payload without fetching or re-deciding: `trend_momentum` (`trend`/`momentum`
 evidence), `structure_levels` (`structure`/`breakout` evidence plus support/resistance/Bollinger
 levels), `volatility_regime` (regime, volatility, ATR%, ADX, anomalies), `usd` (`dxy`), `rates`
-(`us10y`/`us2y` plus the 10Y-2Y spread), `events_context` (scheduled events, news, and release
-surprises; always neutral and context-only), and `data_quality` (quality flags, contradictions,
-warnings, weekly/4H alignment; a modifier, not a call). Each view is `available`/`unavailable`
-with a `bullish`/`bearish`/`neutral` stance and a 0-3 strength. Consensus is family-based:
+(`us10y`/`us2y` plus the 10Y-2Y spread), `events_context` (scheduled events, release surprises,
+and observed reaction sets; always neutral and context-only), `news_context` (headline count,
+categories, multi-source/official category coverage, and warnings; always neutral and
+context-only), `timeframe_context` (weekly/4H availability, alignment, and notes; neutral,
+context-only, never a separate directional vote), and `data_quality` (quality flags,
+contradictions, warnings, weekly/4H alignment; a modifier, not a call). Each view is
+`available`/`unavailable` with a `bullish`/`bearish`/`neutral` stance and a 0-3 strength.
+Consensus is family-based:
 technical is `trend_momentum` plus `structure_levels`; macro is `usd` plus `rates`; a family with
 conflicting directional members is non-directional, and fewer than two directional families is
 `insufficient`. `MasterSynthesis` copies the snapshot bias/confidence and reports
@@ -455,8 +459,8 @@ tool by default. `synthesize` is an offline CLI over the latest saved snapshot, 
 payload degrades to explaining the raw snapshot rather than inventing a panel.
 
 Routing and focused-agent rules: `jarvis_ext/routing/` maps a query to `technical`, `usd_rates`,
-`events`, `risk`, or `master` using an ordered table of case-insensitive phrase rules with word
-boundaries. The longest matching phrase wins; different agents tied on the longest phrase are
+`events`, `news`, `regime`, `risk`, or `master` using an ordered table of case-insensitive
+phrase rules with word boundaries. The longest matching phrase wins; different agents tied on the longest phrase are
 ambiguous and fall back to `master`; same-agent ties use rule order; empty or unmatched queries use
 `master`. There is no model, fuzzy match, or stemming, and the decision exposes the matched phrase
 and rivals. `jarvis route <query> [--format text|json]` reports the decision. `ask --agent auto`
@@ -464,7 +468,8 @@ uses the same router and prints the route reason to stderr; an explicit `--agent
 Focused agents subclass `MasterAgent`, reuse the same one-shot `gold_snapshot` prefetch and
 generation/fallback seam, and inject only their selected views: `technical` gets
 `trend_momentum`, `structure_levels`, `volatility_regime`; `usd_rates` gets `usd`, `rates`;
-`events` gets `events_context`; `risk` gets `data_quality`, `volatility_regime`.
+`events` gets `events_context`; `news` gets `news_context`; `regime` gets `volatility_regime`,
+`timeframe_context`; `risk` gets `data_quality`, `volatility_regime`.
 Strongest/weakest entries are filtered to those views, while the shared evidence manifest,
 citation audit, conflicts, uncertainties, and analog context remain available. Selecting an agent
 never changes the deterministic snapshot, bias, confidence, consensus, alerts, or monitoring.
@@ -504,8 +509,8 @@ warning text is escaped and empty/malformed/unknown payloads degrade safely. The
 
 **PLANNED:** news verification/sentiment/investigation, release revisions and causal attribution,
 DXY/yield intraday reactions, single-meeting FedWatch odds (unavailable under CME terms without paid/authorized access), geopolitics, validated per-asset TA calibration, remaining
-specialist agents (Forex/News/Econ/Fed/Global beyond the implemented seven-view panel,
-focused explainers, and deterministic routing), calendar-polled event refresh, desktop alert delivery, and dashboard
+specialist agents (Forex/Econ/Fed/Global beyond the implemented nine-view panel and focused
+explainers, with Fed market-path context excluded from agents/Q&A under ADR-080), calendar-polled event refresh, desktop alert delivery, and dashboard
 chat/actions/candlesticks (requires a new OHLC source and cache). Gold Snapshot v6 uses daily decisions with weekly/4H context,
 scheduled high-impact USD event risk, context-only headlines, actual-vs-forecast release context,
 and observed post-release moves; it does not verify or score news, does not infer release causality
@@ -522,7 +527,7 @@ llama.cpp CUDA 12.4 build **b12900** at `C:\Users\rmjaw\tools\llama.cpp-cuda`, s
 CLI (`python -m jarvis_ext doctor|price|macro|calendar|news|surprises|cot|intel gold|ta|snapshot|synthesize|explain|route|history|review outcomes|review analytics|review diagnostics|review sensitivity|monitor|dashboard|ask`) + Python SDK implemented; `intel gold [--refresh] [--save] [--format text|json]` renders context-only IMF IRFCL central-bank reserves plus opt-in cross-currency gold and driver correlations from the local cache or a bounded refresh (the daily review task runs the refresh/save path), `calendar` returns JSON events, `news` returns recent headlines, `surprises` returns release context, `cot` fetches/caches official CFTC gold positioning context, `snapshot` renders a text briefing by default and `--format json` for machine output, `surprises --with-reactions` adds observed 15-minute moves, `history` is offline, `review outcomes` measures saved snapshots (`--horizons`, `--save`, `--format`, `--json`), `review analytics` is offline/read-only calibration and pattern analysis over stored outcomes (`--horizons`, `--min-samples`, `--symbol`, `--format`, `--json`), `review diagnostics` is offline/read-only blocker and decision-gate analysis over saved snapshots (`--limit`, `--format`, `--json`), and `review sensitivity` adds offline/read-only near-miss classes and parameter threshold headroom over the same history, `monitor run` applies the due gate and builds/saves/alerts once (`--check`, `--force`, `--ignore-budget`), `monitor status` reports schedule/session/due/credit state, alert conditions, and the configured priority routing, `dashboard` serves a loopback UI/API from local state (GET panels read-only; guarded POST Q&A and opt-in companion-memory/transcript/approval/permission actions), `synthesize` renders/JSON-prints the deterministic specialist panel for the latest saved snapshot, `explain` asks the local model to explain that snapshot with citable
 evidence and completed `+1d` analogs and optionally atomically caches the result for the dashboard (`--save`,
 `--question`, `--format`), `route` prints the deterministic agent route without a model call, `ask --agent gold` explains one deterministic Gold Snapshot, `ask --agent master` explains
-the snapshot plus its specialist synthesis, evidence sources, and analog context when supplied, `ask --agent technical|usd_rates|events|risk` explains only that agent's selected views, and `ask --agent auto` routes the query through the same deterministic router, while the
+the snapshot plus its specialist synthesis, evidence sources, and analog context when supplied, `ask --agent technical|usd_rates|events|news|risk|regime` explains only that agent's selected views, and `ask --agent auto` routes the query through the same deterministic router, while the
 `gold_snapshot` tool always returns JSON. FastAPI server (OpenAI-compatible) and dashboard chat/actions/richer visualizations remain planned. `JARVIS_CONFIG_PATH` selects an optional runtime profile; `scripts/jarvis-bonsai.ps1` sets it only for the child process. WorldMonitor runs as a separate optional Docker service.
 
 ## 8. Boundaries

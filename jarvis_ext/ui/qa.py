@@ -367,6 +367,8 @@ def _close_engine(engine: Any) -> None:
 def _agent_class(agent_id: str) -> type[Any]:
     from jarvis_ext.agents.focused import (
         EventsAgent,
+        NewsAgent,
+        RegimeAgent,
         RiskAgent,
         TechnicalAgent,
         UsdRatesAgent,
@@ -378,7 +380,9 @@ def _agent_class(agent_id: str) -> type[Any]:
         "technical": TechnicalAgent,
         "usd_rates": UsdRatesAgent,
         "events": EventsAgent,
+        "news": NewsAgent,
         "risk": RiskAgent,
+        "regime": RegimeAgent,
     }
     return classes.get(agent_id, MasterAgent)
 
