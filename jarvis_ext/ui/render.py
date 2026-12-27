@@ -2014,7 +2014,7 @@ def _companion_approvals_panel(status: CompanionStatus | None) -> str:
         'data-approval-list>Show pending approvals</button>'
         f'<span class="memory-hint">Soonest-expiring first, up to '
         f"{APPROVAL_LIST_LIMIT}. Decisions never execute actions; "
-        "low/medium decisions can be remembered and revoked in "
+        "low/medium decisions can be remembered here and revoked in "
         "Companion permissions.</span>"
         "</div>"
         '<p class="qa-status" role="status" aria-live="polite" '

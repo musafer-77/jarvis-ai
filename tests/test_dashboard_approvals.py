@@ -473,7 +473,7 @@ def test_dashboard_enabled_approvals_panel_is_on_demand_and_content_free(
     assert "Show pending approvals" in html
     assert "Pending approval content is fetched only when you request it." in html
     assert (
-        "low/medium decisions can be remembered and revoked in "
+        "low/medium decisions can be remembered here and revoked in "
         "Companion permissions." in html
     )
     assert "<form" not in html.lower()
@@ -514,6 +514,7 @@ def test_dashboard_assets_wire_guarded_approval_actions() -> None:
     assert "data-approval-remember-id" in script
     assert "data-approval-remember-locked" in script
     assert "Remember decision" in script
+    assert "Remember selection changed." in script
     assert "remember: true" in script
     assert "approval-remember" in script
     assert ".approval-actions" in styles

@@ -1927,6 +1927,9 @@
       );
       try {
         const payload = remember ? { id, remember: true } : { id };
+        const remembered = remember
+          ? " and remembered the permission"
+          : "";
         await approvalRequest(
           approving
             ? "/api/companion/approval/approve"
@@ -1942,7 +1945,7 @@
             done +
               " companion approval #" +
               String(id) +
-              (remember ? " and remembered the permission" : "") +
+              remembered +
               ". Showing " +
               String(info.shown) +
               " of " +
@@ -1956,7 +1959,7 @@
             done +
               " companion approval #" +
               String(id) +
-              (remember ? " and remembered the permission" : "") +
+              remembered +
               ". Reload to refresh the list.",
             "positive"
           );
@@ -2022,6 +2025,20 @@
           value.remember
         );
       },
+    });
+    entries.addEventListener("change", (event) => {
+      const target = event.target;
+      if (
+        target instanceof HTMLInputElement &&
+        target.hasAttribute("data-approval-remember-id") &&
+        !target.disabled
+      ) {
+        resetConfirm();
+        setStatus(
+          "Remember selection changed. Click Approve or Deny to confirm.",
+          "neutral"
+        );
+      }
     });
     listButton.addEventListener("click", () => {
       void loadApprovals();
