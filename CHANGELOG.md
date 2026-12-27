@@ -4,6 +4,10 @@ Append-only. Newest under "Unreleased".
 
 ## Unreleased
 
+### 2026-12-27 - Fed market-path cache refresh
+- Ran `.\scripts\jarvis.ps1 intel fed --refresh --save --format json` using official keyless Atlanta Fed MPT and NY Fed EFFR sources, replacing the stale cache at `%LOCALAPPDATA%\JARVIS\intel\fed_market_path.json` (SHA-256 `2DEC49EB...` from `279D445B...`, `saved_at 2026-12-27T04:32:12+00:00`). Cache reports `state=ok`, observation `2026-12-23`/previous `2026-12-22`, target range `400bps - 425bps`, EFFR `4.14%` (`2026-12-23`), 4 windows, and `warnings=[]`; the previous read showed stale observation `2026-12-21` (6 days vs 5-day threshold).
+- Read-only CLI verification (`intel fed --format json`) and a temporary loopback dashboard smoke on `127.0.0.1:8775` confirmed `/api/dashboard.json` 200, `warnings=[]`, `fed_market_path.state=ok`/`warnings=[]`/4 windows/history 254, and cache hash unchanged during reads. Server stopped/port closed/temp files removed; no `llama-server` or listener remains. Only the cache and state docs changed; no code/config/schema/dependency/provider/scheduler/decision-path/trading change; suite baseline remains **1263 tests** (not rerun).
+
 ### 2026-12-27 - Read-only operational verification pass
 - Confirmed cached master explanation was already fresh for latest snapshot `#254` (cache SHA-256 unchanged `B84C2D79...`, `payload_sha256` matching `#254`, `fallback=false`/`error=false`, 23 sources, 13 cited/10 uncited, 0 unknown, 15 citations, 1,165 chars), so no LFM3/`llama-server` refresh was needed and no `llama-server` process or `8080`/`8765`/`8775` listener remains.
 - Verified history DB `integrity_check=ok`/`foreign_key_check=[]` (SHA-256 `F09E8839...`, written by the 09:33 outcome-review task before the pass; unchanged during smoke), 254 snapshots/latest `#254`, and 1,016 outcome rows across 254 snapshots (`+1d` 239 complete/15 pending, `+5d` 150/104, `+10d` 105/149, `+20d` 0/254 pending, 0 unavailable, max `computed_at 2026-12-26T05:37:11+00:00`).
