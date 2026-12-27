@@ -440,7 +440,7 @@ def test_dashboard_enabled_permissions_panel_is_on_demand_and_content_free(
     assert (
         "Permission details are fetched only when you request it." in html
     )
-    assert "remembering stays CLI-only." in html
+    assert "remembering happens in Companion approvals." in html
     assert "<form" not in html.lower()
     assert 'method="post"' not in html.lower()
 

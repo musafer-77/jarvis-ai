@@ -79,9 +79,19 @@ class ApprovalListResult:
 class ApprovalActions(Protocol):
     def list(self) -> ApprovalListResult: ...
 
-    def approve(self, approval_id: int) -> ApprovalAction: ...
+    def approve(
+        self,
+        approval_id: int,
+        *,
+        remember: bool = False,
+    ) -> ApprovalAction: ...
 
-    def deny(self, approval_id: int) -> ApprovalAction: ...
+    def deny(
+        self,
+        approval_id: int,
+        *,
+        remember: bool = False,
+    ) -> ApprovalAction: ...
 
 
 class DashboardApprovalService(CompanionActionService[CompanionService]):
@@ -96,16 +106,34 @@ class DashboardApprovalService(CompanionActionService[CompanionService]):
         )
         return ApprovalListResult(approvals=approvals, total=total)
 
-    def approve(self, approval_id: int) -> ApprovalAction:
+    def approve(
+        self,
+        approval_id: int,
+        *,
+        remember: bool = False,
+    ) -> ApprovalAction:
         approval_id = validate_approval_id(approval_id)
+        remember = validate_approval_remember(remember)
         return self._run(
-            lambda service: service.approve(approval_id, remember=False)
+            lambda service: service.approve(
+                approval_id,
+                remember=remember,
+            )
         )
 
-    def deny(self, approval_id: int) -> ApprovalAction:
+    def deny(
+        self,
+        approval_id: int,
+        *,
+        remember: bool = False,
+    ) -> ApprovalAction:
         approval_id = validate_approval_id(approval_id)
+        remember = validate_approval_remember(remember)
         return self._run(
-            lambda service: service.deny(approval_id, remember=False)
+            lambda service: service.deny(
+                approval_id,
+                remember=remember,
+            )
         )
 
     def _build_service(self, config: CompanionConfig) -> CompanionService:
@@ -137,6 +165,14 @@ def validate_approval_id(value: object) -> int:
     return value
 
 
+def validate_approval_remember(value: object) -> bool:
+    if not isinstance(value, bool):
+        raise ApprovalActionValidationError(
+            "remember must be a boolean."
+        )
+    return value
+
+
 def _translate(exc: Exception) -> ApprovalActionError:
     if isinstance(exc, CompanionApprovalNotFoundError):
         return ApprovalActionNotFoundError(
@@ -164,4 +200,5 @@ __all__ = [
     "DashboardApprovalService",
     "MAX_APPROVAL_BODY_BYTES",
     "validate_approval_id",
+    "validate_approval_remember",
 ]

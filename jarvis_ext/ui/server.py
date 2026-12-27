@@ -21,6 +21,7 @@ from jarvis_ext.ui.approvals import (
     ApprovalActions,
     DashboardApprovalService,
     validate_approval_id,
+    validate_approval_remember,
 )
 from jarvis_ext.ui.companion_actions import (
     MAX_COMPANION_ACTION_BODY_BYTES,
@@ -420,14 +421,18 @@ class _DashboardHandler(BaseHTTPRequestHandler):
         )
         if payload is None:
             return
-        if set(payload) != {"id"}:
+        if "id" not in payload or not set(payload) <= {"id", "remember"}:
             self._send_problem(
                 400,
-                'Request body must contain only "id".',
+                'Request body must contain "id" and only optionally '
+                '"remember".',
             )
             return
         try:
             approval_id = validate_approval_id(payload.get("id"))
+            remember = validate_approval_remember(
+                payload.get("remember", False)
+            )
         except CompanionActionValidationError as exc:
             self._send_problem(400, str(exc))
             return
@@ -435,9 +440,9 @@ class _DashboardHandler(BaseHTTPRequestHandler):
         def decide_approval() -> dict[str, object]:
             service = dashboard.approval_service()
             action = (
-                service.approve(approval_id)
+                service.approve(approval_id, remember=remember)
                 if decision == "approve"
-                else service.deny(approval_id)
+                else service.deny(approval_id, remember=remember)
             )
             return {"approval": action.to_dict()}
 

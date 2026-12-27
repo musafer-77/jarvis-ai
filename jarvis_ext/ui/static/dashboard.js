@@ -1713,13 +1713,16 @@
     const setStatus = (message, state) => {
       qaStatus(status, message, state);
     };
-    const decisionButtons = () =>
+    const approvalControls = () =>
       entries.querySelectorAll(
-        "button[data-approval-approve-id], button[data-approval-deny-id]"
+        "button[data-approval-approve-id], " +
+          "button[data-approval-deny-id], " +
+          "input[data-approval-remember-id]" +
+          ":not([data-approval-remember-locked])"
       );
     const { isBusy, setBusy } = createPanelBusy(panel, () => [
       listButton,
-      ...decisionButtons(),
+      ...approvalControls(),
     ]);
     const approvalRequest = (path, marker, payload) =>
       requestDashboardAction(path, marker, payload, {
@@ -1785,7 +1788,31 @@
         deny.dataset.approvalDenyId = String(entry.id);
         deny.textContent = "Deny";
         deny.disabled = isBusy();
-        head.append(title, tier, expires, approve, deny);
+        const rememberable =
+          entry.tier === "low" || entry.tier === "medium";
+        const rememberLabel = document.createElement("label");
+        rememberLabel.className = "approval-remember";
+        const remember = document.createElement("input");
+        remember.type = "checkbox";
+        remember.dataset.approvalRememberId = String(entry.id);
+        remember.disabled = !rememberable || isBusy();
+        if (!rememberable) {
+          remember.dataset.approvalRememberLocked = "true";
+          remember.title =
+            "Only low and medium tier approvals can be remembered.";
+        }
+        rememberLabel.append(
+          remember,
+          document.createTextNode(" Remember decision")
+        );
+        head.append(
+          title,
+          tier,
+          expires,
+          rememberLabel,
+          approve,
+          deny
+        );
         item.appendChild(head);
         const permission = document.createElement("p");
         permission.className = "approval-meta";
@@ -1884,7 +1911,7 @@
         setBusy(false);
       }
     };
-    const decideApproval = async (id, kind) => {
+    const decideApproval = async (id, kind, remember) => {
       if (isBusy()) {
         return;
       }
@@ -1899,6 +1926,7 @@
         "neutral"
       );
       try {
+        const payload = remember ? { id, remember: true } : { id };
         await approvalRequest(
           approving
             ? "/api/companion/approval/approve"
@@ -1906,7 +1934,7 @@
           approving
             ? "companion-approval-approve"
             : "companion-approval-deny",
-          { id }
+          payload
         );
         try {
           const info = await fetchEntries();
@@ -1914,6 +1942,7 @@
             done +
               " companion approval #" +
               String(id) +
+              (remember ? " and remembered the permission" : "") +
               ". Showing " +
               String(info.shown) +
               " of " +
@@ -1927,6 +1956,7 @@
             done +
               " companion approval #" +
               String(id) +
+              (remember ? " and remembered the permission" : "") +
               ". Reload to refresh the list.",
             "positive"
           );
@@ -1957,7 +1987,19 @@
         if (!Number.isInteger(id) || id < 1) {
           return null;
         }
-        return { kind: approving ? "approve" : "deny", id };
+        const item = button.closest(".approval-entry");
+        const rememberBox = item
+          ? item.querySelector("input[data-approval-remember-id]")
+          : null;
+        const remember =
+          rememberBox instanceof HTMLInputElement &&
+          !rememberBox.disabled &&
+          rememberBox.checked;
+        return {
+          kind: approving ? "approve" : "deny",
+          id,
+          remember,
+        };
       },
       confirmLabel: (_, value) =>
         value.kind === "approve" ? "Confirm approve" : "Confirm deny",
@@ -1966,10 +2008,19 @@
         value.kind +
         " for companion approval #" +
         String(value.id) +
+        (value.remember
+          ? " and remember the " +
+            (value.kind === "approve" ? "allow" : "deny") +
+            " permission"
+          : "") +
         ". This records the decision only and never executes the action.",
       setStatus,
       onConfirm: (_, value) => {
-        void decideApproval(value.id, value.kind);
+        void decideApproval(
+          value.id,
+          value.kind,
+          value.remember
+        );
       },
     });
     listButton.addEventListener("click", () => {

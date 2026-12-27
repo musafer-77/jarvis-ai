@@ -2002,9 +2002,9 @@ def _companion_approvals_panel(status: CompanionStatus | None) -> str:
     if status is None or not status.enabled:
         return ""
     subtitle = (
-        "One-off approve or deny only. Local unencrypted storage; pending "
-        "requests load only when requested and are never part of the page "
-        "or JSON."
+        "One-off approve or deny, optionally remembering low/medium "
+        "permissions. Local unencrypted storage; pending requests load "
+        "only when requested and are never part of the page or JSON."
     )
     body = (
         '<div class="approval-actions" data-approvals>'
@@ -2014,8 +2014,8 @@ def _companion_approvals_panel(status: CompanionStatus | None) -> str:
         'data-approval-list>Show pending approvals</button>'
         f'<span class="memory-hint">Soonest-expiring first, up to '
         f"{APPROVAL_LIST_LIMIT}. Decisions never execute actions; "
-        "remembered permissions and revoke live in Companion "
-        "permissions.</span>"
+        "low/medium decisions can be remembered and revoked in "
+        "Companion permissions.</span>"
         "</div>"
         '<p class="qa-status" role="status" aria-live="polite" '
         "data-approval-status>"
@@ -2037,8 +2037,9 @@ def _companion_permissions_panel(status: CompanionStatus | None) -> str:
     if status is None or not status.enabled:
         return ""
     subtitle = (
-        "Allowlist is read-only; remembered permissions can be revoked. "
-        "Local unencrypted storage; details load only when requested and are "
+        "Allowlist is read-only; remembered permissions can be revoked "
+        "and are saved from low/medium approval decisions. Local "
+        "unencrypted storage; details load only when requested and are "
         "never part of the page or JSON."
     )
     body = (
@@ -2049,8 +2050,8 @@ def _companion_permissions_panel(status: CompanionStatus | None) -> str:
         'data-permission-list>Show permissions</button>'
         '<span class="memory-hint">Allowlist comes from config; newest '
         f"{PERMISSION_LIST_LIMIT} remembered permissions shown. Revoke "
-        "removes one remembered permission; remembering stays "
-        "CLI-only.</span>"
+        "removes one remembered permission; remembering happens in "
+        "Companion approvals.</span>"
         "</div>"
         '<p class="qa-status" role="status" aria-live="polite" '
         "data-permission-status>"

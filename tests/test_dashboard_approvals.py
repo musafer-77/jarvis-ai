@@ -33,8 +33,10 @@ from jarvis_ext.ui.approvals import (
     ApprovalListResult,
     DashboardApprovalService,
     validate_approval_id,
+    validate_approval_remember,
 )
 from jarvis_ext.ui.data import load_dashboard
+from jarvis_ext.ui.permissions import DashboardPermissionService
 from jarvis_ext.ui.render import render_dashboard
 from jarvis_ext.ui.server import DashboardServer
 
@@ -470,7 +472,10 @@ def test_dashboard_enabled_approvals_panel_is_on_demand_and_content_free(
     assert "data-approval-entries hidden" in html
     assert "Show pending approvals" in html
     assert "Pending approval content is fetched only when you request it." in html
-    assert "remembered permissions and revoke live in Companion permissions." in html
+    assert (
+        "low/medium decisions can be remembered and revoked in "
+        "Companion permissions." in html
+    )
     assert "<form" not in html.lower()
     assert 'method="post"' not in html.lower()
 
@@ -506,10 +511,16 @@ def test_dashboard_assets_wire_guarded_approval_actions() -> None:
     assert "Confirm deny" in script
     assert "data-approval-approve-id" in script
     assert "data-approval-deny-id" in script
+    assert "data-approval-remember-id" in script
+    assert "data-approval-remember-locked" in script
+    assert "Remember decision" in script
+    assert "remember: true" in script
+    assert "approval-remember" in script
     assert ".approval-actions" in styles
     assert ".approval-entry" in styles
     assert ".approval-approve" in styles
     assert ".approval-deny" in styles
+    assert ".approval-remember" in styles
     assert ".approval-payload" in styles
 
 
@@ -519,6 +530,7 @@ class _StubApprovals:
         self.listed = 0
         self.approved: list[int] = []
         self.denied: list[int] = []
+        self.remembered: list[tuple[str, int, bool]] = []
 
     def _raise(self) -> None:
         if self.error is not None:
@@ -548,14 +560,26 @@ class _StubApprovals:
         action = self._action(action_id=3, status="pending")
         return ApprovalListResult(approvals=(action,), total=1)
 
-    def approve(self, approval_id: int) -> ApprovalAction:
+    def approve(
+        self,
+        approval_id: int,
+        *,
+        remember: bool = False,
+    ) -> ApprovalAction:
         self._raise()
         self.approved.append(approval_id)
+        self.remembered.append(("approve", approval_id, remember))
         return self._action(action_id=approval_id, status="approved")
 
-    def deny(self, approval_id: int) -> ApprovalAction:
+    def deny(
+        self,
+        approval_id: int,
+        *,
+        remember: bool = False,
+    ) -> ApprovalAction:
         self._raise()
         self.denied.append(approval_id)
+        self.remembered.append(("deny", approval_id, remember))
         return self._action(action_id=approval_id, status="denied")
 
 
@@ -566,12 +590,13 @@ def _no_dashboard() -> Any:
 
 
 @contextmanager
-def _server(approvals: _StubApprovals | Any | None):
+def _server(approvals: _StubApprovals | Any | None, *, permissions: Any | None = None):
     server = DashboardServer(
         port=0,
         refresh_seconds=0,
         loader=_no_dashboard,
         approvals=approvals,
+        permissions=permissions,
     ).start()
     try:
         yield server
@@ -819,6 +844,10 @@ def test_server_approval_list_and_decision_success_shapes_and_headers() -> None:
     assert denied["id"] == 10
     assert denied["status"] == "denied"
     assert stub.denied == [10]
+    assert stub.remembered == [
+        ("approve", 9, False),
+        ("deny", 10, False),
+    ]
 
 
 @pytest.mark.parametrize(
@@ -867,7 +896,22 @@ def test_server_approval_list_and_decision_success_shapes_and_headers() -> None:
         (
             "/api/companion/approval/approve",
             "companion-approval-approve",
-            {"id": 1, "remember": True},
+            {"id": 1, "remember": "yes"},
+        ),
+        (
+            "/api/companion/approval/approve",
+            "companion-approval-approve",
+            {"id": 1, "remember": 1},
+        ),
+        (
+            "/api/companion/approval/approve",
+            "companion-approval-approve",
+            {"id": 1, "remember": None},
+        ),
+        (
+            "/api/companion/approval/approve",
+            "companion-approval-approve",
+            {"id": 1, "remember": True, "extra": 1},
         ),
         (
             "/api/companion/approval/deny",
@@ -898,6 +942,21 @@ def test_server_approval_list_and_decision_success_shapes_and_headers() -> None:
             "/api/companion/approval/deny",
             "companion-approval-deny",
             {"id": 1, "extra": 1},
+        ),
+        (
+            "/api/companion/approval/deny",
+            "companion-approval-deny",
+            {"id": 1, "remember": "yes"},
+        ),
+        (
+            "/api/companion/approval/deny",
+            "companion-approval-deny",
+            {"id": 1, "remember": 0},
+        ),
+        (
+            "/api/companion/approval/deny",
+            "companion-approval-deny",
+            {"id": 1, "extra": True},
         ),
     ],
 )
@@ -1163,3 +1222,348 @@ def test_server_approval_real_service_disabled_and_round_trip(
         assert status == 200
         assert json.loads(body)["total"] == 0
     assert ApprovalStore(approval_db).list_permissions() == ()
+
+
+def test_service_approve_deny_with_remember_saves_permissions_and_audit(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    approval_db = _approval_path(tmp_path)
+    monkeypatch.setenv("JARVIS_COMPANION_DB", str(approval_db))
+    config_path = _write_config(tmp_path / "jarvis.toml")
+    clock = FakeClock()
+    actions = _seed(
+        approval_db,
+        clock,
+        [
+            _request(),
+            _request(
+                "send_digest",
+                key="send_digest:weekly",
+                summary="Send the weekly digest",
+            ),
+        ],
+        advance_minutes=1,
+    )
+    service = DashboardApprovalService(
+        config_path=config_path,
+        now=clock,
+    )
+
+    approved = service.approve(actions[0].id, remember=True)
+    denied = service.deny(actions[1].id, remember=True)
+
+    assert approved.status == "approved"
+    assert denied.status == "denied"
+    store = ApprovalStore(approval_db)
+    remembered = {
+        item.permission_key: item for item in store.list_permissions()
+    }
+    assert set(remembered) == {
+        "draft_message:digest",
+        "send_digest:weekly",
+    }
+    assert remembered["draft_message:digest"].decision == "allow"
+    assert remembered["draft_message:digest"].tier == "low"
+    assert remembered["send_digest:weekly"].decision == "deny"
+    assert remembered["send_digest:weekly"].tier == "medium"
+    events = [
+        event
+        for event in store.events()
+        if event.event == "permission_remembered"
+    ]
+    assert len(events) == 2
+    assert {
+        event.detail["permission_key"] for event in events
+    } == set(remembered)
+
+
+def test_service_remember_rejects_non_rememberable_tier_without_side_effects(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    approval_db = _approval_path(tmp_path)
+    monkeypatch.setenv("JARVIS_COMPANION_DB", str(approval_db))
+    config_path = _write_config(tmp_path / "jarvis.toml")
+    clock = FakeClock()
+    actions = _seed(
+        approval_db,
+        clock,
+        [
+            _request(
+                "deploy",
+                key="deploy:release",
+                summary="Deploy the release",
+            )
+        ],
+    )
+    service = DashboardApprovalService(
+        config_path=config_path,
+        now=clock,
+    )
+
+    with pytest.raises(
+        ApprovalActionValidationError,
+        match="only low and medium",
+    ):
+        service.approve(actions[0].id, remember=True)
+    with pytest.raises(
+        ApprovalActionValidationError,
+        match="only low and medium",
+    ):
+        service.deny(actions[0].id, remember=True)
+
+    store = ApprovalStore(approval_db)
+    assert store.list_permissions() == ()
+    assert "permission_remembered" not in [
+        event.event for event in store.events()
+    ]
+    pending = service.list()
+    assert [item.id for item in pending.approvals] == [actions[0].id]
+
+
+def test_service_remember_validation_rejects_non_booleans_before_open(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    approval_db = _approval_path(tmp_path)
+    monkeypatch.setenv("JARVIS_COMPANION_DB", str(approval_db))
+    config_path = _write_config(tmp_path / "jarvis.toml")
+    clock = FakeClock()
+    actions = _seed(approval_db, clock, [_request()])
+    service = DashboardApprovalService(
+        config_path=config_path,
+        now=clock,
+    )
+
+    assert validate_approval_remember(True) is True
+    assert validate_approval_remember(False) is False
+    for bad in (1, 0, "true", None, [], {}):
+        with pytest.raises(ApprovalActionValidationError):
+            validate_approval_remember(bad)
+        with pytest.raises(ApprovalActionValidationError):
+            service.approve(actions[0].id, remember=bad)  # type: ignore[arg-type]
+        with pytest.raises(ApprovalActionValidationError):
+            service.deny(actions[0].id, remember=bad)  # type: ignore[arg-type]
+
+    missing_db = tmp_path / "missing-approvals.sqlite3"
+    monkeypatch.setenv("JARVIS_COMPANION_DB", str(missing_db))
+    read_only = DashboardApprovalService(
+        config_path=config_path,
+        now=clock,
+    )
+    with pytest.raises(ApprovalActionValidationError):
+        read_only.approve(1, remember="yes")  # type: ignore[arg-type]
+    assert not missing_db.exists()
+    monkeypatch.setenv("JARVIS_COMPANION_DB", str(approval_db))
+    assert [item.id for item in service.list().approvals] == [
+        actions[0].id
+    ]
+    assert ApprovalStore(approval_db).list_permissions() == ()
+
+
+def test_service_remember_failures_write_no_permission(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    approval_db = _approval_path(tmp_path)
+    monkeypatch.setenv("JARVIS_COMPANION_DB", str(approval_db))
+    config_path = _write_config(tmp_path / "jarvis.toml")
+    clock = FakeClock()
+    actions = _seed(
+        approval_db,
+        clock,
+        [
+            _request(),
+            _request(
+                key="draft_message:other",
+                summary="Draft the other digest",
+            ),
+        ],
+        advance_minutes=1,
+    )
+    service = DashboardApprovalService(
+        config_path=config_path,
+        now=clock,
+    )
+
+    service.approve(actions[0].id, remember=True)
+    with pytest.raises(ApprovalActionConflictError):
+        service.approve(actions[0].id, remember=True)
+    with pytest.raises(ApprovalActionConflictError):
+        service.deny(actions[0].id, remember=True)
+    clock.advance(hours=25)
+    with pytest.raises(ApprovalActionConflictError, match="expired"):
+        service.approve(actions[1].id, remember=True)
+    with pytest.raises(ApprovalActionConflictError, match="expired"):
+        service.deny(actions[1].id, remember=True)
+    with pytest.raises(ApprovalActionNotFoundError):
+        service.approve(999, remember=True)
+    with pytest.raises(ApprovalActionNotFoundError):
+        service.deny(999, remember=True)
+
+    assert [
+        item.permission_key
+        for item in ApprovalStore(approval_db).list_permissions()
+    ] == ["draft_message:digest"]
+
+
+def test_server_approval_decision_routes_forward_remember_flag() -> None:
+    stub = _StubApprovals()
+    with _server(stub) as server:
+        approve_status, _, approve_body = _post_approval(
+            server,
+            "/api/companion/approval/approve",
+            "companion-approval-approve",
+            {"id": 11, "remember": True},
+        )
+        deny_status, _, deny_body = _post_approval(
+            server,
+            "/api/companion/approval/deny",
+            "companion-approval-deny",
+            {"id": 12, "remember": True},
+        )
+        explicit_false_status, _, _ = _post_approval(
+            server,
+            "/api/companion/approval/deny",
+            "companion-approval-deny",
+            {"id": 13, "remember": False},
+        )
+    assert approve_status == 200
+    assert json.loads(approve_body)["approval"]["status"] == "approved"
+    assert deny_status == 200
+    assert json.loads(deny_body)["approval"]["status"] == "denied"
+    assert explicit_false_status == 200
+    assert stub.remembered == [
+        ("approve", 11, True),
+        ("deny", 12, True),
+        ("deny", 13, False),
+    ]
+
+
+def test_server_approval_remember_round_trip_through_permission_routes(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    approval_db = _approval_path(tmp_path)
+    monkeypatch.setenv("JARVIS_COMPANION_DB", str(approval_db))
+    clock = FakeClock()
+    config = _write_config(tmp_path / "enabled.toml")
+    actions = _seed(
+        approval_db,
+        clock,
+        [
+            _request(),
+            _request(
+                "send_digest",
+                key="send_digest:weekly",
+                summary="Send the weekly digest",
+            ),
+            _request(
+                "deploy",
+                key="deploy:release",
+                summary="Deploy the release",
+            ),
+        ],
+        advance_minutes=1,
+    )
+    approvals = DashboardApprovalService(config_path=config, now=clock)
+    permissions = DashboardPermissionService(
+        config_path=config,
+        now=clock,
+    )
+    with _server(approvals, permissions=permissions) as server:
+        status, _, body = _post_approval(
+            server,
+            "/api/companion/approval/approve",
+            "companion-approval-approve",
+            {"id": actions[0].id, "remember": True},
+        )
+        assert status == 200
+        assert json.loads(body)["approval"]["status"] == "approved"
+
+        status, _, body = _post_approval(
+            server,
+            "/api/companion/approval/deny",
+            "companion-approval-deny",
+            {"id": actions[1].id, "remember": True},
+        )
+        assert status == 200
+        assert json.loads(body)["approval"]["status"] == "denied"
+
+        for path, marker in (
+            ("/api/companion/approval/approve", "companion-approval-approve"),
+            ("/api/companion/approval/deny", "companion-approval-deny"),
+        ):
+            status, _, body = _post_approval(
+                server,
+                path,
+                marker,
+                {"id": actions[2].id, "remember": True},
+            )
+            assert status == 400
+            assert b"only low and medium" in body
+
+        status, _, body = _post_approval(
+            server,
+            "/api/companion/approval/list",
+            "companion-approval-list",
+            {},
+        )
+        assert status == 200
+        pending = json.loads(body)
+        assert pending["total"] == 1
+        assert [item["id"] for item in pending["approvals"]] == [
+            actions[2].id
+        ]
+
+        status, headers, body = _post_approval(
+            server,
+            "/api/companion/permission/list",
+            "companion-permission-list",
+            {},
+        )
+        assert status == 200
+        assert headers["Cache-Control"] == "no-store"
+        listed = json.loads(body)
+        assert listed["total"] == 2
+        by_key = {
+            item["permission_key"]: item
+            for item in listed["permissions"]
+        }
+        assert set(by_key) == {
+            "draft_message:digest",
+            "send_digest:weekly",
+        }
+        assert by_key["draft_message:digest"]["decision"] == "allow"
+        assert by_key["send_digest:weekly"]["decision"] == "deny"
+        assert "deploy:release" not in json.dumps(listed)
+
+        status, _, body = _post_approval(
+            server,
+            "/api/companion/permission/revoke",
+            "companion-permission-revoke",
+            {"permission_key": "draft_message:digest"},
+        )
+        assert status == 200
+        assert json.loads(body) == {
+            "revoked": True,
+            "permission_key": "draft_message:digest",
+        }
+
+        status, _, body = _post_approval(
+            server,
+            "/api/companion/permission/list",
+            "companion-permission-list",
+            {},
+        )
+        assert status == 200
+        after = json.loads(body)
+        assert after["total"] == 1
+        assert [item["permission_key"] for item in after["permissions"]] == [
+            "send_digest:weekly"
+        ]
+    stored = ApprovalStore(approval_db).list_permissions()
+    assert [item.permission_key for item in stored] == [
+        "send_digest:weekly"
+    ]
