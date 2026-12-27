@@ -406,6 +406,7 @@ class _DashboardHandler(BaseHTTPRequestHandler):
             list_approvals,
             action_name="approval",
             unavailable_message="Companion approvals are unavailable.",
+            map_conflict=True,
         )
 
     def _handle_approval_decision_post(
@@ -444,6 +445,7 @@ class _DashboardHandler(BaseHTTPRequestHandler):
             decide_approval,
             action_name="approval",
             unavailable_message="Companion approvals are unavailable.",
+            map_conflict=True,
         )
 
     def _handle_memory_add_post(self, dashboard: DashboardServer) -> None:
@@ -491,6 +493,7 @@ class _DashboardHandler(BaseHTTPRequestHandler):
             add_memory,
             action_name="memory",
             unavailable_message="Companion memory is unavailable.",
+            map_conflict=True,
         )
 
     def _handle_memory_delete_post(
@@ -522,6 +525,7 @@ class _DashboardHandler(BaseHTTPRequestHandler):
             delete_memory,
             action_name="memory",
             unavailable_message="Companion memory is unavailable.",
+            map_conflict=True,
         )
 
     def _handle_memory_list_post(self, dashboard: DashboardServer) -> None:
@@ -544,6 +548,7 @@ class _DashboardHandler(BaseHTTPRequestHandler):
             list_memories,
             action_name="memory",
             unavailable_message="Companion memory is unavailable.",
+            map_conflict=True,
         )
 
     def _handle_permission_list_post(
@@ -768,13 +773,23 @@ class _DashboardHandler(BaseHTTPRequestHandler):
         *,
         action_name: str,
         unavailable_message: str,
+        map_conflict: bool = False,
     ) -> None:
-        errors = (
+        errors: list[tuple[type[Exception], int, str | None]] = [
             (CompanionActionDisabledError, 403, None),
             (CompanionActionValidationError, 400, None),
-            (CompanionActionConflictError, 409, None),
-            (CompanionActionNotFoundError, 404, None),
-            (CompanionActionUnavailableError, 503, unavailable_message),
+        ]
+        if map_conflict:
+            errors.append((CompanionActionConflictError, 409, None))
+        errors.extend(
+            (
+                (CompanionActionNotFoundError, 404, None),
+                (
+                    CompanionActionUnavailableError,
+                    503,
+                    unavailable_message,
+                ),
+            )
         )
         try:
             payload = action()

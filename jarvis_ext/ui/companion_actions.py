@@ -88,7 +88,7 @@ class CompanionActionService(Generic[_ServiceT]):
         raise NotImplementedError
 
     def _translate_error(self, exc: Exception) -> CompanionActionError:
-        return self._unavailable_error()
+        raise NotImplementedError
 
 
 __all__ = [

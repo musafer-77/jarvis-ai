@@ -25,11 +25,32 @@ from jarvis_ext.ui.companion_actions import (
 MAX_PERMISSION_BODY_BYTES = MAX_COMPANION_ACTION_BODY_BYTES
 PERMISSION_LIST_LIMIT = 50
 
-PermissionActionError = CompanionActionError
-PermissionActionDisabledError = CompanionActionDisabledError
-PermissionActionValidationError = CompanionActionValidationError
-PermissionActionNotFoundError = CompanionActionNotFoundError
-PermissionActionUnavailableError = CompanionActionUnavailableError
+class PermissionActionError(CompanionActionError):
+    """Base error for dashboard companion-permission actions."""
+
+
+class PermissionActionDisabledError(
+    PermissionActionError, CompanionActionDisabledError
+):
+    """Companion permissions are disabled by configuration."""
+
+
+class PermissionActionValidationError(
+    PermissionActionError, CompanionActionValidationError
+):
+    """Companion permission input is invalid."""
+
+
+class PermissionActionNotFoundError(
+    PermissionActionError, CompanionActionNotFoundError
+):
+    """Requested companion permission was not found."""
+
+
+class PermissionActionUnavailableError(
+    PermissionActionError, CompanionActionUnavailableError
+):
+    """Companion permissions could not be accessed."""
 
 
 @dataclass(frozen=True, slots=True)

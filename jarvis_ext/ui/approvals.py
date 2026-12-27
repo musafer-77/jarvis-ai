@@ -28,12 +28,38 @@ from jarvis_ext.ui.companion_actions import (
 MAX_APPROVAL_BODY_BYTES = MAX_COMPANION_ACTION_BODY_BYTES
 APPROVAL_LIST_LIMIT = 50
 
-ApprovalActionError = CompanionActionError
-ApprovalActionDisabledError = CompanionActionDisabledError
-ApprovalActionValidationError = CompanionActionValidationError
-ApprovalActionNotFoundError = CompanionActionNotFoundError
-ApprovalActionConflictError = CompanionActionConflictError
-ApprovalActionUnavailableError = CompanionActionUnavailableError
+class ApprovalActionError(CompanionActionError):
+    """Base error for dashboard companion-approval actions."""
+
+
+class ApprovalActionDisabledError(
+    ApprovalActionError, CompanionActionDisabledError
+):
+    """Companion approvals are disabled by configuration."""
+
+
+class ApprovalActionValidationError(
+    ApprovalActionError, CompanionActionValidationError
+):
+    """Companion approval input is invalid."""
+
+
+class ApprovalActionNotFoundError(
+    ApprovalActionError, CompanionActionNotFoundError
+):
+    """Requested companion approval action was not found."""
+
+
+class ApprovalActionConflictError(
+    ApprovalActionError, CompanionActionConflictError
+):
+    """Companion approval action is no longer pending or cannot transition."""
+
+
+class ApprovalActionUnavailableError(
+    ApprovalActionError, CompanionActionUnavailableError
+):
+    """Companion approvals could not be accessed."""
 
 
 @dataclass(frozen=True, slots=True)

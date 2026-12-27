@@ -23,6 +23,7 @@ from jarvis_ext.monitor import MonitorStateStore
 from jarvis_ext.ui.data import load_dashboard
 from jarvis_ext.ui.render import render_dashboard
 from jarvis_ext.ui.server import DashboardServer
+from jarvis_ext.ui.companion_actions import CompanionActionConflictError
 from jarvis_ext.ui.transcripts import (
     MAX_TRANSCRIPT_BODY_BYTES,
     TRANSCRIPT_LIST_LIMIT,
@@ -739,6 +740,7 @@ def test_server_transcript_routes_reject_invalid_json_and_non_object() -> None:
         (TranscriptActionValidationError("bad input"), 400),
         (TranscriptActionNotFoundError("not found"), 404),
         (TranscriptActionUnavailableError("unavailable"), 503),
+        (CompanionActionConflictError("conflict"), 503),
     ],
 )
 def test_server_transcript_error_mapping(

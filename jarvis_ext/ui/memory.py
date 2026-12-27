@@ -30,12 +30,38 @@ from jarvis_ext.ui.data import CONFIG_PATH
 MAX_MEMORY_BODY_BYTES = MAX_COMPANION_ACTION_BODY_BYTES
 MEMORY_LIST_LIMIT = 50
 
-MemoryActionError = CompanionActionError
-MemoryActionDisabledError = CompanionActionDisabledError
-MemoryActionValidationError = CompanionActionValidationError
-MemoryActionConflictError = CompanionActionConflictError
-MemoryActionNotFoundError = CompanionActionNotFoundError
-MemoryActionUnavailableError = CompanionActionUnavailableError
+class MemoryActionError(CompanionActionError):
+    """Base error for dashboard companion-memory actions."""
+
+
+class MemoryActionDisabledError(
+    MemoryActionError, CompanionActionDisabledError
+):
+    """Companion memory is disabled by configuration."""
+
+
+class MemoryActionValidationError(
+    MemoryActionError, CompanionActionValidationError
+):
+    """Companion memory input is invalid."""
+
+
+class MemoryActionConflictError(
+    MemoryActionError, CompanionActionConflictError
+):
+    """Companion memory already exists or reached its entry limit."""
+
+
+class MemoryActionNotFoundError(
+    MemoryActionError, CompanionActionNotFoundError
+):
+    """Requested companion memory was not found."""
+
+
+class MemoryActionUnavailableError(
+    MemoryActionError, CompanionActionUnavailableError
+):
+    """Companion memory could not be accessed."""
 
 
 @dataclass(frozen=True, slots=True)

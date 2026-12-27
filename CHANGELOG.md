@@ -4,6 +4,11 @@ Append-only. Newest under "Unreleased".
 
 ## Unreleased
 
+### 2026-12-26 - Dashboard companion-action cleanup code-review hardening
+- Kept four distinct per-domain companion-action error hierarchies (`MemoryActionError`, `TranscriptActionError`, `ApprovalActionError`, `PermissionActionError`) using thin subclasses over the shared `CompanionAction*Error` bases, preserving domain-specific `__name__`/`__module__`/docstrings and `except` scopes while still matching the shared server categories via multiple inheritance.
+- Restored route-specific conflict handling in `_send_companion_result` via `map_conflict`: memory and approval routes still map conflicts to 409, while transcript and permission routes fall through to the logged 503 unavailable response.
+- Made the base `CompanionActionService._translate_error` abstract (`NotImplementedError`) so missing overrides fail loudly; added `tests/test_dashboard_companion_actions.py` plus transcript/permission conflict 503 regression rows. `.\scripts\check.ps1` passes **1251 tests** with ruff/compileall clean; no functional route, marker, payload, message, config, schema, dependency, provider/data-source, scheduler, prompt/decision-path, or trading change.
+
 ### 2026-12-26 - Dashboard companion-action cleanup (behavior-preserving refactor)
 - Added `jarvis_ext/ui/companion_actions.py` with the shared `CompanionActionService[TService]` base (config reload, `[companion]` gating, service construction, typed error translation) and `CompanionAction*Error` hierarchy plus `MAX_COMPANION_ACTION_BODY_BYTES=4096`. The memory, transcript, approval, and permission action modules now share this base while keeping their public error aliases/names, per-module body-byte aliases, validation-before-open ordering, and exact messages unchanged.
 - Consolidated duplicated dashboard companion read/send plumbing in `jarvis_ext/ui/server.py` into `_read_companion_json(marker, noun)` and `_send_companion_result(action, *, action_name, unavailable_message)` with the same status mapping, fixed unavailable messages, no-store redacted responses, log actions, and unexpected-error fallback.

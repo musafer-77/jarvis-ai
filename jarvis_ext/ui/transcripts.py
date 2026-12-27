@@ -29,11 +29,32 @@ MAX_TRANSCRIPT_BODY_BYTES = MAX_COMPANION_ACTION_BODY_BYTES
 TRANSCRIPT_LIST_LIMIT = 50
 TRANSCRIPT_SEARCH_LIMIT = MAX_SEARCH_LIMIT
 
-TranscriptActionError = CompanionActionError
-TranscriptActionDisabledError = CompanionActionDisabledError
-TranscriptActionValidationError = CompanionActionValidationError
-TranscriptActionNotFoundError = CompanionActionNotFoundError
-TranscriptActionUnavailableError = CompanionActionUnavailableError
+class TranscriptActionError(CompanionActionError):
+    """Base error for dashboard companion-transcript actions."""
+
+
+class TranscriptActionDisabledError(
+    TranscriptActionError, CompanionActionDisabledError
+):
+    """Companion transcripts are disabled by configuration."""
+
+
+class TranscriptActionValidationError(
+    TranscriptActionError, CompanionActionValidationError
+):
+    """Companion transcript input is invalid."""
+
+
+class TranscriptActionNotFoundError(
+    TranscriptActionError, CompanionActionNotFoundError
+):
+    """Requested companion transcript was not found."""
+
+
+class TranscriptActionUnavailableError(
+    TranscriptActionError, CompanionActionUnavailableError
+):
+    """Companion transcripts could not be accessed."""
 
 
 @dataclass(frozen=True, slots=True)
