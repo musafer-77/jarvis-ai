@@ -2,11 +2,13 @@
 
 Status: **PROPOSAL**, except P0 (security hardening), P1a (central-bank
 reserves), P1b (cross-currency and drivers), P2 (forecast journal and
-convergence), the P3 companion approval/local-TTS/STT slice, explicit local
-companion memory, memory prompt context, the read-only companion dashboard
-panel, and the loopback-only local snapshot Q&A panel, which are **IMPLEMENTED**
-(ADR-061, ADR-062, ADR-063, ADR-065, ADR-066, ADR-067, ADR-068, ADR-069,
-ADR-070, ADR-079). This document designs
+convergence), and the P3 companion slice (approvals/policy, local SAPI/Kokoro
+TTS, explicit local memory, offline STT, prompt context, transcript
+persistence, read-only status panel, guarded snapshot Q&A, and opt-in guarded
+memory/transcript/approval/permission dashboard actions including optional
+low/medium approval remember), plus the nine-view specialist panel with
+focused news/regime agents, which are **IMPLEMENTED** (ADR-061–063, 065–072,
+075, 077, 079, 080, 082–090). This document designs
 what JARVIS could adopt from `ref/OpenUltron-main` and `ref/worldmonitor-main`.
 Nothing else here is implemented unless marked `IMPLEMENTED`. The current code
 remains the source of truth.
@@ -227,7 +229,7 @@ Dashboard integration (`jarvis_ext/ui/server.py`):
   `Referrer-Policy: no-referrer`; send
   `Content-Security-Policy: default-src 'none'; style-src 'self'; script-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`.
 - Redact problem responses through the shared redactor.
-- Do not add POST routes.
+- Do not add POST routes in the P0 hardening slice (later opt-in guarded POST routes are listed in 4.6 and share the same Host/Origin and framing guards).
 
 Tests:
 
@@ -525,8 +527,8 @@ jarvis_ext/companion/
 ### 4.6 Dashboard
 
 - Add the Host/Origin guard and security headers from 4.1.
-- Add read-only panels for the gold context report, forecast scorecard, and companion status/counts (ADR-070; no memory contents, approval summaries, or actions).
-- Keep the dashboard loopback-only and action-free; GET panels stay read-only. The only POST route is guarded local snapshot Q&A (`POST /api/qa`, ADR-079: same-origin, strict bounded JSON, local model only, no tools/memory/persistence/fetch/state writes).
+- Add read-only GET panels for the gold context report, forecast scorecard, and companion status/counts (ADR-070); initial HTML/JSON remain free of memory contents, approval summaries, permissions, and transcripts, and later opt-in panels load those only on demand through guarded POST routes (ADR-085-089).
+- Keep the dashboard loopback-only with read-only GET panels. Guarded same-origin POST routes are limited to local snapshot Q&A (`POST /api/qa`, ADR-079: strict bounded JSON, local model only, no tools/memory/persistence/fetch/state writes) and opt-in companion actions (ADR-085 memory add/list/delete, ADR-086 transcript list/search/delete, ADR-087 approval list/approve/deny, ADR-088 permission list/revoke, ADR-089 optional low/medium approval remember; each requires the same exact request marker, strict bounded JSON, no transfer/content encoding, no CORS/OPTIONS, and delegates to the existing companion services without arbitrary permission creation, allowlist/config editing, clear-all UI, or execution/claim).
 - Escape all provider text; do not render raw HTML from sources.
 - Add a stale/missing badge per section; no fake freshness.
 - Read companion state only from existing local DBs; never create files or mutate state while loading.
@@ -779,7 +781,7 @@ Acceptance:
 
 ### P3 - Companion (IMPLEMENTED: approvals/policy + local SAPI/Kokoro TTS + explicit local memory + STT + memory context, ADR-067/ADR-068/ADR-069/ADR-075)
 
-Scope: default-off approval store, policy/permission memory, offline local voice (TTS and WAV/mic STT), explicit-only local facts/preferences, and config-gated prompt context from those memories. Online TTS, Telegram voice, executors, automatic extraction, dashboard surfaces, and desktop controls are deferred/out of scope.
+Scope: default-off approval store, policy/permission memory, offline local voice (TTS and WAV/mic STT), explicit-only local facts/preferences, default-off transcript persistence, config-gated prompt context from those memories, and the read-only status panel plus opt-in guarded dashboard memory/transcript/approval/permission actions (ADR-070/ADR-077/ADR-085-089). Online/Edge TTS, Telegram voice, executors, automatic extraction, wake word, and desktop controls remain deferred/out of scope.
 
 Acceptance:
 
@@ -791,7 +793,7 @@ Acceptance:
 - [x] Explicit local memory is default-off, separate-DB, redacted/bounded, metadata-audit-only, and never used as a decision/trading input (ADR-068).
 - [x] Offline SAPI STT (`transcribe`/`listen`) is gated by `enabled + stt`, persists no audio/transcripts, and was smoke-verified on a WAV file and on the live microphone (ADR-069; live-mic verified 2026-12-18, recognition accuracy varies).
 - [x] Explicit memories are injected into Gold/Master/focused prompts only when `enabled + memory + memory_context`; the block is bounded, redacted, labeled non-evidence/non-instructions, and never enters evidence, citations, decisions, snapshots, alerts, or monitor state (ADR-069).
-- [x] Dashboard companion panel shows flags and counts only (no memory content or approval summaries), never creates DBs, degrades with redacted warnings on load failure, and stays GET-only/action-free (ADR-070).
+- [x] Dashboard Companion status panel shows flags and counts only (no memory/transcript content or approval/permission summaries), never creates DBs, degrades with redacted warnings on load failure, and stays GET-only; opt-in on-demand action panels were added later under ADR-085-089 behind guarded POST routes while initial HTML/JSON stay content-free (ADR-070).
 - [x] Single-turn `companion converse` listens once behind `enabled + stt`, routes through the existing ask path (auto default, explicit `--agent` wins, snapshot tools default), keeps transcript/route on stderr and answer on stdout, supports `--json`, handles Unicode console output safely (ADR-072), and adds no TTS, persistence, memory write, or executor (ADR-071). Live-mic text and `--agent gold --json` smoke passed 2026-12-18.
 - [x] Opt-in local Kokoro TTS (ADR-075): SAPI remains default; `tts_engine`/`tts_model_path` config and env overrides, lazy global package import, local-only validation, cached CPU pipeline, in-memory WAV + `winsound`, redacted `VoiceError`, no silent fallback, no new repository dependency; live temp-config Kokoro and SAPI-override smokes passed; 831 tests pass.
 
@@ -803,7 +805,7 @@ Acceptance:
 - Parser fuzz/size tests for XLSX/HTML/SDMX.
 - State-machine tests for missing/stale/error/ok.
 - Determinism tests: same inputs -> same JSON and ordering.
-- Dashboard tests: 403/headers/escaping; GET panels read-only; the only guarded POST is `/api/qa` (origin/header/JSON/size/method checks, no CORS).
+- Dashboard tests: 403/headers/escaping; GET panels read-only; guarded POST routes are `/api/qa` and the opt-in companion memory/transcript/approval/permission endpoints (same-origin, per-route request marker, strict JSON/size/framing/method checks, no CORS, early-reject body drain).
 - Integration tests: CLI `intel gold`, `forecast`, `signals`, and `companion` read-only paths.
 - Security tests: redaction false positives, env values, host/origin edge cases.
 - Run `scripts/check.ps1` (compileall, ruff, pytest) before declaring done.
@@ -837,7 +839,7 @@ Open questions:
 2. IMF SDMX rate limits/attribution (resolved in ADR-062: keyless, attributed,
    one bounded request, accepted context-only risk with a drop rule).
 3. Whether JARVIS needs a root `LICENSE`/`NOTICE` before Apache reuse.
-4. Whether companion voice is in scope after P2 (resolved for approvals/policy + offline local TTS in ADR-067 and offline WAV/mic STT in ADR-069; live-mic STT verified 2026-12-18; online TTS and Telegram voice remain open). Explicit local companion memory was implemented in ADR-068 and config-gated prompt context in ADR-069; automatic extraction, dashboard surfaces, and use as a decision/trading input remain deferred.
+4. Whether companion voice is in scope after P2 (resolved for approvals/policy + offline local TTS in ADR-067 and offline WAV/mic STT in ADR-069; live-mic STT verified 2026-12-18; online TTS and Telegram voice remain open). Explicit local companion memory was implemented in ADR-068, config-gated prompt context in ADR-069, default-off transcript persistence in ADR-077, and opt-in guarded dashboard memory/transcript/approval/permission actions in ADR-085-089; automatic extraction and use as a decision/trading input remain deferred.
 5. Whether gold context should ever join the snapshot payload (and if so, as a
    new schema version with explicit context-only fields).
 
@@ -870,6 +872,23 @@ ADRs:
 - **ADR-071** (implemented): single-turn `companion converse` STT -> shared ask/routing path with auto default, explicit agent override, stderr diagnostics, `--json`, redacted errors, no TTS or persistence.
 - **ADR-072** (implemented): CLI `_configure_console()` uses UTF-8 with replacement errors so Unicode model answers/transcripts do not crash legacy Windows consoles; live-mic smoke verified 2026-12-18.
 - **ADR-075** (implemented): `LocalVoice` keeps SAPI as default and adds opt-in local-only Kokoro TTS behind `tts_engine`/`tts_model_path`; lazy global package import, local model/voice validation, cached CPU pipeline, in-memory WAV + `winsound`, redacted `VoiceError`, no downloads or new repository dependency; no online voice, executor, scheduler, decision-path, or trading change.
+- **ADR-073** (docs-only, superseded by ADR-074): paused FRED-producing tasks and researched official replacements.
+- **ADR-074** (implemented): replaced FRED with official keyless Fed H.15 XML + Treasury daily CSV yields, EIA API v2 WTI (env `EIA_API_KEY`, project-contact User-Agent), Yahoo `DX-Y.NYB` DXY proxy, and dropped SPX as `UNAVAILABLE UNDER CURRENT ZERO-COST CONSTRAINT`; FRED provider/tests removed and derived artifacts purged.
+- **ADR-076** (rejected trial): retained LFM3 as default; Gemma-4-E2B IQ3 failed context/fallback/citation gates at 16k.
+- **ADR-077** (implemented): default-off local companion transcript persistence in a separate SQLite DB (`enabled + transcripts`), redacted/bounded fields, 500-entry retention, metadata-only audit, CLI list/search/delete/clear, converse preflight/save warning, read-only status/dashboard fields.
+- **ADR-078** (implemented): shared cross-process SQLite rolling Twelve Data limiter (8 credits/60.5s), one key only, no pooling/rotation/Yahoo relay.
+- **ADR-079** (implemented): loopback-only local snapshot Q&A (`POST /api/qa` with same-origin/header/JSON/size guards, local model only, no tools/memory/persistence/fetch) and Ask panel.
+- **ADR-080** (implemented): cached context-only Fed market-path intelligence from Atlanta Fed MPT XLSX + NY Fed EFFR CSV, atomic cache, CLI, read-only dashboard panel; no CME direct call, single-meeting odds, agent/Q&A/llama, decision-path, or trading change.
+- **ADR-081** (implemented): skip Fed H.15 missing-value sentinels (`OBS_STATUS="ND"`/`OBS_VALUE="-9999"`) while preserving legitimate negative yields.
+- **ADR-082** (implemented): standalone bounded, labeled `UntrustedText`/`wrap_untrusted()` helper with shared redaction and escaped advisory boundaries.
+- **ADR-083** (implemented): field-level prompt-boundary wrapping via `jarvis_ext/agents/prompt_context.py` for Gold, Master, focused-specialist, and inherited Q&A prompts; original payloads/manifests unmodified.
+- **ADR-084** (implemented): bounded best-effort early-reject body drain before dashboard error responses.
+- **ADR-085** (implemented): guarded dashboard companion-memory list/add/delete actions behind `enabled + memory` with content-free initial HTML/JSON and opt-in on-demand panel.
+- **ADR-086** (implemented): guarded dashboard companion-transcript list/search/delete actions behind `enabled + transcripts`; read/search/delete only, `clear --yes` remains CLI.
+- **ADR-087** (implemented): guarded dashboard companion-approval list/approve/deny actions behind `enabled`; one-off decisions only, no execution/claim or arbitrary permissions.
+- **ADR-088** (implemented): guarded dashboard companion-permission list/revoke actions behind `enabled`; newest-50 remembered permissions plus read-only config allowlist; revoke only.
+- **ADR-089** (implemented): optional low/medium `remember` on guarded dashboard approval decisions, validated before store open and left pending on high/other tiers.
+- **ADR-090** (implemented): split deterministic specialist panel into nine views (`news_context` and `timeframe_context` added; neutral/context-only, non-voting) and added focused `news` and `regime` agents, routing phrases, Q&A mapping, and CLI/doctor registration; 1282 tests after review follow-up.
 
 ---
 
@@ -881,6 +900,6 @@ ADRs:
 - [ ] P1c ETF flows after terms gate (BLOCKED pending written SPDR authorization, ADR-064).
 - [ ] P1d physical premium after terms gate (UNAVAILABLE UNDER CURRENT ZERO-COST CONSTRAINT, ADR-064).
 - [x] P2 forecast journal + convergence (ADR-065/ADR-066).
-- [x] P3 companion approvals/policy + local SAPI/Kokoro TTS + explicit local memory + offline STT + prompt context + dashboard status panel + single-turn converse + Unicode-safe CLI output (ADR-067/ADR-068/ADR-069/ADR-070/ADR-071/ADR-072/ADR-075); executors/online voice/automatic extraction/dashboard memory actions deferred.
+- [x] P3 companion approvals/policy + local SAPI/Kokoro TTS + explicit local memory + offline STT + prompt context + transcript persistence + dashboard status panel + guarded Q&A and opt-in dashboard memory/transcript/approval/permission actions (with optional low/medium remember) + single-turn converse + Unicode-safe CLI output (ADR-067-072/ADR-075/ADR-077/ADR-079/ADR-085-090); executors/online or Telegram voice/automatic extraction/wake word/desktop controls remain deferred.
 - [x] Update `PROGRESS.md`, `TODO.md`, `HANDOFF.md`, `CHANGELOG.md`,
   `ARCHITECTURE.md` and `DECISIONS.md` after each slice.
