@@ -4,6 +4,10 @@ Append-only. Newest under "Unreleased".
 
 ## Unreleased
 
+### 2026-12-28 - Code-review follow-up for news/timeframe views and focused agents (ADR-090)
+- Surfaced `news_context` summary and deduplicated warnings as evidence when news context is unavailable while keeping the unavailable status and caveats; removed the unused note from `timeframe_context` state tracking; renamed the specialist panel test to nine views.
+- Added regression coverage for unavailable news reason/warnings, available-but-empty news, deduplicated news warnings, unavailable timeframe notes with evidence, and the `events_context` title. `.\scripts\check.ps1` passes **1282 tests** with ruff/compileall clean. No provider/config/dependency/scheduler/decision-path/alert/trading change.
+
 ### 2026-12-27 - Split news and timeframe views; add news and regime focused agents (ADR-090)
 - Split the deterministic specialist panel from seven to nine views using only existing Gold Snapshot fields: `events_context` now covers scheduled event risk, release surprises, and observed reaction sets; new `news_context` reports headline count, categories, category coverage (multi-source/official), and warnings; new `timeframe_context` reports weekly/4H availability, alignment, and notes (strength 2 when either opposes). All context views remain neutral and never vote in family consensus; `SPECIALIST_NAMES` now orders `trend_momentum`, `structure_levels`, `volatility_regime`, `usd`, `rates`, `events_context`, `news_context`, `timeframe_context`, `data_quality`.
 - Added focused `news` (`news_context`) and `regime` (`volatility_regime`, `timeframe_context`) agents and retitled `events` to `events and releases`. Added router phrases for news/headlines (`news`) and weekly/4H/timeframe/regime (`regime`), registered both agents in CLI `_SNAPSHOT_AGENTS`, `doctor`, and dashboard Q&A agent mapping, and kept ordered word-bounded longest-match routing with ambiguity fallback to `master`.

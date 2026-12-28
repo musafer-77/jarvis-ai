@@ -360,7 +360,14 @@ def _events_view(
 
 def _news_view(news: Mapping[str, Any]) -> SpecialistView:
     items = _list_value(news.get("items"))
+    summary_text = _text(news.get("summary"))
+    warnings = _text_list(news.get("warnings"))
     if not (news.get("available") is True or items):
+        unavailable_evidence = [summary_text] if summary_text else []
+        if warnings:
+            unavailable_evidence.append(
+                "Warnings: " + "; ".join(_dedupe(warnings))
+            )
         return SpecialistView(
             name="news_context",
             title="News and headlines",
@@ -368,6 +375,7 @@ def _news_view(news: Mapping[str, Any]) -> SpecialistView:
             stance="unavailable",
             strength=0,
             summary="Recent news context is unavailable.",
+            evidence=tuple(unavailable_evidence),
             caveats=(
                 "Absence of headlines does not mean an absence of catalysts.",
             ),
@@ -389,7 +397,6 @@ def _news_view(news: Mapping[str, Any]) -> SpecialistView:
         1 for entry in coverage if entry.get("official_source") is True
     )
     evidence: list[str] = []
-    summary_text = _text(news.get("summary"))
     if summary_text:
         evidence.append(summary_text)
     headline_line = f"{len(items)} headline(s)"
@@ -402,7 +409,6 @@ def _news_view(news: Mapping[str, Any]) -> SpecialistView:
             f"{multi_source} with 2+ sources, "
             f"{official} with an official source."
         )
-    warnings = _text_list(news.get("warnings"))
     if warnings:
         evidence.append("Warnings: " + "; ".join(_dedupe(warnings)))
 
@@ -433,7 +439,7 @@ def _timeframe_view(
     weekly: Mapping[str, Any],
     four_hour: Mapping[str, Any],
 ) -> SpecialistView:
-    states: list[tuple[str, str, str]] = []
+    states: list[tuple[str, str]] = []
     evidence: list[str] = []
     for label, context in (("Weekly", weekly), ("4H", four_hour)):
         alignment = _text(context.get("alignment")).lower()
@@ -444,7 +450,7 @@ def _timeframe_view(
         )
         note = _text(context.get("note"))
         if available:
-            states.append((label, alignment, note))
+            states.append((label, alignment))
             line = f"{label} context {alignment}"
             line += f": {note}" if note else "."
             evidence.append(line)
@@ -467,8 +473,8 @@ def _timeframe_view(
             caveats=("Higher-timeframe alignment could not be assessed.",),
         )
 
-    opposes = any(alignment == "opposes" for _, alignment, _ in states)
-    detail = "; ".join(f"{label} {alignment}" for label, alignment, _ in states)
+    opposes = any(alignment == "opposes" for _, alignment in states)
+    detail = "; ".join(f"{label} {alignment}" for label, alignment in states)
     return SpecialistView(
         name="timeframe_context",
         title="Weekly and 4H context",

@@ -111,7 +111,7 @@ def test_specialist_names_are_stable_and_ordered() -> None:
     assert CONSENSUS_LABELS["non_directional"] == "non-directional"
 
 
-def test_groups_evidence_into_seven_views() -> None:
+def test_groups_evidence_into_nine_views() -> None:
     synthesis = analyze_snapshot(_payload())
 
     trend = synthesis.view("trend_momentum")
@@ -225,6 +225,7 @@ def test_events_are_context_only() -> None:
     events = synthesis.view("events_context")
 
     assert events.available is True
+    assert events.title == "Events and releases"
     assert events.stance == "neutral"
     assert events.strength == 2
     assert "Context only" in events.summary
@@ -263,6 +264,66 @@ def test_news_unavailable_without_context() -> None:
     assert news.strength == 0
 
 
+def test_news_unavailable_surfaces_reason_warnings() -> None:
+    payload = _payload(
+        news_context={
+            "available": False,
+            "items": [],
+            "summary": "News context unavailable.",
+            "warnings": ["News provider timed out."],
+        }
+    )
+
+    news = analyze_snapshot(payload).view("news_context")
+
+    assert news.available is False
+    assert news.evidence == (
+        "News context unavailable.",
+        "Warnings: News provider timed out.",
+    )
+
+
+def test_news_available_without_items_is_context_only() -> None:
+    payload = _payload(
+        news_context={
+            "available": True,
+            "items": [],
+            "categories": [],
+            "summary": "0 relevant headlines in the last 24h.",
+            "warnings": [],
+            "category_coverage": [],
+        }
+    )
+
+    news = analyze_snapshot(payload).view("news_context")
+
+    assert news.available is True
+    assert news.stance == "neutral"
+    assert news.strength == 1
+    assert "0 headline(s)" in news.summary
+    assert "0 relevant headlines in the last 24h." in news.evidence
+
+
+def test_news_view_reports_warnings() -> None:
+    payload = _payload(
+        news_context={
+            "available": True,
+            "items": [{"title": "Gold steady"}],
+            "categories": ["gold"],
+            "summary": "1 relevant headline.",
+            "warnings": [
+                "Feed returned partial results.",
+                "Feed returned partial results.",
+            ],
+            "category_coverage": [],
+        }
+    )
+
+    news = analyze_snapshot(payload).view("news_context")
+
+    assert "Warnings: Feed returned partial results." in news.evidence
+
+
 def test_timeframe_view_reports_alignments_and_notes() -> None:
     timeframe = analyze_snapshot(_payload()).view("timeframe_context")
 
@@ -289,7 +350,30 @@ def test_timeframe_view_highlights_opposition() -> None:
     assert timeframe.available is True
     assert timeframe.strength == 2
     assert "includes opposition" in timeframe.summary
-    assert any(item == "4H context opposes: 4H momentum is bearish against the daily setup." for item in timeframe.evidence)
+    assert any(
+        item == "4H context opposes: 4H momentum is bearish against the daily setup."
+        for item in timeframe.evidence
+    )
+
+
+def test_timeframe_view_reports_unavailable_note() -> None:
+    payload = _payload(
+        weekly_context={
+            "available": False,
+            "alignment": "unavailable",
+            "note": "Weekly bars unavailable.",
+        },
+        four_hour_context={},
+    )
+
+    timeframe = analyze_snapshot(payload).view("timeframe_context")
+
+    assert timeframe.available is False
+    assert timeframe.stance == "unavailable"
+    assert timeframe.evidence == (
+        "Weekly context is unavailable: Weekly bars unavailable.",
+        "4H context is not provided.",
+    )
 
 
 def test_timeframe_view_unavailable_without_contexts() -> None:
