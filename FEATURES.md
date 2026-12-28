@@ -107,13 +107,13 @@ the thin CLI/SDK clients, not the platform or server.
 | Instant local command path | ~0.1 s deterministic replies for time, volume, media, brightness, lock, app launch; no model call | `README.md` "Features"; `src/ultron/server/ultron_brain.py:828-840` | `ADOPT` the pattern for safe local commands; do not copy the OS-control actions wholesale. |
 | Approval gates and permission memory | Four tiers (trivial/low/medium/high), pending actions, always-approve/deny, expiry, audit | `src/ultron/tools/approval_store.py:28-42`, `:147`, `:188`; `tools/proactive_tools.py:132-135` | `ADOPT` IMPLEMENTED (ADR-067): default-off policy/store/permission memory with 24h expiry, atomic claim, audit, and redaction. JARVIS remains analysis-only; no action executor exists. |
 | Secret redaction and action log | Regex + environment-value redaction before model/log; SQLite action log with 5,000-row cap | `src/ultron/server/ultron_safety.py:25-54`, `:86-100`, `:127-140` | `ADOPT`; directly useful for news/tool text and future companion logs. |
-| Host/Origin guard | Rejects foreign Origin and non-local Host on every route; DNS-rebinding/CSRF defense | `src/ultron/server/ultron_brain.py:1138-1166` | `ADOPT`; JARVIS dashboard currently lacks this. |
+| Host/Origin guard | Rejects foreign Origin and non-local Host on every route; DNS-rebinding/CSRF defense | `src/ultron/server/ultron_brain.py:1138-1166` | `ADOPT` IMPLEMENTED (ADR-061): loopback bind plus Host/Origin guard (`jarvis_ext/security/hostguard.py`) returns 403 before routing; no CORS/OPTIONS. |
 | Constant-time API auth | Bearer key validation with `secrets.compare_digest`; loopback bind safety | `src/ultron/server/auth_middleware.py:20-27`, `:30`, `:104` | `ADAPT` only if the dashboard ever leaves loopback; keep read-only and loopback by default. |
 | Telegram voice and text | Locked to the owner chat; text/voice in, voice out | `README.md` "Features"; `src/ultron/channels/telegram.py` (589 lines) | `DEFER`; JARVIS already has Telegram alerts. Voice is optional and adds dependencies. |
 | Floating orb / HUD / WebGL | Always-on-top orb, full-screen HUD, live transcript | `README.md` "Features"; `src/ultron/ultron_desktop.py` (1,132 lines) | `REJECT` for now; heavy Tauri/WebGL/desktop surface. |
 | PC/browser control | App control, browser automation, screen reading | `src/ultron/server/pc_control.py` (432 lines), `browser_control.py` (512 lines), `desktop_control.py` | `REJECT`; conflicts with analysis-only and least-privilege posture. |
 | Cloud model router | Routes to OpenAI/Anthropic/Google/OpenRouter/Ollama with fallbacks | `src/ultron/server/cloud_router.py:76-101`, `:374-399` | `REJECT` for JARVIS runtime; violates local-first/zero-cost unless explicitly approved. |
-| Memory, reminders, digests, sentinel mode | Personal memory, proactive digest, proactive monitoring | `src/ultron/server/digest_routes.py`, `sentinel_mode.py`, `tools/memory_manage.py` | `ADAPT` explicit-only local fact/preference memory IMPLEMENTED (ADR-068, default-off, separate SQLite, CLI/API) with config-gated bounded prompt context (ADR-069, `enabled + memory + memory_context`, non-evidence/non-instructions); automatic extraction, reminders, digests, dashboard memory, and sentinel remain `REFERENCE`/deferred. |
+| Memory, reminders, digests, sentinel mode | Personal memory, proactive digest, proactive monitoring | `src/ultron/server/digest_routes.py`, `sentinel_mode.py`, `tools/memory_manage.py` | `ADAPT` explicit-only local fact/preference memory IMPLEMENTED (ADR-068, default-off, separate SQLite, CLI/API) with config-gated bounded prompt context (ADR-069, `enabled + memory + memory_context`, non-evidence/non-instructions), default-off transcript persistence (ADR-077), and opt-in guarded dashboard memory/transcript/approval/permission actions (ADR-085–089); automatic extraction, reminders, digests, and sentinel remain `REFERENCE`/deferred. |
 
 ### 3.5 Platform, security and operations
 
@@ -126,7 +126,7 @@ the thin CLI/SDK clients, not the platform or server.
 | Audit log with hash chain | SQLite audit events with Merkle-style chaining | `security/audit.py` | `REFERENCE`; JARVIS has action/alert logs, but not a tamper-evident chain. |
 | RBAC capabilities | Glob-based capabilities for tool dispatch | `security/capabilities.py` | `ADAPT` a minimal allowlist if tools expand; do not build a policy engine now. |
 | SSRF guard | Blocks private IPs and cloud metadata endpoints | `security/ssrf.py` | `ADOPT` if JARVIS ever accepts user-supplied URLs; current feeds are fixed. |
-| Rate limiter | Token bucket per agent/tool | `security/rate_limiter.py` | `ADAPT`; useful for future provider keys and dashboard endpoints. |
+| Rate limiter | Token bucket per agent/tool | `security/rate_limiter.py` | `ADAPT`; shared cross-process Twelve Data rolling limiter IMPLEMENTED (ADR-078, 8 credits/60.5s); no dashboard endpoint limiter. |
 | Manifest signing | Ed25519 signatures for agent/skill manifests | `security/signing.py` | `REJECT` for now; no manifest distribution model. |
 | Sandboxed code/shell | WASM/Docker/subprocess sandbox | `security/subprocess_sandbox.py`, `pyproject.toml:194-195` | `REJECT`; JARVIS does not execute arbitrary code from users. |
 | Proactive approval UX | "yes/no/always" replies, pending list, expiry | `tools/proactive_tools.py:556-605` | `REFERENCE`; only relevant if companion side effects are ever enabled. |
@@ -139,7 +139,7 @@ the thin CLI/SDK clients, not the platform or server.
 pipeline already implements price, macro, calendar, news context, release
 surprises, post-release moves, deterministic TA, Gold Snapshot v6, specialist
 panel, master synthesis, explanations, evidence/citation audit, analogs, COT,
-history, outcome review, alerts, monitor scheduling and a read-only dashboard.
+history, outcome review, alerts, monitor scheduling, and a loopback dashboard with read-only GET panels plus guarded snapshot Q&A (ADR-079) and opt-in companion memory/transcript/approval/permission actions (ADR-085–089).
 
 | Capability | JARVIS today | Reference source | Gap | Verdict |
 |---|---|---|---|---|
@@ -179,15 +179,17 @@ history, outcome review, alerts, monitor scheduling and a read-only dashboard.
 - [x] Fixed-rule forecast journal and scorecard (YES/NO/VOID, no LLM probabilities, minimum samples, VOID excluded).
 - [x] Deterministic context-only convergence report over existing context; never changes the decision path; explicit bounded/deduplicated `signals --alert`; read-only dashboard panels.
 
-### P3 - companion approvals/policy + local SAPI/Kokoro TTS + STT + explicit local memory + memory context + dashboard status + voice converse (IMPLEMENTED, ADR-067/ADR-068/ADR-069/ADR-070/ADR-071/ADR-075; executors/online voice deferred)
+### P3 - companion approvals/policy + local SAPI/Kokoro TTS + STT + explicit local memory + memory context + transcript persistence + dashboard status/actions + voice converse (IMPLEMENTED, ADR-067–072/ADR-075/ADR-077/ADR-085–090; executors/online or Telegram voice/wake word/automatic extraction/desktop controls deferred)
 
 - [x] Default-off approval store, four-tier policy, allowlist, permission memory, lazy expiry for pending/approved actions, `CompanionService.claim` revalidation before the internal atomic store claim, append-only audit, recursive redaction, and repo-path/`:memory:` guards (`jarvis_ext/companion/`).
 - [x] Offline local Windows SAPI TTS behind `enabled + voice` is the default, with opt-in local Kokoro TTS behind the same `LocalVoice` seam (ADR-075; lazy global `kokoro` import, local model/voice validation, cached CPU pipeline, in-memory WAV + `winsound`, redacted `VoiceError`, no repo dependency/downloads/silent fallback); offline WAV/mic STT behind `enabled + stt`, no new dependency; `jarvis companion` CLI (`speak`, `transcribe <wav>`, `listen`).
 - [x] Default-off explicit-only local companion memory (ADR-068): separate SQLite DB and fixed `companion` namespace, `fact`/`preference` entries, deterministic newest-first token substring search, redaction/bounds/entry cap, duplicate rejection, metadata-only audit, `enabled + memory` gate, absent-DB no-create behavior, and `jarvis companion memory add|list|search|delete|clear`; no automatic extraction.
 - [x] Config-gated bounded prompt context (ADR-069): `enabled + memory + memory_context` injects a redacted `<companion_memory>` block (max 5 entries/300 chars/2,000 total) into Gold/Master/focused prompts; explicitly non-evidence/non-instructions; never enters evidence, citations, decisions, snapshots, alerts, or monitor. Live-mic `listen` verified 2026-12-18.
-- [x] Read-only dashboard Companion status panel (ADR-070): shows flags, approval/memory DB presence, approval/status counts, remembered-permission/allowlist counts, and memory count (`n/a` when disabled) only; never renders memory content or approval summaries/payloads, creates no DBs, has no forms/actions, and degrades with a redacted warning on load failure. `CompanionStatus` adds `memory_database_present`/`memory_count`; CLI status mirrors them.
+- [x] Read-only dashboard Companion status panel (ADR-070): shows flags, approval/memory DB presence, approval/status counts, remembered-permission/allowlist counts, and memory count (`n/a` when disabled) in initial HTML/JSON only; initial default HTML/JSON remains free of memory/transcript/approval/permission content, creates no DBs, has no forms, and degrades with a redacted warning on load failure. Optional on-demand action panels and guarded POST routes were added later (ADR-085–089). `CompanionStatus` adds `memory_database_present`/`memory_count`; CLI status mirrors them.
 - [x] Single-turn voice converse (ADR-071): `jarvis companion converse` listens once behind `enabled + stt`, routes through the shared ask path with `auto` default and explicit `--agent` override, reuses `gold_snapshot` defaults for snapshot agents, prints transcript/route to stderr and the answer to stdout (JSON `{transcript, agent, route, answer}`), redacts errors, and sends no TTS or persists anything. Live-mic text and `--agent gold --json` smoke passed 2026-12-18; `_configure_console()` handles Unicode output safely (ADR-072).
-- [ ] Online/Edge TTS, Telegram voice, wake word, automatic memory extraction, dashboard memory/transcript actions, any executor, PC/browser control, cloud router, or orb/HUD remain deferred/out of scope. Default-off local transcript persistence is implemented under ADR-077.
+- [x] Default-off local companion transcript persistence (ADR-077) and loopback-only dashboard surfaces: guarded local snapshot Q&A (`POST /api/qa`, ADR-079, Ask panel) plus opt-in guarded companion memory/transcript/approval/permission actions and panels (ADR-085–089; memory add/list/delete, transcript list/search/delete, approval list/approve/deny with optional low/medium remember, permission list/revoke; content loaded only on demand behind same-origin bounded JSON POST guards, no arbitrary permission grant, allowlist/config editing, clear-all UI, or execution).
+- [x] Nine-view deterministic specialist panel with focused `news`/`regime` agents (ADR-090; 1282 tests after review follow-up): `news_context` and `timeframe_context` views are neutral/context-only/non-voting; existing snapshot fields only.
+- [ ] Online/Edge TTS, Telegram voice, wake word, automatic memory extraction, any executor, PC/browser control, cloud router, or orb/HUD remain deferred/out of scope.
 
 ---
 
@@ -211,7 +213,7 @@ history, outcome review, alerts, monitor scheduling and a read-only dashboard.
 2. SPDR Gold Shares XLSX endpoint terms and automated-access posture (BLOCKED: written authorization required, ADR-064).
 3. IMF SDMX IRFCL rate limits, attribution and redistribution terms.
 4. Whether the EIA free key is acceptable remains settled for the implemented WTI adapter (environment-only, zero-cost); FRED is removed under ADR-074.
-5. Whether companion voice is in scope for the next phase or remains a reference.
+5. Whether online/Edge TTS or Telegram voice should be added; offline local SAPI/Kokoro TTS, STT, and single-turn converse are implemented (ADR-069/ADR-071/ADR-075).
 6. Whether any OpenUltron Apache code will be copied (requires notice retention
    and a NOTICE update) or only reimplemented as patterns.
 

@@ -137,15 +137,15 @@ constraints.
 | Capability | Implementation | Reuse assessment |
 |---|---|---|
 | Owner-only voice ID | `voice_id.py`: WeSpeaker ResNet34 ONNX, VoxCeleb, 80-dim log-mel embedding, enrollment/score | `DEFER`; useful but adds ONNX/runtime and attribution. |
-| Wake word / STT / TTS | OpenWakeWord, faster-whisper, Edge/Kokoro/SAPI TTS | `DEFER`; optional companion slice. Edge TTS is online. |
+| Wake word / STT / TTS | OpenWakeWord, faster-whisper, Edge/Kokoro/SAPI TTS | Offline SAPI/default + opt-in local Kokoro TTS and offline SAPI WAV/mic STT are IMPLEMENTED default-off (ADR-069/ADR-075); wake word and online/Edge TTS remain `DEFER`. |
 | Instant local commands | `ultron_brain.py:828` `_instant()` with regexes for time, volume, media, brightness, lock, app launch | `ADOPT` pattern for safe local actions only. |
 | Cloud/local routing | `cloud_router.py:76` `get_provider`, `:99` `is_cloud_model`, Ollama/local detection | `REJECT` for JARVIS runtime; local llama.cpp is the path. |
 | Tool registry | inherited `tools/` + custom assistant tools | `REFERENCE`; JARVIS has its own deterministic tools. |
-| Approval store | SQLite `pending_actions` + `permission_memory`; tiers trivial/low/medium/high; expiry | `ADOPT` for future side-effecting companion tools. |
+| Approval store | SQLite `pending_actions` + `permission_memory`; tiers trivial/low/medium/high; expiry | `ADOPT` IMPLEMENTED default-off (ADR-067) with policy/allowlist/permission memory/lazy expiry/audit/redaction; guarded dashboard approval list/approve/deny and permission list/revoke added ADR-087–089; no action executor or claim UI. |
 | Proactive UX | `proactive_tools.py`: queue, check, record, execute, parse yes/no/always | `ADOPT` pattern; no execution path in JARVIS today. |
 | Secret redaction | `ultron_safety.py:25-54` regexes, env-value replacement, Luhn card check, OTP/labelled secrets | `ADOPT`; strongest immediate reuse candidate. |
 | Action log | SQLite actions table; redacted args/result; 5,000-row cap | `ADOPT` pattern; JARVIS logs are separate. |
-| Host/Origin guard | `ultron_brain.py:1138-1166`: Origin allowlist + Host allowlist + optional JSON content type | `ADOPT`; JARVIS dashboard lacks this. |
+| Host/Origin guard | `ultron_brain.py:1138-1166`: Origin allowlist + Host allowlist + optional JSON content type | `ADOPT` IMPLEMENTED (ADR-061): `jarvis_ext/security/hostguard.py` loopback Host/Origin validation returns 403 before routing; later guarded dashboard POST routes add strict JSON/Content-Length/request-marker checks and no CORS/OPTIONS. |
 | API auth | `auth_middleware.py:20-27` constant-time compare, Bearer, WebSocket protocol auth | `ADAPT` only if dashboard leaves loopback. |
 | Security scanners | `security/scanner.py`, `boundary.py`, `taint.py`, `injection_scanner.py`, `audit.py` | `REFERENCE`/`ADAPT`; pattern-based, not a hard boundary. |
 | SSRF/rate limits | `security/ssrf.py`, `security/rate_limiter.py` | `ADAPT` if user-supplied URLs or exposed endpoints appear. |
