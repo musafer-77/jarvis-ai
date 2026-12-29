@@ -199,6 +199,8 @@ def test_ohlc_constants_and_config_defaults_custom_and_invalid(
     )
     blank = _config(tmp_path, '[ohlc]\ncache_dir = "  "\n')
     assert load_ohlc_config(blank).cache_dir is None
+    assert OhlcConfig(cache_dir="") == OhlcConfig()
+    assert OhlcConfig(cache_dir="  ").cache_dir is None
     unknown = _config(tmp_path, "[ohlc]\nbad_key = true\n")
     with pytest.raises(ValueError, match="unknown \\[ohlc\\] key"):
         load_ohlc_config(unknown)
@@ -266,6 +268,12 @@ def test_ohlc_context_round_trip_atomic_save_and_cache_errors(
         load_ohlc_context(path)
     path.write_text(json.dumps({"version": 1, "saved_at": "2026-12-22"}))
     with pytest.raises(OhlcCacheError, match="invalid"):
+        load_ohlc_context(path)
+    save_ohlc_context(context, path)
+    tampered = json.loads(path.read_text(encoding="utf-8"))
+    tampered["context"]["saved_at"] = "2026-12-23T00:00:00+00:00"
+    path.write_text(json.dumps(tampered), encoding="utf-8")
+    with pytest.raises(OhlcCacheError, match="saved_at"):
         load_ohlc_context(path)
     save_ohlc_context(context, path)
     with pytest.raises(OhlcCacheError, match="limit is 2"):
@@ -390,8 +398,22 @@ def test_ohlc_context_rejects_mismatched_state_payloads() -> None:
             state=DataState.MISSING,
             warnings=("missing",),
         )
+    with pytest.raises(ValueError, match="source"):
+        OhlcContext(
+            symbol=OHLC_SYMBOL,
+            interval=OHLC_INTERVAL,
+            source="other",
+            source_url="https://twelvedata.com",
+            bars=bars,
+            fetched_at="2026-12-22T12:00:00+00:00",
+            state=DataState.OK,
+        )
     with pytest.raises(ValueError, match="unsupported OHLC cache version"):
-        OhlcCacheRecord(version=2, saved_at="2026-12-22T12:00:00+00:00", context=_context())
+        OhlcCacheRecord(
+            version=2,
+            saved_at="2026-12-22T12:00:00+00:00",
+            context=_context(),
+        )
 
 
 def test_ohlc_staleness_recomputes_and_warns() -> None:
@@ -519,9 +541,7 @@ def test_cli_ohlc_refresh_save_read_and_refresh_without_save(
     assert payload["bar_count"] == 3
     today = datetime.now(timezone.utc).date()
     assert payload["bars"][0]["datetime"] == (today - timedelta(days=2)).isoformat()
-    assert payload["saved_path"] == str(
-        (cache_dir / "ohlc_daily.json").resolve()
-    )
+    assert "saved_path" not in payload
     assert "saved daily OHLC context" in captured.err
     assert provider.calls == [(OHLC_SYMBOL, OHLC_INTERVAL, 42)]
     assert provider.closed is True
@@ -547,7 +567,7 @@ def test_cli_ohlc_refresh_save_read_and_refresh_without_save(
     assert code == 0
     payload = json.loads(captured.out)
     assert payload["state"] == "ok"
-    assert payload["saved_path"] is None
+    assert "saved_path" not in payload
     assert refreshed_provider.closed is True
     assert path.read_text(encoding="utf-8") == before
 
@@ -670,13 +690,11 @@ def test_dashboard_loads_ohlc_read_only_renders_svg_and_escapes(
 
     hostile = replace(
         data.ohlc,
-        source='<script>alert("source")</script>',
         warnings=("<script>alert(1)</script>",),
     )
     hostile_html = render_dashboard(_dashboard(ohlc_loader=lambda: hostile))
     assert "<script>alert" not in hostile_html
     assert "&lt;script&gt;alert(1)&lt;/script&gt;" in hostile_html
-    assert "&lt;script&gt;alert(&quot;source&quot;)&lt;/script&gt;" in hostile_html
 
 
 def test_dashboard_ohlc_limits_chart_to_latest_60_bars(
@@ -753,9 +771,11 @@ def test_dashboard_ohlc_config_error_degrades_to_warning(
         f'cache_dir = "{cache_dir.as_posix()}"\n',
     )
     data = _dashboard(config_path=bad_config)
-    assert data.ohlc is not None
+    assert data.ohlc is None
     assert any("OHLC configuration" in item for item in data.warnings)
     assert any("outputsize" in item for item in data.warnings)
+    html = render_dashboard(data)
+    assert "No cached daily OHLC" in html
 
 
 def test_cli_ohlc_text_refresh_and_provider_errors(
@@ -776,3 +796,18 @@ def test_cli_ohlc_text_refresh_and_provider_errors(
     assert "state ok" in captured.out
     assert provider.closed is True
     assert "saved_path" not in captured.out
+
+    def failing_close() -> None:
+        raise RuntimeError("close secret super-secret-key-123456")
+
+    monkeypatch.setenv("TWELVE_DATA_API_KEY", "super-secret-key-123456")
+    provider2 = FakeProvider(_recent_series())
+    provider2.close = failing_close  # type: ignore[method-assign]
+    monkeypatch.setattr(data_package, "get_price_provider", lambda: provider2)
+    code = main(["ohlc", "--refresh"])
+    captured = capsys.readouterr()
+    assert code == 0
+    assert "Daily OHLC (cached context)" in captured.out
+    assert "super-secret-key-123456" not in captured.err
+    assert "[REDACTED]" in captured.err
+    assert "provider close failed" in captured.err

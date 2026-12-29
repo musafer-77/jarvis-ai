@@ -602,6 +602,7 @@ def _cmd_ohlc(args: argparse.Namespace) -> int:
     from jarvis_ext.intel.types import DataState
     from jarvis_ext.ohlc import (
         MISSING_OHLC_WARNING,
+        OhlcContext,
         apply_ohlc_staleness,
         default_ohlc_cache_path,
         load_ohlc_config,
@@ -624,19 +625,23 @@ def _cmd_ohlc(args: argparse.Namespace) -> int:
         print("error: [ohlc] is disabled in configuration.", file=sys.stderr)
         return 1
     provider = None
-    saved_path = None
+
+    def _current(context: OhlcContext) -> OhlcContext:
+        return apply_ohlc_staleness(
+            context,
+            now=datetime.now(timezone.utc),
+            stale_after_days=config.stale_after_days,
+        )
+
     try:
         path = default_ohlc_cache_path(config.cache_dir)
         if args.refresh:
             provider = get_price_provider()
-            context = refresh_ohlc_context(
-                provider,
-                outputsize=config.outputsize,
-            )
-            context = apply_ohlc_staleness(
-                context,
-                now=datetime.now(timezone.utc),
-                stale_after_days=config.stale_after_days,
+            context = _current(
+                refresh_ohlc_context(
+                    provider,
+                    outputsize=config.outputsize,
+                )
             )
         else:
             cached = load_ohlc_context(path, max_bars=config.outputsize)
@@ -646,12 +651,8 @@ def _cmd_ohlc(args: argparse.Namespace) -> int:
                     file=sys.stderr,
                 )
                 return 1
-            context = apply_ohlc_staleness(
-                cached,
-                now=datetime.now(timezone.utc),
-                stale_after_days=config.stale_after_days,
-            )
-        if context.state in (DataState.ERROR, DataState.MISSING):
+            context = _current(cached)
+        if context.state is DataState.ERROR:
             message = (
                 context.warnings[0]
                 if context.warnings
@@ -665,29 +666,31 @@ def _cmd_ohlc(args: argparse.Namespace) -> int:
                 f"saved daily OHLC context to {saved_path}",
                 file=sys.stderr,
             )
-            reloaded = load_ohlc_context(
-                saved_path,
-                max_bars=config.outputsize,
-            )
-            if reloaded is not None:
-                context = apply_ohlc_staleness(
-                    reloaded,
-                    now=datetime.now(timezone.utc),
-                    stale_after_days=config.stale_after_days,
-                )
     except Exception as exc:
         message = redact_text(str(exc)) or type(exc).__name__
         print(f"error: {message}", file=sys.stderr)
         return 1
     finally:
         if provider is not None:
-            close = getattr(provider, "close", None)
-            if callable(close):
-                close()
+            try:
+                close = getattr(provider, "close", None)
+                if callable(close):
+                    close()
+            except Exception as exc:
+                message = redact_text(str(exc)) or type(exc).__name__
+                print(
+                    f"warning: provider close failed: {message}",
+                    file=sys.stderr,
+                )
     if args.format == "json":
-        payload = context.to_dict()
-        payload["saved_path"] = str(saved_path) if saved_path else None
-        print(json.dumps(payload, ensure_ascii=True, indent=2, default=str))
+        print(
+            json.dumps(
+                context.to_dict(),
+                ensure_ascii=True,
+                indent=2,
+                default=str,
+            )
+        )
     else:
         print(render_ohlc_text(context), end="")
     return 0

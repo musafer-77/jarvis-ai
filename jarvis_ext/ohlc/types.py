@@ -47,14 +47,7 @@ def _text(value: object, name: str) -> str:
 
 
 def _datetime_text(value: object, name: str) -> str:
-    text = _text(value, name).replace("Z", "+00:00")
-    try:
-        parsed = datetime.fromisoformat(text)
-    except ValueError:
-        raise ValueError(f"{name} must be an ISO datetime.") from None
-    if parsed.tzinfo is None:
-        parsed = parsed.replace(tzinfo=timezone.utc)
-    return parsed.astimezone(timezone.utc).isoformat(timespec="seconds")
+    return parse_bar_timestamp(value, name).isoformat(timespec="seconds")
 
 
 def _state(value: object) -> DataState:
@@ -239,8 +232,12 @@ class OhlcContext:
             raise ValueError(f"OHLC symbol must be {OHLC_SYMBOL}.")
         if _text(self.interval, "interval") != OHLC_INTERVAL:
             raise ValueError(f"OHLC interval must be {OHLC_INTERVAL}.")
-        _text(self.source, "source")
-        _text(self.source_url, "source_url")
+        if _text(self.source, "source") != OHLC_SOURCE:
+            raise ValueError(f"OHLC source must be {OHLC_SOURCE}.")
+        if _text(self.source_url, "source_url") != OHLC_SOURCE_URL:
+            raise ValueError(
+                f"OHLC source_url must be {OHLC_SOURCE_URL}."
+            )
         _datetime_text(self.fetched_at, "fetched_at")
         if self.saved_at is not None:
             _datetime_text(self.saved_at, "saved_at")

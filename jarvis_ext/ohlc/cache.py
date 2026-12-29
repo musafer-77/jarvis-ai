@@ -64,9 +64,14 @@ def load_ohlc_context(
     if raw is None:
         return None
     try:
-        context = OhlcCacheRecord.from_dict(raw).context
+        record = OhlcCacheRecord.from_dict(raw)
     except (TypeError, ValueError) as exc:
         raise OhlcCacheError(f"OHLC cache is invalid: {exc}") from exc
+    context = record.context
+    if context.saved_at != record.saved_at:
+        raise OhlcCacheError(
+            "OHLC cache is invalid: saved_at does not match context."
+        )
     if len(context.bars) > max_bars:
         raise OhlcCacheError(
             f"OHLC cache is invalid: daily OHLC returned "

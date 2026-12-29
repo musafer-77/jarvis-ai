@@ -631,7 +631,7 @@ def _ohlc_panel(section: OhlcContext | None) -> str:
         + _e(section.fetched_at)
         + "</p>"
     )
-    if section.state in (DataState.ERROR, DataState.MISSING):
+    if section.state is DataState.ERROR:
         if section.warnings:
             body += (
                 '<ul class="warning-list">'
@@ -641,9 +641,8 @@ def _ohlc_panel(section: OhlcContext | None) -> str:
                 + "</ul>"
             )
         body += (
-            '<p class="panel-copy">Source: '
-            + _e(section.source)
-            + ". No numeric values are shown for this state.</p>"
+            '<p class="panel-copy">No numeric values are shown for this '
+            "state.</p>"
             '<p class="panel-copy">'
             + _e(OHLC_SCOPE_CAVEAT)
             + "</p>"
@@ -678,7 +677,7 @@ def _ohlc_panel(section: OhlcContext | None) -> str:
 
 def _ohlc_metrics(bar: PriceBar) -> str:
     change = bar.close - bar.open
-    change_pct = (change / bar.open * 100.0) if bar.open else None
+    change_pct = change / bar.open * 100.0
     volume = f"{bar.volume:,.0f}" if bar.volume is not None else "n/a"
     return (
         '<div class="metric-row">'

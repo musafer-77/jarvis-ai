@@ -54,12 +54,15 @@ class OhlcConfig:
             raise ValueError(
                 "[ohlc] stale_after_days must be between 1 and 365."
             )
-        if self.cache_dir is not None and (
-            not isinstance(self.cache_dir, str)
-            or not self.cache_dir.strip()
-        ):
-            raise ValueError(
-                "[ohlc] cache_dir must be a non-empty string or null."
+        if self.cache_dir is not None:
+            if not isinstance(self.cache_dir, str):
+                raise ValueError(
+                    "[ohlc] cache_dir must be a non-empty string or null."
+                )
+            object.__setattr__(
+                self,
+                "cache_dir",
+                self.cache_dir.strip() or None,
             )
 
     def to_dict(self) -> dict[str, object]:

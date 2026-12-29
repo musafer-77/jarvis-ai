@@ -305,18 +305,25 @@ def load_dashboard(
             warnings,
         )
 
+    ohlc_config: OhlcConfig | None
     try:
         ohlc_config = load_ohlc_config(config_path)
     except ValueError as exc:
-        warnings.append(f"OHLC configuration could not be loaded: {exc}")
-        ohlc_config = OhlcConfig()
+        warnings.append(
+            "OHLC configuration could not be loaded: "
+            + (redact_text(str(exc), limit=240) or "invalid configuration")
+        )
+        ohlc_config = None
     ohlc_context: OhlcContext | None = None
     if ohlc_loader is not None:
         try:
             ohlc_context = ohlc_loader()
         except (OhlcCacheError, ValueError) as exc:
-            warnings.append(f"Daily OHLC is unavailable: {exc}")
-    else:
+            warnings.append(
+                "Daily OHLC is unavailable: "
+                + (redact_text(str(exc), limit=240) or "invalid cache")
+            )
+    elif ohlc_config is not None:
         ohlc_context = _load_ohlc(
             ohlc_config,
             generated_at,
@@ -503,7 +510,10 @@ def _load_ohlc(
             stale_after_days=ohlc_config.stale_after_days,
         )
     except (OhlcCacheError, ValueError) as exc:
-        warnings.append(f"Daily OHLC is unavailable: {exc}")
+        warnings.append(
+            "Daily OHLC is unavailable: "
+            + (redact_text(str(exc), limit=240) or "invalid cache")
+        )
         return None
 
 
