@@ -36,6 +36,17 @@ def _isolate_twelve_data_rate_limiter(
 
 
 @pytest.fixture(autouse=True)
+def _isolate_ohlc_cache(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    monkeypatch.setenv(
+        "JARVIS_OHLC_CACHE_DIR",
+        str(tmp_path / "test-ohlc-cache"),
+    )
+
+
+@pytest.fixture(autouse=True)
 def _isolate_companion_store(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,

@@ -84,6 +84,12 @@ from jarvis_ext.monitor import (
     evaluate_monitor_health,
     load_monitor_config,
 )
+from jarvis_ext.ohlc.cache import load_ohlc_context
+from jarvis_ext.ohlc.config import OhlcConfig, load_ohlc_config
+from jarvis_ext.ohlc.errors import OhlcCacheError
+from jarvis_ext.ohlc.paths import default_ohlc_cache_path
+from jarvis_ext.ohlc.service import apply_ohlc_staleness
+from jarvis_ext.ohlc.types import OhlcContext
 from jarvis_ext.review.analytics import analyze_outcomes
 from jarvis_ext.review.diagnostics import (
     DecisionDiagnosticsReport,
@@ -142,6 +148,7 @@ def load_dashboard(
     fed_market_path_loader: (
         Callable[[], FedMarketPath | None] | None
     ) = None,
+    ohlc_loader: Callable[[], OhlcContext | None] | None = None,
     forecast_scorecard_loader: (
         Callable[[], Scorecard | None] | None
     ) = None,
@@ -298,6 +305,24 @@ def load_dashboard(
             warnings,
         )
 
+    try:
+        ohlc_config = load_ohlc_config(config_path)
+    except ValueError as exc:
+        warnings.append(f"OHLC configuration could not be loaded: {exc}")
+        ohlc_config = OhlcConfig()
+    ohlc_context: OhlcContext | None = None
+    if ohlc_loader is not None:
+        try:
+            ohlc_context = ohlc_loader()
+        except (OhlcCacheError, ValueError) as exc:
+            warnings.append(f"Daily OHLC is unavailable: {exc}")
+    else:
+        ohlc_context = _load_ohlc(
+            ohlc_config,
+            generated_at,
+            warnings,
+        )
+
     forecast_scorecard = _load_forecast_scorecard(
         config_path,
         forecast_scorecard_loader,
@@ -367,6 +392,7 @@ def load_dashboard(
         cross_currency=cross_currency,
         drivers=drivers,
         fed_market_path=fed_market_path,
+        ohlc=ohlc_context,
         master_explanation=cached_explanation,
         master_explanation_fresh=cached_fresh,
         forecast_scorecard=forecast_scorecard,
@@ -453,6 +479,31 @@ def _load_fed_market_path(
         )
     except (IntelCacheError, ValueError) as exc:
         warnings.append(f"Fed market path is unavailable: {exc}")
+        return None
+
+
+def _load_ohlc(
+    ohlc_config: OhlcConfig,
+    generated_at: datetime,
+    warnings: list[str],
+) -> OhlcContext | None:
+    if not ohlc_config.enabled:
+        return None
+    try:
+        path = default_ohlc_cache_path(ohlc_config.cache_dir)
+        cached = load_ohlc_context(
+            path,
+            max_bars=ohlc_config.outputsize,
+        )
+        if cached is None:
+            return None
+        return apply_ohlc_staleness(
+            cached,
+            now=generated_at,
+            stale_after_days=ohlc_config.stale_after_days,
+        )
+    except (OhlcCacheError, ValueError) as exc:
+        warnings.append(f"Daily OHLC is unavailable: {exc}")
         return None
 
 

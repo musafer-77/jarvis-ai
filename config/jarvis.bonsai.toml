@@ -73,6 +73,12 @@ timeout_seconds = 30
 max_response_bytes = 20000000
 stale_after_days = 5
 
+[ohlc]
+enabled = true
+outputsize = 250
+stale_after_days = 5
+cache_dir = ""
+
 [forecast]
 enabled = true
 db_path = ""

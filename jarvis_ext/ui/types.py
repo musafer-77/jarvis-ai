@@ -27,6 +27,7 @@ from jarvis_ext.monitor.config import MonitorConfig
 from jarvis_ext.monitor.health import MonitorHealth
 from jarvis_ext.monitor.schedule import ScheduleDecision
 from jarvis_ext.monitor.state import MonitorState
+from jarvis_ext.ohlc.types import OhlcContext
 from jarvis_ext.review.diagnostics import DecisionDiagnosticsReport
 from jarvis_ext.review.types import OutcomeAnalytics, OutcomeStats
 from jarvis_ext.signals.types import ConvergenceReport
@@ -132,6 +133,7 @@ class DashboardData:
     cross_currency: tuple[CrossCurrencyGold, ...] = ()
     drivers: tuple[GoldDriver, ...] = ()
     fed_market_path: FedMarketPath | None = None
+    ohlc: OhlcContext | None = None
     master_explanation: ExplanationRecord | None = None
     master_explanation_fresh: bool = False
     forecast_scorecard: Scorecard | None = None
@@ -209,6 +211,11 @@ class DashboardData:
             "fed_market_path": (
                 self.fed_market_path.to_dict()
                 if self.fed_market_path is not None
+                else None
+            ),
+            "ohlc": (
+                self.ohlc.to_dict()
+                if self.ohlc is not None
                 else None
             ),
             "master_explanation": (

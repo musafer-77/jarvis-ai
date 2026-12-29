@@ -595,6 +595,104 @@ def _cmd_intel_fed(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_ohlc(args: argparse.Namespace) -> int:
+    from datetime import datetime, timezone
+
+    from jarvis_ext.data import get_price_provider
+    from jarvis_ext.intel.types import DataState
+    from jarvis_ext.ohlc import (
+        MISSING_OHLC_WARNING,
+        apply_ohlc_staleness,
+        default_ohlc_cache_path,
+        load_ohlc_config,
+        load_ohlc_context,
+        refresh_ohlc_context,
+        render_ohlc_text,
+        save_ohlc_context,
+    )
+    from jarvis_ext.security.redaction import redact_text
+
+    if args.save and not args.refresh:
+        print("error: --save requires --refresh.", file=sys.stderr)
+        return 1
+    try:
+        config = load_ohlc_config(_config_path())
+    except ValueError as exc:
+        print(f"error: {redact_text(str(exc))}", file=sys.stderr)
+        return 1
+    if not config.enabled:
+        print("error: [ohlc] is disabled in configuration.", file=sys.stderr)
+        return 1
+    provider = None
+    saved_path = None
+    try:
+        path = default_ohlc_cache_path(config.cache_dir)
+        if args.refresh:
+            provider = get_price_provider()
+            context = refresh_ohlc_context(
+                provider,
+                outputsize=config.outputsize,
+            )
+            context = apply_ohlc_staleness(
+                context,
+                now=datetime.now(timezone.utc),
+                stale_after_days=config.stale_after_days,
+            )
+        else:
+            cached = load_ohlc_context(path, max_bars=config.outputsize)
+            if cached is None:
+                print(
+                    f"error: {redact_text(MISSING_OHLC_WARNING)}",
+                    file=sys.stderr,
+                )
+                return 1
+            context = apply_ohlc_staleness(
+                cached,
+                now=datetime.now(timezone.utc),
+                stale_after_days=config.stale_after_days,
+            )
+        if context.state in (DataState.ERROR, DataState.MISSING):
+            message = (
+                context.warnings[0]
+                if context.warnings
+                else "Daily OHLC is unavailable."
+            )
+            print(f"error: {redact_text(message)}", file=sys.stderr)
+            return 1
+        if args.save:
+            saved_path = save_ohlc_context(context, path)
+            print(
+                f"saved daily OHLC context to {saved_path}",
+                file=sys.stderr,
+            )
+            reloaded = load_ohlc_context(
+                saved_path,
+                max_bars=config.outputsize,
+            )
+            if reloaded is not None:
+                context = apply_ohlc_staleness(
+                    reloaded,
+                    now=datetime.now(timezone.utc),
+                    stale_after_days=config.stale_after_days,
+                )
+    except Exception as exc:
+        message = redact_text(str(exc)) or type(exc).__name__
+        print(f"error: {message}", file=sys.stderr)
+        return 1
+    finally:
+        if provider is not None:
+            close = getattr(provider, "close", None)
+            if callable(close):
+                close()
+    if args.format == "json":
+        payload = context.to_dict()
+        payload["saved_path"] = str(saved_path) if saved_path else None
+        print(json.dumps(payload, ensure_ascii=True, indent=2, default=str))
+    else:
+        print(render_ohlc_text(context), end="")
+    return 0
+
+
 def _cmd_ta(args: argparse.Namespace) -> int:
     from jarvis_ext.data import get_price_provider
     from jarvis_ext.tools.technical import TechnicalAnalysisTool
@@ -2444,6 +2542,27 @@ def main(argv: list[str] | None = None) -> int:
         "--format", choices=["text", "json"], default="text"
     )
     intel_fed.set_defaults(func=_cmd_intel_fed)
+
+    ohlc = sub.add_parser(
+        "ohlc", help="Cached daily OHLC context for the read-only chart"
+    )
+    ohlc.add_argument(
+        "--refresh",
+        action="store_true",
+        help="Fetch daily XAU/USD OHLC bars from Twelve Data (one credit).",
+    )
+    ohlc.add_argument(
+        "--save",
+        action="store_true",
+        help=(
+            "Atomically cache refreshed daily OHLC context for the "
+            "read-only dashboard (requires --refresh)."
+        ),
+    )
+    ohlc.add_argument(
+        "--format", choices=["text", "json"], default="text"
+    )
+    ohlc.set_defaults(func=_cmd_ohlc)
 
     ta = sub.add_parser("ta", help="Run deterministic technical analysis")
     ta.add_argument("symbol")

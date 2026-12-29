@@ -256,6 +256,7 @@ These were verified during the subsequent planning pass and are recorded here so
 - **RESEARCH FINDING:** Public attribution is not required for internal, non-displayed use; attribution obligations belong to the redistribution add-on.
 - **APPLIED:** single-user, internal, non-commercial use with no external display; the 15-minute monitor consumes about 3-4 credits per snapshot, far below 800/day.
 - **UNRESOLVED QUESTION:** 2.3(g) refers to caching timeframes "specified in the Documentation," which were not located; locally saved snapshot payloads are retained beyond any stated window.
+- **APPLIED (2026-12-29, ADR-091):** The manual `jarvis ohlc --refresh --save` daily cache uses the existing Twelve Data `/time_series` adapter (`XAU/USD`, `1day`), one credit per refresh through the shared limiter, with bounded local-only retention (default 250, hard cap 500 daily bars) under `%LOCALAPPDATA%\JARVIS\ohlc_daily.json`; no redistribution or external display. Reopen if Twelve Data publishes shorter retention limits or blocks access.
 
 ### 18.2 Yahoo Finance - VERIFIED terms, endpoint NOT covered
 - **VERIFIED FACT:** Yahoo Developer API Terms of Use, REV 3-2022 (`https://legal.yahoo.com/us/en/yahoo/terms/product-atos/apiforydn/index.html`), require a Yahoo account/API key, the Yahoo attribution policy, no selling/leasing/sublicensing, and no excessive or abusive request volume.

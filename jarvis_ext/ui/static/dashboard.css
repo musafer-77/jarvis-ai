@@ -532,6 +532,60 @@ main {
   vector-effect: non-scaling-stroke;
 }
 
+.ohlc-frame {
+  margin: 2px 0 10px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--panel-2);
+}
+
+.ohlc-chart {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+
+.ohlc-label {
+  fill: var(--muted);
+  font: 10px/1 var(--mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.candle-wick {
+  stroke-width: 1.2;
+  vector-effect: non-scaling-stroke;
+}
+
+.candle-wick.is-up {
+  stroke: var(--positive);
+}
+
+.candle-wick.is-down {
+  stroke: var(--negative);
+}
+
+.candle-wick.is-flat {
+  stroke: var(--neutral);
+}
+
+.candle-body {
+  stroke: none;
+}
+
+.candle-body.is-up {
+  fill: var(--positive);
+}
+
+.candle-body.is-down {
+  fill: var(--negative);
+}
+
+.candle-body.is-flat {
+  fill: var(--neutral);
+}
+
 .chart-meta {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));

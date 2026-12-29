@@ -21,6 +21,7 @@ from jarvis_ext.companion.transcripts import (
     MAX_QUERY_TOKENS,
 )
 from jarvis_ext.cot.types import CotContext
+from jarvis_ext.data.price import PriceBar
 from jarvis_ext.evidence.types import EvidenceManifest
 from jarvis_ext.explanations.types import ExplanationRecord
 from jarvis_ext.forecast.types import Scorecard
@@ -35,6 +36,11 @@ from jarvis_ext.intel.types import (
     CrossCurrencyGold,
     DataState,
     GoldDriver,
+)
+from jarvis_ext.ohlc.types import (
+    OHLC_LICENSE_NOTE,
+    OHLC_SCOPE_CAVEAT,
+    OhlcContext,
 )
 from jarvis_ext.review.diagnostics import (
     BLOCK_LABELS,
@@ -110,6 +116,7 @@ _HISTORY_TABLE_LIMIT = 12
 _DIAGNOSTIC_ROW_LIMIT = 8
 _PRICE_WINDOWS = ((12, "12"), (24, "24"), (48, "48"), (0, "All"))
 _DEFAULT_PRICE_WINDOW = 24
+_OHLC_CHART_LIMIT = 60
 
 
 def render_dashboard(
@@ -167,6 +174,7 @@ def render_dashboard(
     parts.append(_qa_panel(data))
     parts.append(_stat_grid(data, event_risk, quality))
     parts.append(_price_panel(data, _window_value(snapshot_window)))
+    parts.append(_ohlc_panel(data.ohlc))
     parts.append(
         '<div class="columns">'
         + _market_panel(macro, weekly, four_hour)
@@ -266,8 +274,9 @@ def render_dashboard(
             "<p>Analysis only. This is not investment advice, a forecast, "
             "or a trade instruction; JARVIS never executes trades.</p>",
             "<p>Local data dashboard. Data comes from local snapshot, COT "
-            "cache, intel cache, companion state, alert, monitor, and log "
-            "state. The Ask panel calls the local model on demand; the "
+            "cache, intel cache, OHLC cache, companion state, alert, "
+            "monitor, and log state. The Ask panel calls the local model "
+            "on demand; the "
             "dashboard fetches no market data and saves no answers. When "
             "companion memory, transcripts, approvals, or permissions are "
             "enabled, their panels list, decide, or revoke explicit local "
@@ -591,6 +600,185 @@ def _chart_meta(records: tuple[SnapshotHistoryRecord, ...]) -> str:
         f"<div><span>Latest</span><strong>{_num(last.close)}</strong></div>"
         "</div>"
     )
+
+
+def _ohlc_panel(section: OhlcContext | None) -> str:
+    title = "Daily OHLC candles"
+    subtitle = (
+        "Cached daily XAU/USD bars; context only, never a decision input."
+    )
+    if section is None:
+        return _panel(
+            title,
+            '<p class="panel-copy">Section state: '
+            '<span class="badge muted">missing</span>.</p>'
+            '<p class="empty">No cached daily OHLC. Run '
+            "<code>jarvis ohlc --refresh --save</code> to fetch daily bars "
+            "from Twelve Data.</p>",
+            subtitle,
+        )
+    state_class = _CB_STATE_CLASSES.get(section.state.value, "muted")
+    body = (
+        '<p class="panel-copy">State: <span class="badge '
+        + state_class
+        + '">'
+        + _e(section.state.value)
+        + "</span> | source "
+        + _e(section.source)
+        + " | last bar "
+        + _e(section.last_bar_at or "n/a")
+        + f" | {len(section.bars)} daily bars | fetched "
+        + _e(section.fetched_at)
+        + "</p>"
+    )
+    if section.state in (DataState.ERROR, DataState.MISSING):
+        if section.warnings:
+            body += (
+                '<ul class="warning-list">'
+                + "".join(
+                    f"<li>{_e(warning)}</li>" for warning in section.warnings
+                )
+                + "</ul>"
+            )
+        body += (
+            '<p class="panel-copy">Source: '
+            + _e(section.source)
+            + ". No numeric values are shown for this state.</p>"
+            '<p class="panel-copy">'
+            + _e(OHLC_SCOPE_CAVEAT)
+            + "</p>"
+        )
+        return _panel(title, body, subtitle)
+    body += _ohlc_metrics(section.bars[-1])
+    body += _ohlc_chart(section.bars)
+    shown = min(len(section.bars), _OHLC_CHART_LIMIT)
+    if shown < len(section.bars):
+        body += (
+            '<p class="micro">Chart shows the latest '
+            f"{shown} of {len(section.bars)} daily bars, oldest to "
+            "newest.</p>"
+        )
+    if section.warnings:
+        body += (
+            '<ul class="warning-list">'
+            + "".join(
+                f"<li>{_e(warning)}</li>" for warning in section.warnings
+            )
+            + "</ul>"
+        )
+    body += (
+        '<p class="panel-copy">'
+        + _e(OHLC_SCOPE_CAVEAT)
+        + " "
+        + _e(OHLC_LICENSE_NOTE)
+        + "</p>"
+    )
+    return _panel(title, body, subtitle)
+
+
+def _ohlc_metrics(bar: PriceBar) -> str:
+    change = bar.close - bar.open
+    change_pct = (change / bar.open * 100.0) if bar.open else None
+    volume = f"{bar.volume:,.0f}" if bar.volume is not None else "n/a"
+    return (
+        '<div class="metric-row">'
+        f"<div><span>Open</span><strong>{_num(bar.open)}</strong></div>"
+        f"<div><span>High</span><strong>{_num(bar.high)}</strong></div>"
+        f"<div><span>Low</span><strong>{_num(bar.low)}</strong></div>"
+        f"<div><span>Close</span><strong>{_num(bar.close)}"
+        f'<span class="{_move_class(change)}">{_pct(change_pct)}'
+        "</span></strong></div>"
+        f"<div><span>Volume</span><strong>{_e(volume)}</strong></div>"
+        "</div>"
+    )
+
+
+def _ohlc_chart(bars: tuple[PriceBar, ...]) -> str:
+    shown = bars[-_OHLC_CHART_LIMIT:]
+    width, height = 960.0, 260.0
+    plot_left, plot_right = 10.0, width - 72.0
+    plot_top, plot_bottom = 16.0, height - 24.0
+    low = min(bar.low for bar in shown)
+    high = max(bar.high for bar in shown)
+    span = high - low
+    if span <= 0:
+        span = max(abs(high) * 0.01, 1.0)
+    plot_height = plot_bottom - plot_top
+    step = (plot_right - plot_left) / len(shown)
+    body_width = max(2.0, min(18.0, step * 0.62))
+
+    def y(value: float) -> float:
+        return plot_top + (high - value) / span * plot_height
+
+    grid = "".join(
+        f'<line class="chart-grid" x1="{plot_left:.1f}" '
+        f'y1="{plot_top + index * plot_height / 4:.1f}" '
+        f'x2="{plot_right:.1f}" '
+        f'y2="{plot_top + index * plot_height / 4:.1f}"/>'
+        for index in range(5)
+    )
+    candles: list[str] = []
+    for index, bar in enumerate(shown):
+        x = plot_left + (index + 0.5) * step
+        if bar.close > bar.open:
+            direction = "is-up"
+        elif bar.close < bar.open:
+            direction = "is-down"
+        else:
+            direction = "is-flat"
+        open_y = y(bar.open)
+        close_y = y(bar.close)
+        top = min(open_y, close_y)
+        bottom = max(open_y, close_y)
+        if bottom - top < 1.0:
+            bottom = top + 1.0
+        candles.append(
+            f'<line class="candle-wick {direction}" x1="{x:.1f}" '
+            f'y1="{y(bar.high):.1f}" x2="{x:.1f}" '
+            f'y2="{y(bar.low):.1f}"/>'
+        )
+        candles.append(
+            f'<rect class="candle-body {direction}" '
+            f'x="{x - body_width / 2:.1f}" y="{top:.1f}" '
+            f'width="{body_width:.1f}" height="{bottom - top:.1f}" '
+            'rx="1"/>'
+        )
+    first_date = _ohlc_date(shown[0].datetime)
+    last_date = _ohlc_date(shown[-1].datetime)
+    description = (
+        f"Daily candlestick chart for XAU/USD; {len(shown)} bars from "
+        f"{first_date} to {last_date}; low {_num(low)}, high {_num(high)}, "
+        f"latest close {_num(shown[-1].close)}."
+    )
+    labels = (
+        f'<text class="ohlc-label" x="{width - 6:.1f}" '
+        f'y="{plot_top + 4:.1f}" text-anchor="end">{_e(_num(high))}</text>'
+        f'<text class="ohlc-label" x="{width - 6:.1f}" '
+        f'y="{plot_bottom:.1f}" text-anchor="end">{_e(_num(low))}</text>'
+        f'<text class="ohlc-label" x="{plot_left:.1f}" '
+        f'y="{height - 8:.1f}" text-anchor="start">{_e(first_date)}</text>'
+        f'<text class="ohlc-label" x="{plot_right:.1f}" '
+        f'y="{height - 8:.1f}" text-anchor="end">{_e(last_date)}</text>'
+    )
+    return (
+        '<div class="ohlc-frame">'
+        f'<svg class="ohlc-chart" viewBox="0 0 {width:.0f} {height:.0f}" '
+        'role="img" aria-label="'
+        + _e(description)
+        + '">'
+        "<title>Gold daily OHLC</title><desc>"
+        + _e(description)
+        + "</desc>"
+        + grid
+        + "".join(candles)
+        + labels
+        + "</svg>"
+        "</div>"
+    )
+
+
+def _ohlc_date(value: str) -> str:
+    return value[:10] if len(value) >= 10 else value
 
 
 def _market_panel(
