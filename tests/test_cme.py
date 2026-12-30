@@ -557,6 +557,46 @@ def test_parsing_rejects_malformed_and_bounds_large_payloads() -> None:
     )
     assert len(parsed.gold.symbols[0].term_structure) == 12
 
+    live_shaped_gold = _gold_payload()
+    live_shaped_gold["symbols"]["GC"]["quote"].update(
+        {"priorSettle": "-", "prior_settle": None}
+    )
+    live_gold = refresh_cme_context(
+        FakeProvider(
+            responses={
+                "/gold": live_shaped_gold,
+                "/fedwatch": _fedwatch_payload(),
+                "/sofr-curve": _sofr_payload(),
+            }
+        ),
+        now=lambda: NOW,
+    )
+    assert live_gold.gold is not None
+    assert live_gold.gold.symbols[0].quote is not None
+    assert live_gold.gold.symbols[0].quote.prior_settle is None
+
+    padded_probabilities = _fedwatch_payload()
+    padded_probabilities["meetings"][0]["probabilities"] = {
+        f"{rate}-{rate + 25}": (0.6 if rate == 350 else 0.4 if rate == 375 else 0.0)
+        for rate in range(25, 650, 25)
+    }
+    padded_fed = refresh_cme_context(
+        FakeProvider(
+            responses={
+                "/gold": _gold_payload(),
+                "/fedwatch": padded_probabilities,
+                "/sofr-curve": _sofr_payload(),
+            }
+        ),
+        now=lambda: NOW,
+    )
+    assert padded_fed.fedwatch is not None
+    padded_meeting = padded_fed.fedwatch.meetings[0]
+    assert [item.rate_range for item in padded_meeting.probabilities] == [
+        "350-375",
+        "375-400",
+    ]
+
     bad_probabilities = _fedwatch_payload()
     bad_probabilities["meetings"][0]["probabilities"] = {
         "350-375": 0.5,

@@ -81,8 +81,8 @@ def parse_gold_payload(value: object) -> CmeGold:
                 last=data.get("last"),
                 change=data.get("change"),
                 prior_settle=(
-                    data.get("prior_settle")
-                    if data.get("prior_settle") is not None
+                    data["prior_settle"]
+                    if "prior_settle" in data
                     else data.get("priorSettle")
                 ),
                 volume=data.get("volume"),
@@ -156,11 +156,24 @@ def parse_fedwatch_payload(
         )
         if not raw_probabilities:
             raise ValueError("FedWatch probabilities must not be empty.")
-        if len(raw_probabilities) > CME_MAX_RATE_RANGES:
+        nonzero_probabilities = {
+            label: prob
+            for label, prob in raw_probabilities.items()
+            if not (
+                isinstance(prob, (int, float))
+                and not isinstance(prob, bool)
+                and prob == 0
+            )
+        }
+        if not nonzero_probabilities:
+            raise ValueError(
+                "FedWatch probabilities must include a positive probability."
+            )
+        if len(nonzero_probabilities) > CME_MAX_RATE_RANGES:
             raise ValueError("FedWatch has too many probability ranges.")
         probabilities = tuple(
             CmeRateProbability(rate_range=label, probability=prob)
-            for label, prob in raw_probabilities.items()
+            for label, prob in nonzero_probabilities.items()
         )
         current = _mapping(row.get("current"), "FedWatch current range")
         raw_repricing = row.get("repricing") or {}
