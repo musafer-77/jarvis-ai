@@ -18,6 +18,12 @@ from jarvis_ext.cme.types import (
     CME_DEFAULT_MAX_RESPONSE_BYTES,
     CME_DEFAULT_STALE_AFTER_DAYS,
     CME_DEFAULT_TIMEOUT_SECONDS,
+    CME_MAX_RESPONSE_BYTES,
+    CME_MAX_STALE_AFTER_DAYS,
+    CME_MAX_TIMEOUT_SECONDS,
+    CME_MIN_RESPONSE_BYTES,
+    CME_MIN_STALE_AFTER_DAYS,
+    CME_MIN_TIMEOUT_SECONDS,
 )
 
 _CONFIG_PATH = Path(__file__).resolve().parents[2] / "config" / "jarvis.toml"
@@ -49,27 +55,35 @@ class CmeConfig:
         if (
             isinstance(self.timeout_seconds, bool)
             or not isinstance(self.timeout_seconds, int)
-            or not 1 <= self.timeout_seconds <= 60
+            or not CME_MIN_TIMEOUT_SECONDS
+            <= self.timeout_seconds
+            <= CME_MAX_TIMEOUT_SECONDS
         ):
             raise ValueError(
-                "[cme] timeout_seconds must be between 1 and 60."
+                "[cme] timeout_seconds must be between "
+                f"{CME_MIN_TIMEOUT_SECONDS} and {CME_MAX_TIMEOUT_SECONDS}."
             )
         if (
             isinstance(self.max_response_bytes, bool)
             or not isinstance(self.max_response_bytes, int)
-            or not 1024 <= self.max_response_bytes <= 20_000_000
+            or not CME_MIN_RESPONSE_BYTES
+            <= self.max_response_bytes
+            <= CME_MAX_RESPONSE_BYTES
         ):
             raise ValueError(
-                "[cme] max_response_bytes must be between 1024 and "
-                "20000000."
+                "[cme] max_response_bytes must be between "
+                f"{CME_MIN_RESPONSE_BYTES} and {CME_MAX_RESPONSE_BYTES}."
             )
         if (
             isinstance(self.stale_after_days, bool)
             or not isinstance(self.stale_after_days, int)
-            or not 1 <= self.stale_after_days <= 30
+            or not CME_MIN_STALE_AFTER_DAYS
+            <= self.stale_after_days
+            <= CME_MAX_STALE_AFTER_DAYS
         ):
             raise ValueError(
-                "[cme] stale_after_days must be between 1 and 30."
+                "[cme] stale_after_days must be between "
+                f"{CME_MIN_STALE_AFTER_DAYS} and {CME_MAX_STALE_AFTER_DAYS}."
             )
         if self.cache_dir is not None:
             if not isinstance(self.cache_dir, str):

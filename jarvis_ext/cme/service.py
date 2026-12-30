@@ -3,10 +3,9 @@
 from __future__ import annotations
 
 from dataclasses import replace
-from datetime import datetime, timezone
-from typing import Callable, Protocol
+from datetime import datetime, timedelta, timezone
+from typing import Callable, Protocol, TypeVar
 
-from jarvis_ext.cme.errors import CmeProviderError
 from jarvis_ext.cme.parsing import (
     parse_fedwatch_payload,
     parse_gold_payload,
@@ -14,7 +13,9 @@ from jarvis_ext.cme.parsing import (
 )
 from jarvis_ext.cme.types import (
     CME_DEFAULT_STALE_AFTER_DAYS,
+    CME_MAX_STALE_AFTER_DAYS,
     CME_MAX_WARNING_CHARS,
+    CME_MIN_STALE_AFTER_DAYS,
     CME_SOURCE,
     CME_SOURCE_URL,
     CmeContext,
@@ -26,6 +27,7 @@ from jarvis_ext.intel.types import DataState
 from jarvis_ext.security.redaction import redact_text
 
 CME_STALENESS_WARNING_PREFIX = "CME staleness: "
+_T = TypeVar("_T")
 
 
 class CmeProvider(Protocol):
@@ -37,18 +39,12 @@ def build_cme_context(
     gold: CmeGold | None,
     fedwatch: CmeFedwatch | None,
     sofr_curve: CmeSofrCurve | None,
-    fetched_at: datetime | str | None = None,
+    fetched_at: datetime | None = None,
     warnings: tuple[str, ...] = (),
 ) -> CmeContext:
-    stamp = (
-        _utc(fetched_at).isoformat(timespec="seconds")
-        if isinstance(fetched_at, datetime)
-        else (
-            _utc(_parse_datetime(fetched_at)).isoformat(timespec="seconds")
-            if fetched_at is not None
-            else datetime.now(timezone.utc).isoformat(timespec="seconds")
-        )
-    )
+    stamp = _utc(
+        fetched_at if fetched_at is not None else datetime.now(timezone.utc)
+    ).isoformat(timespec="seconds")
     state = (
         DataState.OK
         if any(item is not None for item in (gold, fedwatch, sofr_curve))
@@ -94,31 +90,14 @@ def refresh_cme_context(
     clock = now or (lambda: datetime.now(timezone.utc))
     fetched_at = _utc(clock())
     warnings: list[str] = []
-    gold: CmeGold | None = None
-    fedwatch: CmeFedwatch | None = None
-    sofr_curve: CmeSofrCurve | None = None
 
-    for name, path, parser in (
-        ("Gold", "/gold", parse_gold_payload),
-        ("FedWatch", "/fedwatch", parse_fedwatch_payload),
-        ("SOFR curve", "/sofr-curve", parse_sofr_payload),
-    ):
+    def parse_section(
+        name: str,
+        path: str,
+        parser: Callable[[object], _T],
+    ) -> _T | None:
         try:
-            parsed = parser(provider.get_json(path))
-        except (
-            CmeProviderError,
-            ValueError,
-            TypeError,
-            KeyError,
-        ) as exc:
-            warning = redact_text(
-                f"{name} section unavailable: {exc}",
-                limit=CME_MAX_WARNING_CHARS,
-            )
-            warnings.append(
-                warning or f"{name} section unavailable: request failed."
-            )
-            continue
+            return parser(provider.get_json(path))
         except Exception as exc:  # noqa: BLE001 - isolate one provider section
             warning = redact_text(
                 f"{name} section unavailable: {exc}",
@@ -127,13 +106,19 @@ def refresh_cme_context(
             warnings.append(
                 warning or f"{name} section unavailable: request failed."
             )
-            continue
-        if name == "Gold":
-            gold = parsed  # type: ignore[assignment]
-        elif name == "FedWatch":
-            fedwatch = parsed  # type: ignore[assignment]
-        else:
-            sofr_curve = parsed  # type: ignore[assignment]
+            return None
+
+    gold = parse_section("Gold", "/gold", parse_gold_payload)
+    fedwatch = parse_section(
+        "FedWatch",
+        "/fedwatch",
+        lambda payload: parse_fedwatch_payload(
+            payload, today=fetched_at.date()
+        ),
+    )
+    sofr_curve = parse_section(
+        "SOFR curve", "/sofr-curve", parse_sofr_payload
+    )
 
     if gold is None and fedwatch is None and sofr_curve is None:
         detail = warnings[0] if warnings else "all sections failed."
@@ -158,9 +143,14 @@ def apply_cme_staleness(
     if (
         isinstance(stale_after_days, bool)
         or not isinstance(stale_after_days, int)
-        or not 1 <= stale_after_days <= 30
+        or not CME_MIN_STALE_AFTER_DAYS
+        <= stale_after_days
+        <= CME_MAX_STALE_AFTER_DAYS
     ):
-        raise ValueError("stale_after_days must be between 1 and 30.")
+        raise ValueError(
+            "stale_after_days must be between "
+            f"{CME_MIN_STALE_AFTER_DAYS} and {CME_MAX_STALE_AFTER_DAYS}."
+        )
     if context.state not in (DataState.OK, DataState.STALE):
         return context
     base_warnings = tuple(
@@ -169,11 +159,12 @@ def apply_cme_staleness(
         if not warning.startswith(CME_STALENESS_WARNING_PREFIX)
     )
     fetched = _parse_datetime(context.fetched_at)
-    age = (_utc(now) - fetched).days
-    if age > stale_after_days:
+    age = _utc(now) - fetched
+    if age > timedelta(days=stale_after_days):
+        age_days = age.total_seconds() / 86400
         warning = (
             f"{CME_STALENESS_WARNING_PREFIX}snapshot fetched "
-            f"{context.fetched_at} is {age} days old "
+            f"{context.fetched_at} is {age_days:.1f} days old "
             f"(threshold {stale_after_days}d)."
         )
         return replace(

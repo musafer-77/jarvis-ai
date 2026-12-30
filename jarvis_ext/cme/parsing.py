@@ -2,14 +2,16 @@
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import date, datetime
 from typing import Any
 
 from jarvis_ext.cme.types import (
     CME_MAX_GOLD_CONTRACTS,
     CME_MAX_MEETINGS,
+    CME_MAX_RATE_RANGES,
     CME_MAX_SOFR_CONTRACTS,
     GOLD_SYMBOLS,
+    REPRICING_WINDOWS,
     SOFR_SYMBOLS,
     CmeFedMeeting,
     CmeFedwatch,
@@ -39,16 +41,29 @@ def _optional_text(value: object) -> object:
     return value
 
 
-def _repricing_date(value: object) -> str:
+def _iso_date(value: object, name: str) -> str:
     if not isinstance(value, str) or not value.strip():
-        raise ValueError("repricing date must be a non-empty string.")
+        raise ValueError(f"{name} must be YYYY-MM-DD or MM/DD/YYYY.")
     text = value.strip()
     for pattern in ("%Y-%m-%d", "%m/%d/%Y"):
         try:
-            return datetime.strptime(text, pattern).date().isoformat()
+            parsed = datetime.strptime(text, pattern).date()
+            break
         except ValueError:
             continue
-    raise ValueError("repricing date must be YYYY-MM-DD or MM/DD/YYYY.")
+    else:
+        raise ValueError(f"{name} must be YYYY-MM-DD or MM/DD/YYYY.")
+    if not 1900 <= parsed.year <= 2200:
+        raise ValueError(f"{name} must be between 1900 and 2200.")
+    return parsed.isoformat()
+
+
+def _optional_iso_date(value: object, name: str) -> str | None:
+    if value is None or (
+        isinstance(value, str) and not value.strip()
+    ):
+        return None
+    return _iso_date(value, name)
 
 
 def parse_gold_payload(value: object) -> CmeGold:
@@ -92,8 +107,9 @@ def parse_gold_payload(value: object) -> CmeGold:
                 symbol=symbol,
                 product=_optional_text(entry.get("product")),
                 quote=quote,
-                settlement_trade_date=_optional_text(
-                    entry.get("settlement_trade_date")
+                settlement_trade_date=_optional_iso_date(
+                    entry.get("settlement_trade_date"),
+                    "settlement_trade_date",
                 ),
                 term_structure=tuple(contracts),
                 roll_to_next=entry.get("roll_to_next"),
@@ -104,20 +120,43 @@ def parse_gold_payload(value: object) -> CmeGold:
     return CmeGold(symbols=tuple(symbols))
 
 
-def parse_fedwatch_payload(value: object) -> CmeFedwatch:
+def parse_fedwatch_payload(
+    value: object,
+    *,
+    today: date,
+) -> CmeFedwatch:
+    if isinstance(today, datetime) or not isinstance(today, date):
+        raise ValueError("today must be a date.")
     payload = _mapping(value, "FedWatch response")
     raw_meetings = payload.get("meetings")
     if not isinstance(raw_meetings, list):
         raise ValueError("FedWatch meetings must be a list.")
-    meetings: list[CmeFedMeeting] = []
+    today_text = today.isoformat()
+    candidates: list[tuple[str, dict[str, Any]]] = []
     for item in raw_meetings:
-        row = _mapping(item, "FedWatch meeting")
+        if not isinstance(item, dict):
+            continue
+        raw_meeting = item.get("meeting")
+        if not isinstance(raw_meeting, str) or not raw_meeting.strip():
+            continue
+        try:
+            meeting = _iso_date(raw_meeting, "meeting")
+        except ValueError:
+            continue
+        if meeting < today_text:
+            continue
+        candidates.append((meeting, item))
+    candidates.sort(key=lambda pair: pair[0])
+    if not candidates:
+        raise ValueError("FedWatch has no upcoming meetings.")
+    meetings: list[CmeFedMeeting] = []
+    for meeting, row in candidates[:CME_MAX_MEETINGS]:
         raw_probabilities = _mapping(
             row.get("probabilities"), "FedWatch probabilities"
         )
         if not raw_probabilities:
             raise ValueError("FedWatch probabilities must not be empty.")
-        if len(raw_probabilities) > 20:
+        if len(raw_probabilities) > CME_MAX_RATE_RANGES:
             raise ValueError("FedWatch has too many probability ranges.")
         probabilities = tuple(
             CmeRateProbability(rate_range=label, probability=prob)
@@ -127,7 +166,7 @@ def parse_fedwatch_payload(value: object) -> CmeFedwatch:
         raw_repricing = row.get("repricing") or {}
         repricing_data = _mapping(raw_repricing, "FedWatch repricing")
         repricing: list[CmeRepricing] = []
-        for window in ("1d", "1w", "1m"):
+        for window in REPRICING_WINDOWS:
             raw = repricing_data.get(window)
             if raw is None:
                 continue
@@ -135,7 +174,7 @@ def parse_fedwatch_payload(value: object) -> CmeFedwatch:
             repricing.append(
                 CmeRepricing(
                     window=window,
-                    date=_repricing_date(entry.get("date")),
+                    date=_iso_date(entry.get("date"), "repricing date"),
                     expected_target_rate_pct=entry.get(
                         "expected_target_rate_pct"
                     ),
@@ -144,8 +183,8 @@ def parse_fedwatch_payload(value: object) -> CmeFedwatch:
             )
         meetings.append(
             CmeFedMeeting(
-                meeting=row.get("meeting"),
-                as_of=row.get("as_of"),
+                meeting=meeting,
+                as_of=_iso_date(row.get("as_of"), "as_of"),
                 top_range=current.get("range"),
                 top_probability=current.get("probability"),
                 probabilities=probabilities,
@@ -155,9 +194,6 @@ def parse_fedwatch_payload(value: object) -> CmeFedwatch:
                 repricing=tuple(repricing),
             )
         )
-    meetings.sort(key=lambda item: item.meeting)
-    if len(meetings) > CME_MAX_MEETINGS:
-        meetings = meetings[:CME_MAX_MEETINGS]
     return CmeFedwatch(meetings=tuple(meetings))
 
 

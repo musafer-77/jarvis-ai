@@ -14,10 +14,17 @@ CME_DEFAULT_BASE_URL = "http://127.0.0.1:8787"
 CME_DEFAULT_TIMEOUT_SECONDS = 10
 CME_DEFAULT_MAX_RESPONSE_BYTES = 1_000_000
 CME_DEFAULT_STALE_AFTER_DAYS = 1
+CME_MIN_TIMEOUT_SECONDS = 1
+CME_MAX_TIMEOUT_SECONDS = 60
+CME_MIN_RESPONSE_BYTES = 1024
+CME_MAX_RESPONSE_BYTES = 20_000_000
+CME_MIN_STALE_AFTER_DAYS = 1
+CME_MAX_STALE_AFTER_DAYS = 30
 CME_MAX_MEETINGS = 8
 CME_MAX_RATE_RANGES = 20
 CME_MAX_GOLD_CONTRACTS = 12
 CME_MAX_SOFR_CONTRACTS = 16
+CME_MAX_WARNINGS = 20
 CME_MAX_WARNING_CHARS = 240
 CME_SOURCE = "CME Group delayed web data via local CME service"
 CME_SOURCE_URL = "https://www.cmegroup.com"
@@ -186,7 +193,7 @@ def _warning_tuple(value: object) -> tuple[str, ...]:
         _text(item, "warning", max_len=CME_MAX_WARNING_CHARS)
         for item in value
     )
-    if len(checked) > CME_MAX_RATE_RANGES:
+    if len(checked) > CME_MAX_WARNINGS:
         raise ValueError("CME context has too many warnings.")
     return checked
 
@@ -1031,8 +1038,15 @@ __all__ = [
     "CME_MAX_GOLD_CONTRACTS",
     "CME_MAX_MEETINGS",
     "CME_MAX_RATE_RANGES",
+    "CME_MAX_RESPONSE_BYTES",
     "CME_MAX_SOFR_CONTRACTS",
+    "CME_MAX_STALE_AFTER_DAYS",
+    "CME_MAX_TIMEOUT_SECONDS",
     "CME_MAX_WARNING_CHARS",
+    "CME_MAX_WARNINGS",
+    "CME_MIN_RESPONSE_BYTES",
+    "CME_MIN_STALE_AFTER_DAYS",
+    "CME_MIN_TIMEOUT_SECONDS",
     "CME_SCOPE_CAVEAT",
     "CME_SOURCE",
     "CME_SOURCE_URL",

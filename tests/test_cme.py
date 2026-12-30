@@ -69,7 +69,7 @@ def _gold_payload() -> dict[str, Any]:
                 "volume": 1234,
                 "updated": "12/30/2026 08:15:00 CT",
             },
-            "settlement_trade_date": "2026-12-29",
+            "settlement_trade_date": "12/29/2026",
             "term_structure": [
                 {
                     "month": "FEB 27",
@@ -304,9 +304,25 @@ def test_cme_base_url_and_provider_validation() -> None:
 class _CmeHandler(BaseHTTPRequestHandler):
     responses: dict[str, tuple[int, bytes, dict[str, str]]] = {}
     delay: dict[str, float] = {}
+    drip: dict[str, tuple[bytes, float]] = {}
 
     def do_GET(self) -> None:  # noqa: N802 - stdlib handler name
         time.sleep(self.delay.get(self.path, 0))
+        if self.path in self.drip:
+            body, interval = self.drip[self.path]
+            try:
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                for index in range(len(body)):
+                    self.wfile.write(body[index : index + 1])
+                    self.wfile.flush()
+                    if index + 1 < len(body):
+                        time.sleep(interval)
+            except (BrokenPipeError, ConnectionResetError):
+                pass
+            return
         status, body, headers = self.responses.get(
             self.path, (404, b"{}", {})
         )
@@ -351,6 +367,7 @@ def cme_server():
         "/large": (200, b"x" * 5000, {}),
     }
     _CmeHandler.delay = {}
+    _CmeHandler.drip = {}
     server = ThreadingHTTPServer(("127.0.0.1", 0), _CmeHandler)
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
@@ -415,6 +432,13 @@ def test_local_cme_provider_loopback_transport_errors_and_guards(
     )
     with pytest.raises(CmeProviderError, match="request failed"):
         slow.get_json("/sofr-curve")
+
+    _CmeHandler.delay.clear()
+    _CmeHandler.drip["/gold"] = (b'{"ok": true, "x": 0}', 0.1)
+    started = time.monotonic()
+    with pytest.raises(CmeProviderError, match="request failed"):
+        slow.get_json("/gold")
+    assert time.monotonic() - started < 1.5
 
 
 def test_cme_cache_paths_and_read_only_missing(
@@ -573,6 +597,92 @@ def test_parsing_rejects_malformed_and_bounds_large_payloads() -> None:
     assert sofr_failed.sofr_curve is None
     assert any("SOFR curve section unavailable" in item for item in sofr_failed.warnings)
 
+    bad_gold_date = _gold_payload()
+    bad_gold_date["symbols"]["GC"]["settlement_trade_date"] = "2026-13-40"
+    date_failed = refresh_cme_context(
+        FakeProvider(
+            responses={
+                "/gold": bad_gold_date,
+                "/fedwatch": _fedwatch_payload(),
+                "/sofr-curve": _sofr_payload(),
+            }
+        ),
+        now=lambda: NOW,
+    )
+    assert date_failed.gold is None
+    assert any("Gold section unavailable" in item for item in date_failed.warnings)
+
+    def meeting_row(index: int) -> dict[str, Any]:
+        meeting_date = (
+            datetime(2027, 1, 27, tzinfo=timezone.utc)
+            + timedelta(days=30 * index)
+        ).date().isoformat()
+        return {
+            "meeting": meeting_date,
+            "as_of": "2026-12-29",
+            "current": {"range": "350-375", "probability": 1.0},
+            "probabilities": {"350-375": 1.0},
+            "repricing": {},
+        }
+
+    selected_payload = _fedwatch_payload()
+    selected_payload["meetings"] = [
+        {
+            "meeting": "2026-11-18",
+            "as_of": "2026-11-18",
+            "current": {"range": "350-375", "probability": 1.0},
+            "probabilities": {},
+        },
+        {"meeting": "not-a-date"},
+        {
+            "meeting": (
+                datetime(2027, 1, 27, tzinfo=timezone.utc)
+                + timedelta(days=30 * 9)
+            ).date().isoformat(),
+            "as_of": "2026-12-29",
+            "current": {"range": "350-375", "probability": 1.0},
+            "probabilities": {"350-375": 0.5},
+        },
+        *[meeting_row(index) for index in reversed(range(8))],
+    ]
+    selected = refresh_cme_context(
+        FakeProvider(
+            responses={
+                "/gold": _gold_payload(),
+                "/fedwatch": selected_payload,
+                "/sofr-curve": _sofr_payload(),
+            }
+        ),
+        now=lambda: NOW,
+    )
+    assert selected.fedwatch is not None
+    assert len(selected.fedwatch.meetings) == 8
+    assert selected.fedwatch.meetings[0].meeting == "2027-01-27"
+    assert selected.fedwatch.meetings[-1].meeting == (
+        datetime(2027, 1, 27, tzinfo=timezone.utc)
+        + timedelta(days=30 * 7)
+    ).date().isoformat()
+    assert all(item >= "2027-01-27" for item in (
+        meeting.meeting for meeting in selected.fedwatch.meetings
+    ))
+    assert selected.warnings == ()
+
+    past_only = _fedwatch_payload()
+    past_only["meetings"] = past_only["meetings"][:1]
+    past_only["meetings"][0]["meeting"] = "2026-12-29"
+    past_failed = refresh_cme_context(
+        FakeProvider(
+            responses={
+                "/gold": _gold_payload(),
+                "/fedwatch": past_only,
+                "/sofr-curve": _sofr_payload(),
+            }
+        ),
+        now=lambda: NOW,
+    )
+    assert past_failed.fedwatch is None
+    assert any("FedWatch section unavailable" in item for item in past_failed.warnings)
+
 
 def test_cme_context_round_trip_cache_and_atomic_errors(
     monkeypatch: pytest.MonkeyPatch,
@@ -646,6 +756,18 @@ def test_cme_context_invariants_and_staleness() -> None:
     context = _context()
     fresh = apply_cme_staleness(context, now=NOW, stale_after_days=1)
     assert fresh.state is DataState.OK
+    boundary = apply_cme_staleness(
+        context,
+        now=NOW + timedelta(days=1),
+        stale_after_days=1,
+    )
+    assert boundary.state is DataState.OK
+    over_boundary = apply_cme_staleness(
+        context,
+        now=NOW + timedelta(days=1, seconds=1),
+        stale_after_days=1,
+    )
+    assert over_boundary.state is DataState.STALE
     stale = apply_cme_staleness(
         context,
         now=NOW + timedelta(days=2),
