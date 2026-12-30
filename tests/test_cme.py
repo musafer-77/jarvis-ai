@@ -3,7 +3,8 @@ from __future__ import annotations
 import json
 import threading
 import time
-from dataclasses import replace
+from collections.abc import Iterator
+from dataclasses import dataclass, replace
 from datetime import datetime, timedelta, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -301,48 +302,17 @@ def test_cme_base_url_and_provider_validation() -> None:
         provider.get_json("http://example.com/gold")
 
 
-class _CmeHandler(BaseHTTPRequestHandler):
-    responses: dict[str, tuple[int, bytes, dict[str, str]]] = {}
-    delay: dict[str, float] = {}
-    drip: dict[str, tuple[bytes, float]] = {}
-
-    def do_GET(self) -> None:  # noqa: N802 - stdlib handler name
-        time.sleep(self.delay.get(self.path, 0))
-        if self.path in self.drip:
-            body, interval = self.drip[self.path]
-            try:
-                self.send_response(200)
-                self.send_header("Content-Type", "application/json")
-                self.send_header("Content-Length", str(len(body)))
-                self.end_headers()
-                for index in range(len(body)):
-                    self.wfile.write(body[index : index + 1])
-                    self.wfile.flush()
-                    if index + 1 < len(body):
-                        time.sleep(interval)
-            except (BrokenPipeError, ConnectionResetError):
-                pass
-            return
-        status, body, headers = self.responses.get(
-            self.path, (404, b"{}", {})
-        )
-        try:
-            self.send_response(status)
-            for name, value in headers.items():
-                self.send_header(name, value)
-            self.send_header("Content-Length", str(len(body)))
-            self.end_headers()
-            self.wfile.write(body)
-        except (BrokenPipeError, ConnectionResetError):
-            pass
-
-    def log_message(self, format: str, *args: object) -> None:
-        return
+@dataclass
+class _CmeServer:
+    url: str
+    responses: dict[str, tuple[int, bytes, dict[str, str]]]
+    delay: dict[str, float]
+    drip: dict[str, tuple[bytes, float]]
 
 
 @pytest.fixture
-def cme_server():
-    _CmeHandler.responses = {
+def cme_server() -> Iterator[_CmeServer]:
+    responses: dict[str, tuple[int, bytes, dict[str, str]]] = {
         "/gold": (
             200,
             json.dumps(_gold_payload()).encode("utf-8"),
@@ -366,13 +336,53 @@ def cme_server():
         ),
         "/large": (200, b"x" * 5000, {}),
     }
-    _CmeHandler.delay = {}
-    _CmeHandler.drip = {}
-    server = ThreadingHTTPServer(("127.0.0.1", 0), _CmeHandler)
+    delay: dict[str, float] = {}
+    drip: dict[str, tuple[bytes, float]] = {}
+
+    class _Handler(BaseHTTPRequestHandler):
+        def do_GET(self) -> None:  # noqa: N802 - stdlib handler name
+            time.sleep(delay.get(self.path, 0))
+            if self.path in drip:
+                body, interval = drip[self.path]
+                try:
+                    self.send_response(200)
+                    self.send_header("Content-Type", "application/json")
+                    self.send_header("Content-Length", str(len(body)))
+                    self.end_headers()
+                    for index in range(len(body)):
+                        self.wfile.write(body[index : index + 1])
+                        self.wfile.flush()
+                        if index + 1 < len(body):
+                            time.sleep(interval)
+                except (BrokenPipeError, ConnectionResetError):
+                    pass
+                return
+            status, body, headers = responses.get(
+                self.path, (404, b"{}", {})
+            )
+            try:
+                self.send_response(status)
+                for name, value in headers.items():
+                    self.send_header(name, value)
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+            except (BrokenPipeError, ConnectionResetError):
+                pass
+
+        def log_message(self, format: str, *args: object) -> None:
+            return
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), _Handler)
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
     try:
-        yield f"http://127.0.0.1:{server.server_address[1]}"
+        yield _CmeServer(
+            url=f"http://127.0.0.1:{server.server_address[1]}",
+            responses=responses,
+            delay=delay,
+            drip=drip,
+        )
     finally:
         server.shutdown()
         server.server_close()
@@ -380,36 +390,36 @@ def cme_server():
 
 
 def test_local_cme_provider_loopback_transport_errors_and_guards(
-    cme_server: str,
+    cme_server: _CmeServer,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setenv("HTTP_PROXY", "http://127.0.0.1:1")
     monkeypatch.setenv("HTTPS_PROXY", "http://127.0.0.1:1")
-    provider = LocalCmeProvider(cme_server)
+    provider = LocalCmeProvider(cme_server.url)
     assert provider.get_json("/gold")["symbols"]["GC"]["product"]
     with pytest.raises(CmeProviderError) as excinfo:
         provider.get_json("/sofr-curve")
     assert "HTTP 500" in str(excinfo.value)
     assert "secret-body-content" not in str(excinfo.value)
 
-    small = LocalCmeProvider(cme_server, max_response_bytes=1024)
+    small = LocalCmeProvider(cme_server.url, max_response_bytes=1024)
     with pytest.raises(CmeProviderError, match="exceeded 1024 bytes"):
         small.get_json("/gold")
 
-    _CmeHandler.responses["/gold"] = (
+    cme_server.responses["/gold"] = (
         200,
         b"{bad",
         {"Content-Type": "application/json"},
     )
     with pytest.raises(CmeProviderError, match="invalid JSON"):
         provider.get_json("/gold")
-    _CmeHandler.responses["/gold"] = (
+    cme_server.responses["/gold"] = (
         200,
         b'{"ok": true}',
         {"Content-Type": "application/json"},
     )
     assert provider.get_json("/gold") == {"ok": True}
-    _CmeHandler.responses["/gold"] = (
+    cme_server.responses["/gold"] = (
         302,
         b"",
         {"Location": "http://example.com/gold"},
@@ -418,14 +428,14 @@ def test_local_cme_provider_loopback_transport_errors_and_guards(
         provider.get_json("/gold")
     assert "HTTP 302" in str(excinfo.value)
 
-    _CmeHandler.responses["/gold"] = (
+    cme_server.responses["/gold"] = (
         200,
         b'{"ok": true}',
         {"Content-Type": "application/json"},
     )
-    _CmeHandler.delay["/sofr-curve"] = 1.2
-    slow = LocalCmeProvider(cme_server, timeout_seconds=1)
-    _CmeHandler.responses["/sofr-curve"] = (
+    cme_server.delay["/sofr-curve"] = 1.2
+    slow = LocalCmeProvider(cme_server.url, timeout_seconds=1)
+    cme_server.responses["/sofr-curve"] = (
         200,
         json.dumps(_sofr_payload()).encode("utf-8"),
         {"Content-Type": "application/json"},
@@ -433,8 +443,8 @@ def test_local_cme_provider_loopback_transport_errors_and_guards(
     with pytest.raises(CmeProviderError, match="request failed"):
         slow.get_json("/sofr-curve")
 
-    _CmeHandler.delay.clear()
-    _CmeHandler.drip["/gold"] = (b'{"ok": true, "x": 0}', 0.1)
+    cme_server.delay.clear()
+    cme_server.drip["/gold"] = (b'{"ok": true, "x": 0}', 0.1)
     started = time.monotonic()
     with pytest.raises(CmeProviderError, match="request failed"):
         slow.get_json("/gold")

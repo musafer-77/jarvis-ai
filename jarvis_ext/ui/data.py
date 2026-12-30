@@ -133,6 +133,11 @@ RECENT_CONDITION_LIMIT = 8
 RECENT_TASK_LIMIT = 8
 
 
+def _redacted_warning(prefix: str, exc: Exception, fallback: str) -> str:
+    detail = redact_text(str(exc), limit=240) or fallback
+    return f"{prefix}{detail}"
+
+
 def load_dashboard(
     *,
     config_path: str | Path = CONFIG_PATH,
@@ -342,8 +347,11 @@ def load_dashboard(
         cme_config = load_cme_config(config_path)
     except ValueError as exc:
         warnings.append(
-            "CME configuration could not be loaded: "
-            + (redact_text(str(exc), limit=240) or "invalid configuration")
+            _redacted_warning(
+                "CME configuration could not be loaded: ",
+                exc,
+                "invalid configuration",
+            )
         )
         cme_config = None
     cme_context: CmeContext | None = None
@@ -352,8 +360,11 @@ def load_dashboard(
             cme_context = cme_loader()
         except (CmeCacheError, ValueError) as exc:
             warnings.append(
-                "CME market context is unavailable: "
-                + (redact_text(str(exc), limit=240) or "invalid cache")
+                _redacted_warning(
+                    "CME market context is unavailable: ",
+                    exc,
+                    "invalid cache",
+                )
             )
     elif cme_config is not None:
         cme_context = _load_cme(
@@ -569,8 +580,11 @@ def _load_cme(
         )
     except (CmeCacheError, ValueError) as exc:
         warnings.append(
-            "CME market context is unavailable: "
-            + (redact_text(str(exc), limit=240) or "invalid cache")
+            _redacted_warning(
+                "CME market context is unavailable: ",
+                exc,
+                "invalid cache",
+            )
         )
         return None
 
