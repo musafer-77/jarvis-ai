@@ -8,7 +8,7 @@ guard**, the **read-only decision diagnostics and dashboard panel**, the **one-p
 evidence-source, analog, COT, and companion status panels) plus guarded loopback Q&A and opt-in companion-memory
 and companion-transcript actions plus opt-in companion-approval list/approve/deny actions (with optional low/medium remember) plus opt-in companion-permission list/revoke actions**, **P1a/P1b gold intelligence** (`jarvis_ext/intel/`, ADR-062/ADR-063), **P2 forecast journal + context-only convergence** (`jarvis_ext/forecast/`, `jarvis_ext/signals/`, ADR-065/ADR-066), **default-off P3 companion approvals/policy + offline Windows SAPI/opt-in local Kokoro TTS and SAPI STT** (`jarvis_ext/companion/`, ADR-067/ADR-069/ADR-075), **default-off local companion memory** (`jarvis_ext/companion/memory.py`, ADR-068), and **config-gated companion-memory prompt context**
 (`jarvis_ext/companion/context.py`, ADR-069), and **default-off local companion transcript persistence** 
-(`jarvis_ext/companion/transcripts.py`, ADR-077), and **shared cross-process Twelve Data rate limiting** (`jarvis_ext/data/rate_limit.py`, ADR-078), and **loopback-only local snapshot Q&A** (`jarvis_ext/ui/qa.py` + `POST /api/qa`, ADR-079), **guarded loopback companion-memory actions** (`jarvis_ext/ui/memory.py` + `POST /api/companion/memory/list|add|delete`, ADR-085), **guarded loopback companion-transcript read/search/delete actions** (`jarvis_ext/ui/transcripts.py` + `POST /api/companion/transcript/list|search|delete`, ADR-086), **guarded loopback companion-approval list/approve/deny actions** (`jarvis_ext/ui/approvals.py` + `POST /api/companion/approval/list|approve|deny`, ADR-087; optional low/medium remember, ADR-089), **guarded loopback companion-permission list/revoke actions** (`jarvis_ext/ui/permissions.py` + `POST /api/companion/permission/list|revoke`, ADR-088), **cached context-only Fed market-path intelligence** (`jarvis_ext/intel/fed/` + `jarvis intel fed` + read-only dashboard panel, ADR-080), and **bounded cached daily OHLC context** (`jarvis_ext/ohlc/` + `jarvis ohlc` + read-only server-SVG candlestick dashboard panel, ADR-091) are **IMPLEMENTED** (the
+(`jarvis_ext/companion/transcripts.py`, ADR-077), and **shared cross-process Twelve Data rate limiting** (`jarvis_ext/data/rate_limit.py`, ADR-078), and **loopback-only local snapshot Q&A** (`jarvis_ext/ui/qa.py` + `POST /api/qa`, ADR-079), **guarded loopback companion-memory actions** (`jarvis_ext/ui/memory.py` + `POST /api/companion/memory/list|add|delete`, ADR-085), **guarded loopback companion-transcript read/search/delete actions** (`jarvis_ext/ui/transcripts.py` + `POST /api/companion/transcript/list|search|delete`, ADR-086), **guarded loopback companion-approval list/approve/deny actions** (`jarvis_ext/ui/approvals.py` + `POST /api/companion/approval/list|approve|deny`, ADR-087; optional low/medium remember, ADR-089), **guarded loopback companion-permission list/revoke actions** (`jarvis_ext/ui/permissions.py` + `POST /api/companion/permission/list|revoke`, ADR-088), **cached context-only Fed market-path intelligence** (`jarvis_ext/intel/fed/` + `jarvis intel fed` + read-only dashboard panel, ADR-080), **bounded cached daily OHLC context** (`jarvis_ext/ohlc/` + `jarvis ohlc` + read-only server-SVG candlestick dashboard panel, ADR-091), and **opt-in manual cached CME market context** (`jarvis_ext/cme/` + `jarvis cme` + read-only dashboard panel, ADR-092; local loopback session service only, explicit owner risk acceptance) are **IMPLEMENTED** (the
 registered monitor task keeps its 15-minute heartbeat; both scheduled tasks run through `pythonw.exe`; re-registered
 elevated on 2026-12-08); every item marked **PLANNED** is not built.
 
@@ -158,6 +158,15 @@ jarvis_ext/
   ohlc/format.py         # daily OHLC text renderer
   ohlc/config.py         # [ohlc] config loading
   ohlc/errors.py         # typed cache/provider errors
+  cme/types.py           # CmeContext/Gold/Fedwatch/SOFR validators, cache record, bounds
+  cme/parsing.py         # bounded payload parsers dropping third-party fields
+  cme/provider.py        # loopback-only stdlib HTTP provider, fixed paths/guards
+  cme/service.py         # manual refresh, partial sections, staleness, redaction
+  cme/cache.py           # atomic cme_context.json cache refusing error states
+  cme/paths.py           # repo-safe cache path resolution + env override
+  cme/format.py          # cached CME text renderer
+  cme/config.py          # [cme] config loading
+  cme/errors.py          # typed cache/provider errors
   forecast/types.py      # Forecast/Rule/Resolution/Scorecard validators
   forecast/config.py     # [forecast] config loading
   forecast/rules.py      # fixed gold_direction_5d v1 rule + deterministic IDs
@@ -544,6 +553,7 @@ the snapshot plus its specialist synthesis, evidence sources, and analog context
 - JARVIS must not depend on WorldMonitor for core operation.
 - Model orchestrates; deterministic tools compute.
 - Analysis-only: no execution path exists by design.
+- Manual CME context is local-only, read through the user's loopback `cme/` service, and never queried from CME directly by JARVIS or fed into decisions (ADR-092).
 
 ## 9. Reference-informed candidates (P0-P3 IMPLEMENTED; executors/online voice/automatic extraction deferred)
 

@@ -7,6 +7,7 @@ from typing import Any
 
 from jarvis_ext.alerts.state import AlertCondition
 from jarvis_ext.analogs.types import AnalogReport
+from jarvis_ext.cme.types import CmeContext
 from jarvis_ext.companion.approvals import CompanionStatus
 from jarvis_ext.cot.types import CotContext
 from jarvis_ext.evidence.types import EvidenceManifest
@@ -134,6 +135,7 @@ class DashboardData:
     drivers: tuple[GoldDriver, ...] = ()
     fed_market_path: FedMarketPath | None = None
     ohlc: OhlcContext | None = None
+    cme: CmeContext | None = None
     master_explanation: ExplanationRecord | None = None
     master_explanation_fresh: bool = False
     forecast_scorecard: Scorecard | None = None
@@ -216,6 +218,11 @@ class DashboardData:
             "ohlc": (
                 self.ohlc.to_dict()
                 if self.ohlc is not None
+                else None
+            ),
+            "cme": (
+                self.cme.to_dict()
+                if self.cme is not None
                 else None
             ),
             "master_explanation": (

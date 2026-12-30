@@ -889,6 +889,8 @@ ADRs:
 - **ADR-088** (implemented): guarded dashboard companion-permission list/revoke actions behind `enabled`; newest-50 remembered permissions plus read-only config allowlist; revoke only.
 - **ADR-089** (implemented): optional low/medium `remember` on guarded dashboard approval decisions, validated before store open and left pending on high/other tiers.
 - **ADR-090** (implemented): split deterministic specialist panel into nine views (`news_context` and `timeframe_context` added; neutral/context-only, non-voting) and added focused `news` and `regime` agents, routing phrases, Q&A mapping, and CLI/doctor registration; 1282 tests after review follow-up.
+- **ADR-091** (implemented): bounded manual daily OHLC cache from Twelve Data (`jarvis ohlc`, `[ohlc]`, atomic local cache, <=500 bars, 5-day staleness) plus a read-only server-rendered SVG candlestick dashboard panel; context-only, 1299 tests.
+- **ADR-092** (implemented): opt-in manual cached CME context via the user's local loopback `cme/` session service (`jarvis cme`, `[cme]`, atomic local cache, 1-day staleness, read-only dashboard panel); explicit owner risk acceptance partially reopening ADR-080, no direct CME calls, scheduler refresh, dashboard fetch/write, agent/Q&A/decision-path/trading use; 1313 tests.
 
 ---
 

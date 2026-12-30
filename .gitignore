@@ -2,6 +2,7 @@
 openjarvis/
 ref/
 repo/
+/cme/
 
 # Python
 __pycache__/

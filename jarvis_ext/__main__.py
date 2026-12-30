@@ -696,6 +696,93 @@ def _cmd_ohlc(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_cme(args: argparse.Namespace) -> int:
+    from datetime import datetime, timezone
+
+    from jarvis_ext.cme import (
+        MISSING_CME_WARNING,
+        CmeContext,
+        LocalCmeProvider,
+        apply_cme_staleness,
+        default_cme_cache_path,
+        load_cme_config,
+        load_cme_context,
+        refresh_cme_context,
+        render_cme_text,
+        save_cme_context,
+    )
+    from jarvis_ext.intel.types import DataState
+    from jarvis_ext.security.redaction import redact_text
+
+    if args.save and not args.refresh:
+        print("error: --save requires --refresh.", file=sys.stderr)
+        return 1
+    try:
+        config = load_cme_config(_config_path())
+    except ValueError as exc:
+        print(f"error: {redact_text(str(exc))}", file=sys.stderr)
+        return 1
+    if not config.enabled:
+        print("error: [cme] is disabled in configuration.", file=sys.stderr)
+        return 1
+
+    def _current(context: CmeContext) -> CmeContext:
+        return apply_cme_staleness(
+            context,
+            now=datetime.now(timezone.utc),
+            stale_after_days=config.stale_after_days,
+        )
+
+    try:
+        path = default_cme_cache_path(config.cache_dir)
+        if args.refresh:
+            provider = LocalCmeProvider(
+                config.base_url,
+                timeout_seconds=config.timeout_seconds,
+                max_response_bytes=config.max_response_bytes,
+            )
+            context = _current(refresh_cme_context(provider))
+        else:
+            cached = load_cme_context(path)
+            if cached is None:
+                print(
+                    f"error: {redact_text(MISSING_CME_WARNING)}",
+                    file=sys.stderr,
+                )
+                return 1
+            context = _current(cached)
+        if context.state is DataState.ERROR:
+            message = (
+                context.warnings[0]
+                if context.warnings
+                else "CME market context is unavailable."
+            )
+            print(f"error: {redact_text(message)}", file=sys.stderr)
+            return 1
+        if args.save:
+            saved_path = save_cme_context(context, path)
+            print(
+                f"saved CME market context to {saved_path}",
+                file=sys.stderr,
+            )
+    except Exception as exc:
+        message = redact_text(str(exc)) or type(exc).__name__
+        print(f"error: {message}", file=sys.stderr)
+        return 1
+    if args.format == "json":
+        print(
+            json.dumps(
+                context.to_dict(),
+                ensure_ascii=True,
+                indent=2,
+                default=str,
+            )
+        )
+    else:
+        print(render_cme_text(context), end="")
+    return 0
+
+
 def _cmd_ta(args: argparse.Namespace) -> int:
     from jarvis_ext.data import get_price_provider
     from jarvis_ext.tools.technical import TechnicalAnalysisTool
@@ -2566,6 +2653,31 @@ def main(argv: list[str] | None = None) -> int:
         "--format", choices=["text", "json"], default="text"
     )
     ohlc.set_defaults(func=_cmd_ohlc)
+
+    cme = sub.add_parser(
+        "cme",
+        help="Cached CME market context from the local CME service",
+    )
+    cme.add_argument(
+        "--refresh",
+        action="store_true",
+        help=(
+            "Fetch /gold, /fedwatch, and /sofr-curve from the local "
+            "loopback CME service."
+        ),
+    )
+    cme.add_argument(
+        "--save",
+        action="store_true",
+        help=(
+            "Atomically cache refreshed CME context for the read-only "
+            "dashboard (requires --refresh)."
+        ),
+    )
+    cme.add_argument(
+        "--format", choices=["text", "json"], default="text"
+    )
+    cme.set_defaults(func=_cmd_cme)
 
     ta = sub.add_parser("ta", help="Run deterministic technical analysis")
     ta.add_argument("symbol")

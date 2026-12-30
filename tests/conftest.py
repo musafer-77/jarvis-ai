@@ -47,6 +47,17 @@ def _isolate_ohlc_cache(
 
 
 @pytest.fixture(autouse=True)
+def _isolate_cme_cache(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    monkeypatch.setenv(
+        "JARVIS_CME_CACHE_DIR",
+        str(tmp_path / "test-cme-cache"),
+    )
+
+
+@pytest.fixture(autouse=True)
 def _isolate_companion_store(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,

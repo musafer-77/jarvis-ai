@@ -19,6 +19,12 @@ from jarvis_ext.companion import (
     CompanionStatus,
     load_companion_config,
 )
+from jarvis_ext.cme.cache import load_cme_context
+from jarvis_ext.cme.config import CmeConfig, load_cme_config
+from jarvis_ext.cme.errors import CmeCacheError
+from jarvis_ext.cme.paths import default_cme_cache_path
+from jarvis_ext.cme.service import apply_cme_staleness
+from jarvis_ext.cme.types import CmeContext
 from jarvis_ext.cot import CotCacheError, load_cot_context
 from jarvis_ext.cot.types import CotContext
 from jarvis_ext.evidence import (
@@ -149,6 +155,7 @@ def load_dashboard(
         Callable[[], FedMarketPath | None] | None
     ) = None,
     ohlc_loader: Callable[[], OhlcContext | None] | None = None,
+    cme_loader: Callable[[], CmeContext | None] | None = None,
     forecast_scorecard_loader: (
         Callable[[], Scorecard | None] | None
     ) = None,
@@ -330,6 +337,31 @@ def load_dashboard(
             warnings,
         )
 
+    cme_config: CmeConfig | None
+    try:
+        cme_config = load_cme_config(config_path)
+    except ValueError as exc:
+        warnings.append(
+            "CME configuration could not be loaded: "
+            + (redact_text(str(exc), limit=240) or "invalid configuration")
+        )
+        cme_config = None
+    cme_context: CmeContext | None = None
+    if cme_loader is not None:
+        try:
+            cme_context = cme_loader()
+        except (CmeCacheError, ValueError) as exc:
+            warnings.append(
+                "CME market context is unavailable: "
+                + (redact_text(str(exc), limit=240) or "invalid cache")
+            )
+    elif cme_config is not None:
+        cme_context = _load_cme(
+            cme_config,
+            generated_at,
+            warnings,
+        )
+
     forecast_scorecard = _load_forecast_scorecard(
         config_path,
         forecast_scorecard_loader,
@@ -400,6 +432,7 @@ def load_dashboard(
         drivers=drivers,
         fed_market_path=fed_market_path,
         ohlc=ohlc_context,
+        cme=cme_context,
         master_explanation=cached_explanation,
         master_explanation_fresh=cached_fresh,
         forecast_scorecard=forecast_scorecard,
@@ -512,6 +545,31 @@ def _load_ohlc(
     except (OhlcCacheError, ValueError) as exc:
         warnings.append(
             "Daily OHLC is unavailable: "
+            + (redact_text(str(exc), limit=240) or "invalid cache")
+        )
+        return None
+
+
+def _load_cme(
+    cme_config: CmeConfig,
+    generated_at: datetime,
+    warnings: list[str],
+) -> CmeContext | None:
+    if not cme_config.enabled:
+        return None
+    try:
+        path = default_cme_cache_path(cme_config.cache_dir)
+        cached = load_cme_context(path)
+        if cached is None:
+            return None
+        return apply_cme_staleness(
+            cached,
+            now=generated_at,
+            stale_after_days=cme_config.stale_after_days,
+        )
+    except (CmeCacheError, ValueError) as exc:
+        warnings.append(
+            "CME market context is unavailable: "
             + (redact_text(str(exc), limit=240) or "invalid cache")
         )
         return None

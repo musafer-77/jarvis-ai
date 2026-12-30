@@ -9,6 +9,12 @@ from datetime import datetime, timezone
 from typing import Any
 
 from jarvis_ext.analogs.types import ANALOG_FIELD_LABELS, AnalogReport
+from jarvis_ext.cme.types import (
+    CME_DELAY_NOTE,
+    CME_LICENSE_NOTE,
+    CME_SCOPE_CAVEAT,
+    CmeContext,
+)
 from jarvis_ext.companion.approvals import CompanionStatus
 from jarvis_ext.companion.memory import (
     MAX_CONTENT_CHARS,
@@ -221,6 +227,11 @@ def render_dashboard(
         + "</div>"
     )
     parts.append(
+        '<div class="columns columns-wide">'
+        + _cme_panel(data.cme)
+        + "</div>"
+    )
+    parts.append(
         '<div class="columns">'
         + _cross_currency_panel(data.cross_currency)
         + _drivers_panel(data.drivers)
@@ -274,8 +285,8 @@ def render_dashboard(
             "<p>Analysis only. This is not investment advice, a forecast, "
             "or a trade instruction; JARVIS never executes trades.</p>",
             "<p>Local data dashboard. Data comes from local snapshot, COT "
-            "cache, intel cache, OHLC cache, companion state, alert, "
-            "monitor, and log state. The Ask panel calls the local model "
+            "cache, intel cache, OHLC cache, CME cache, companion state, "
+            "alert, monitor, and log state. The Ask panel calls the local model "
             "on demand; the "
             "dashboard fetches no market data and saves no answers. When "
             "companion memory, transcripts, approvals, or permissions are "
@@ -1300,6 +1311,242 @@ def _fed_signed(value: float | None, suffix: str = "") -> str:
     if value is None:
         return "n/a"
     return f"{value:+.2f}{suffix}"
+
+
+def _cme_num(value: float | None, digits: int = 2) -> str:
+    return "n/a" if value is None else f"{value:.{digits}f}"
+
+
+def _cme_panel(section: CmeContext | None) -> str:
+    title = "CME market context"
+    subtitle = "Manual cached snapshot; never a decision input."
+    if section is None:
+        return _panel(
+            title,
+            '<p class="panel-copy">Section state: '
+            '<span class="badge muted">missing</span>.</p>'
+            '<p class="empty">No cached CME market context. Run '
+            "<code>jarvis cme --refresh --save</code> with the local CME "
+            "service running.</p>",
+            subtitle,
+        )
+    state_class = _CB_STATE_CLASSES.get(section.state.value, "muted")
+    body = (
+        '<p class="panel-copy">State: <span class="badge '
+        + state_class
+        + '">'
+        + _e(section.state.value)
+        + "</span> | fetched "
+        + _e(section.fetched_at)
+        + " | saved "
+        + _e(section.saved_at or "n/a")
+        + " | sections: gold="
+        + _e(section.section_states["gold"])
+        + ", fedwatch="
+        + _e(section.section_states["fedwatch"])
+        + ", sofr_curve="
+        + _e(section.section_states["sofr_curve"])
+        + "</p>"
+    )
+    if section.state is DataState.ERROR:
+        if section.warnings:
+            body += (
+                '<ul class="warning-list">'
+                + "".join(
+                    f"<li>{_e(warning)}</li>" for warning in section.warnings
+                )
+                + "</ul>"
+            )
+        body += (
+            '<p class="panel-copy">Source: '
+            + _e(section.source)
+            + ". No numeric values are shown for this state.</p>"
+            '<p class="panel-copy">'
+            + _e(CME_SCOPE_CAVEAT)
+            + "</p>"
+        )
+        return _panel(title, body, subtitle)
+    if section.warnings:
+        body += (
+            '<ul class="warning-list">'
+            + "".join(
+                f"<li>{_e(warning)}</li>" for warning in section.warnings
+            )
+            + "</ul>"
+        )
+    if section.gold is not None:
+        summary_rows = []
+        term_rows = []
+        for symbol in section.gold.symbols:
+            quote = symbol.quote
+            front = (
+                symbol.term_structure[0].month
+                if symbol.term_structure
+                else "n/a"
+            )
+            summary_rows.append(
+                "<tr><td>"
+                + _e(symbol.symbol)
+                + "</td><td>"
+                + _e(symbol.product or "n/a")
+                + "</td><td>"
+                + _e(front)
+                + "</td><td>"
+                + _e(quote.quote_code if quote is not None else "n/a")
+                + '</td><td class="num">'
+                + _e(
+                    _cme_num(
+                        quote.last if quote is not None else None
+                    )
+                )
+                + '</td><td class="num">'
+                + _e(
+                    _cme_num(
+                        quote.change if quote is not None else None
+                    )
+                )
+                + '</td><td class="num">'
+                + _e(_cme_num(symbol.roll_to_next))
+                + '</td><td class="num">'
+                + _e(_cme_num(symbol.total_future_volume, 0))
+                + '</td><td class="num">'
+                + _e(_cme_num(symbol.total_open_interest, 0))
+                + "</td></tr>"
+            )
+            for contract in symbol.term_structure:
+                term_rows.append(
+                    "<tr><td>"
+                    + _e(symbol.symbol)
+                    + "</td><td>"
+                    + _e(contract.month)
+                    + '</td><td class="num">'
+                    + _e(_cme_num(contract.settle, 4))
+                    + '</td><td class="num">'
+                    + _e(_cme_num(contract.volume, 0))
+                    + '</td><td class="num">'
+                    + _e(_cme_num(contract.open_interest, 0))
+                    + "</td></tr>"
+                )
+        body += "<h3>Gold futures</h3>" + _table(
+            '<table class="data-table"><thead><tr>'
+            "<th>Symbol</th><th>Product</th><th>Front</th>"
+            "<th>Quote</th><th>Last</th><th>Change</th><th>Roll</th>"
+            "<th>Total volume</th><th>Total OI</th>"
+            f"</tr></thead><tbody>{''.join(summary_rows)}</tbody></table>",
+            "CME gold futures summary",
+        )
+        if term_rows:
+            body += _table(
+                '<table class="data-table"><thead><tr>'
+                "<th>Symbol</th><th>Contract</th><th>Settle</th>"
+                "<th>Volume</th><th>Open interest</th>"
+                f"</tr></thead><tbody>{''.join(term_rows)}</tbody></table>",
+                "CME gold term structure",
+            )
+    else:
+        body += (
+            '<p class="panel-copy">Gold section: '
+            '<span class="badge negative">unavailable</span> '
+            "(see warnings).</p>"
+        )
+    if section.fedwatch is not None:
+        rows = []
+        for meeting in section.fedwatch.meetings:
+            changes = {
+                item.window: item.change_bp for item in meeting.repricing
+            }
+            rows.append(
+                "<tr><td>"
+                + _e(meeting.meeting)
+                + "</td><td>"
+                + _e(meeting.as_of)
+                + "</td><td>"
+                + _e(meeting.top_range)
+                + '</td><td class="num">'
+                + _e(f"{meeting.top_probability * 100:.2f}%")
+                + '</td><td class="num">'
+                + _e(_cme_num(meeting.expected_target_rate_pct, 4))
+                + '</td><td class="num">'
+                + _e(_cme_num(changes.get("1d")))
+                + '</td><td class="num">'
+                + _e(_cme_num(changes.get("1w")))
+                + '</td><td class="num">'
+                + _e(_cme_num(changes.get("1m")))
+                + "</td></tr>"
+            )
+        body += (
+            "<h3>FedWatch single-meeting odds</h3>"
+            + _table(
+                '<table class="data-table"><thead><tr>'
+                "<th>Meeting</th><th>As of</th><th>Top range</th>"
+                "<th>P(top)</th><th>Expected %</th>"
+                "<th>&Delta; 1d bp</th><th>&Delta; 1w bp</th>"
+                "<th>&Delta; 1m bp</th>"
+                f"</tr></thead><tbody>{''.join(rows)}</tbody></table>",
+                "CME FedWatch meeting odds",
+            )
+        )
+    else:
+        body += (
+            '<p class="panel-copy">FedWatch section: '
+            '<span class="badge negative">unavailable</span> '
+            "(see warnings).</p>"
+        )
+    if section.sofr_curve is not None:
+        rows = []
+        for symbol in section.sofr_curve.symbols:
+            if not symbol.contracts:
+                rows.append(
+                    "<tr><td>"
+                    + _e(symbol.symbol)
+                    + '</td><td colspan="5" class="empty">No contracts.'
+                    "</td></tr>"
+                )
+                continue
+            for contract in symbol.contracts:
+                rows.append(
+                    "<tr><td>"
+                    + _e(symbol.symbol)
+                    + "</td><td>"
+                    + _e(contract.quote_code)
+                    + "</td><td>"
+                    + _e(contract.expiration_month or "n/a")
+                    + '</td><td class="num">'
+                    + _e(_cme_num(contract.last, 4))
+                    + '</td><td class="num">'
+                    + _e(_cme_num(contract.prior_settle, 4))
+                    + '</td><td class="num">'
+                    + _e(f"{contract.implied_rate_pct:.4f}%")
+                    + "</td></tr>"
+                )
+        body += (
+            "<h3>SOFR implied curve</h3>"
+            + _table(
+                '<table class="data-table"><thead><tr>'
+                "<th>Symbol</th><th>Contract</th><th>Expiration</th>"
+                "<th>Last</th><th>Prior settle</th><th>Implied rate</th>"
+                f"</tr></thead><tbody>{''.join(rows)}</tbody></table>",
+                "CME SOFR implied curve",
+            )
+        )
+    else:
+        body += (
+            '<p class="panel-copy">SOFR curve section: '
+            '<span class="badge negative">unavailable</span> '
+            "(see warnings).</p>"
+        )
+    body += (
+        '<p class="panel-copy">Source: '
+        + _e(section.source)
+        + ". "
+        + _e(CME_DELAY_NOTE)
+        + " "
+        + _e(CME_LICENSE_NOTE)
+        + " "
+        + _e(CME_SCOPE_CAVEAT)
+        + "</p>"
+    )
+    return _panel(title, body, subtitle)
 
 
 def _cb_reserves_panel(section: CbReserves | None) -> str:

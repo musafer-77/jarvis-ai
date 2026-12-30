@@ -79,6 +79,14 @@ outputsize = 250
 stale_after_days = 5
 cache_dir = ""
 
+[cme]
+enabled = true
+base_url = "http://127.0.0.1:8787"
+timeout_seconds = 10
+max_response_bytes = 1000000
+stale_after_days = 1
+cache_dir = ""
+
 [forecast]
 enabled = true
 db_path = ""
