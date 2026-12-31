@@ -7,11 +7,13 @@ from pathlib import Path
 
 import pytest
 
+from jarvis_ext.__main__ import main
 from jarvis_ext.history import (
     HistoryError,
     HistoryParameters,
     SnapshotHistoryRecord,
     SnapshotStore,
+    compare_snapshots,
     default_history_path,
     detect_changes,
     payload_sha256,
@@ -189,6 +191,147 @@ def test_detect_changes_reports_decision_fields() -> None:
 
 def test_detect_changes_returns_empty_for_identical_records() -> None:
     assert detect_changes(_record(), _record()) == ()
+
+
+def test_store_get_returns_saved_record_and_missing(tmp_path) -> None:
+    store = SnapshotStore(tmp_path / "history.sqlite3")
+    saved, _ = store.save(_record(payload_sha256="one"))
+
+    assert store.get(saved.id) == saved
+    assert store.get(99) is None
+
+
+def test_store_get_rejects_invalid_ids_without_creating_database(
+    tmp_path,
+) -> None:
+    path = tmp_path / "missing.sqlite3"
+    store = SnapshotStore(path)
+
+    for bad in (0, -1, True, 1 << 63):
+        with pytest.raises(ValueError):
+            store.get(bad)  # type: ignore[arg-type]
+    assert store.get(5) is None
+    assert path.exists() is False
+
+
+def test_compare_snapshots_reports_close_delta_and_changes() -> None:
+    base = _record(close=2500.0)
+    current = replace(
+        base,
+        id=2,
+        close=2550.0,
+        bias="sell_bias",
+        warning_count=2,
+    )
+
+    comparison = compare_snapshots(base, current)
+
+    assert comparison.base is base
+    assert comparison.current is current
+    assert comparison.close_delta == pytest.approx(50.0)
+    assert comparison.close_change_pct == pytest.approx(2.0)
+    assert {change.field for change in comparison.changes} == {
+        "bias",
+        "warning_count",
+    }
+    payload = comparison.to_dict()
+    assert payload["base"]["close"] == 2500.0
+    assert payload["current"]["close"] == 2550.0
+    assert payload["close_delta"] == pytest.approx(50.0)
+    assert payload["close_change_pct"] == pytest.approx(2.0)
+    assert len(payload["changes"]) == 2
+
+
+def test_compare_snapshots_handles_zero_base_close() -> None:
+    comparison = compare_snapshots(
+        _record(close=0.0),
+        _record(close=10.0),
+    )
+
+    assert comparison.close_delta == pytest.approx(10.0)
+    assert comparison.close_change_pct is None
+
+
+def test_history_cli_compare_json_and_text(
+    monkeypatch, capsys, tmp_path
+) -> None:
+    path = tmp_path / "history.sqlite3"
+    monkeypatch.setenv("JARVIS_SNAPSHOT_DB", str(path))
+    store = SnapshotStore(path)
+    first, _ = store.save(_record(payload_sha256="one", close=2500.0))
+    second, _ = store.save(
+        _record(
+            payload_sha256="two",
+            generated_at="2026-12-04T00:00:00+00:00",
+            close=2550.0,
+            bias="sell_bias",
+        )
+    )
+
+    code = main(["history", "--compare", str(first.id), "--json"])
+
+    assert code == 0
+    payload = json.loads(capsys.readouterr().out)
+    assert [record["id"] for record in payload["records"]] == [
+        second.id,
+        first.id,
+    ]
+    assert [change["field"] for change in payload["changes"]] == ["bias"]
+    comparison = payload["comparison"]
+    assert comparison["base"]["id"] == first.id
+    assert comparison["current"]["id"] == second.id
+    assert comparison["close_delta"] == pytest.approx(50.0)
+    assert comparison["close_change_pct"] == pytest.approx(2.0)
+    assert [change["field"] for change in comparison["changes"]] == ["bias"]
+
+    code = main(["history", "--compare", str(first.id)])
+
+    assert code == 0
+    text = capsys.readouterr().out
+    assert (
+        f"Compared with snapshot #{first.id} (latest #{second.id})" in text
+    )
+    assert "Bias changed from buy_bias to sell_bias. [high]" in text
+
+
+def test_history_cli_without_compare_omits_comparison(
+    monkeypatch, capsys, tmp_path
+) -> None:
+    path = tmp_path / "history.sqlite3"
+    monkeypatch.setenv("JARVIS_SNAPSHOT_DB", str(path))
+    store = SnapshotStore(path)
+    store.save(_record(payload_sha256="one"))
+    store.save(_record(payload_sha256="two"))
+
+    code = main(["history", "--json"])
+
+    assert code == 0
+    payload = json.loads(capsys.readouterr().out)
+    assert "comparison" not in payload
+
+
+def test_history_cli_compare_rejects_missing_and_invalid_id(
+    monkeypatch, capsys, tmp_path
+) -> None:
+    path = tmp_path / "history.sqlite3"
+    monkeypatch.setenv("JARVIS_SNAPSHOT_DB", str(path))
+    store = SnapshotStore(path)
+    store.save(_record(payload_sha256="one"))
+
+    code = main(["history", "--compare", "99"])
+
+    assert code == 1
+    assert "snapshot #99 was not found" in capsys.readouterr().err
+
+    code = main(["history", "--compare", "0"])
+
+    assert code == 1
+    assert "positive integer" in capsys.readouterr().err
+
+    code = main(["history", "--compare", str(1 << 63)])
+
+    assert code == 1
+    assert "out of range" in capsys.readouterr().err
 
 
 def test_default_history_path_honors_override(monkeypatch, tmp_path) -> None:

@@ -15,6 +15,7 @@ from jarvis_ext.history.types import (
 )
 
 SCHEMA_VERSION = 2
+_MAX_RECORD_ID = (1 << 63) - 1
 _T = TypeVar("_T")
 _COLUMNS = (
     "recorded_at",
@@ -151,6 +152,15 @@ class SnapshotStore:
         return self._write(
             operation,
             "snapshot history database could not save the record.",
+        )
+
+    def get(self, record_id: int) -> SnapshotHistoryRecord | None:
+        _positive_int(record_id, "record_id")
+        if record_id > _MAX_RECORD_ID:
+            raise ValueError("record_id is out of range.")
+        return self._fetch_one(
+            "SELECT * FROM snapshots WHERE id = ?",
+            (record_id,),
         )
 
     def latest(

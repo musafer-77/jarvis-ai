@@ -880,15 +880,39 @@ def _cmd_history(args: argparse.Namespace) -> int:
     from jarvis_ext.history import (
         HistoryError,
         SnapshotStore,
+        compare_snapshots,
         default_history_path,
         detect_changes,
     )
 
     if getattr(args, "json", False):
         args.format = "json"
+    compare_id = getattr(args, "compare", None)
+    if compare_id is not None and compare_id < 1:
+        print(
+            "error: snapshot id must be a positive integer.",
+            file=sys.stderr,
+        )
+        return 1
     try:
         store = SnapshotStore(default_history_path())
         records = store.list(limit=args.limit)
+        comparison = None
+        if compare_id is not None:
+            base = store.get(compare_id)
+            if base is None:
+                print(
+                    f"error: snapshot #{compare_id} was not found in history.",
+                    file=sys.stderr,
+                )
+                return 1
+            if not records:
+                print(
+                    "error: no saved snapshots are available to compare.",
+                    file=sys.stderr,
+                )
+                return 1
+            comparison = compare_snapshots(base, records[0])
     except (HistoryError, ValueError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 1
@@ -899,10 +923,12 @@ def _cmd_history(args: argparse.Namespace) -> int:
         else ()
     )
     if args.format == "json":
-        payload = {
+        payload: dict[str, object] = {
             "records": [record.to_dict() for record in records],
             "changes": [change.to_dict() for change in changes],
         }
+        if comparison is not None:
+            payload["comparison"] = comparison.to_dict()
         print(json.dumps(payload, ensure_ascii=True, indent=2, default=str))
         return 0
 
@@ -932,6 +958,25 @@ def _cmd_history(args: argparse.Namespace) -> int:
                 print(f"- {change.detail} [{change.severity}]")
         else:
             print("No changes between the latest two snapshots.")
+    if comparison is not None:
+        base = comparison.base
+        current = comparison.current
+        pct_text = (
+            f" ({comparison.close_change_pct:+.2f}%)"
+            if comparison.close_change_pct is not None
+            else ""
+        )
+        print(
+            f"Compared with snapshot #{base.id} "
+            f"(latest #{current.id}): close "
+            f"{base.close:g} -> {current.close:g} "
+            f"delta {comparison.close_delta:+g}{pct_text}"
+        )
+        if comparison.changes:
+            for change in comparison.changes:
+                print(f"- {change.detail} [{change.severity}]")
+        else:
+            print(f"No changes between #{base.id} and #{current.id}.")
     return 0
 
 
@@ -2699,6 +2744,13 @@ def main(argv: list[str] | None = None) -> int:
 
     history = sub.add_parser("history", help="Show saved Gold Snapshot history")
     history.add_argument("--limit", type=int, default=10)
+    history.add_argument(
+        "--compare",
+        type=int,
+        default=None,
+        metavar="SNAPSHOT_ID",
+        help="Compare the latest saved snapshot with an earlier snapshot id.",
+    )
     history.add_argument(
         "--format", choices=["text", "json"], default="text"
     )

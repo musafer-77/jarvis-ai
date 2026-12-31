@@ -68,6 +68,24 @@ class SnapshotChange:
 
 
 @dataclass(frozen=True, slots=True)
+class SnapshotComparison:
+    base: SnapshotHistoryRecord
+    current: SnapshotHistoryRecord
+    changes: tuple[SnapshotChange, ...]
+    close_delta: float
+    close_change_pct: float | None
+
+    def to_dict(self) -> dict[str, object]:
+        return {
+            "base": self.base.to_dict(),
+            "current": self.current.to_dict(),
+            "changes": [change.to_dict() for change in self.changes],
+            "close_delta": self.close_delta,
+            "close_change_pct": self.close_change_pct,
+        }
+
+
+@dataclass(frozen=True, slots=True)
 class SnapshotOutcome:
     id: int | None
     snapshot_id: int
@@ -113,6 +131,7 @@ __all__ = [
     "HistoryParameters",
     "OutcomeStatus",
     "SnapshotChange",
+    "SnapshotComparison",
     "SnapshotHistoryRecord",
     "SnapshotOutcome",
 ]

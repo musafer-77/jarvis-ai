@@ -5,6 +5,7 @@ from __future__ import annotations
 from jarvis_ext.history.types import (
     ChangeSeverity,
     SnapshotChange,
+    SnapshotComparison,
     SnapshotHistoryRecord,
 )
 
@@ -47,6 +48,25 @@ def detect_changes(
     return tuple(changes)
 
 
+def compare_snapshots(
+    base: SnapshotHistoryRecord,
+    current: SnapshotHistoryRecord,
+) -> SnapshotComparison:
+    close_delta = round(current.close - base.close, 6)
+    close_change_pct = (
+        round((close_delta / base.close) * 100.0, 4)
+        if base.close != 0
+        else None
+    )
+    return SnapshotComparison(
+        base=base,
+        current=current,
+        changes=detect_changes(base, current),
+        close_delta=close_delta,
+        close_change_pct=close_change_pct,
+    )
+
+
 def _display(value: object) -> str:
     if value is None:
         return "none"
@@ -55,4 +75,4 @@ def _display(value: object) -> str:
     return str(value)
 
 
-__all__ = ["detect_changes"]
+__all__ = ["compare_snapshots", "detect_changes"]

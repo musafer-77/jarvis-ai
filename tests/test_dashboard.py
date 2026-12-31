@@ -20,9 +20,14 @@ from jarvis_ext.history import (
     SnapshotHistoryRecord,
     SnapshotOutcome,
     SnapshotStore,
+    compare_snapshots,
 )
 from jarvis_ext.monitor import MonitorStateStore
-from jarvis_ext.ui.data import CONFIG_PATH, load_dashboard
+from jarvis_ext.ui.data import (
+    CONFIG_PATH,
+    load_dashboard,
+    load_snapshot_comparison,
+)
 from jarvis_ext.ui.health import read_activity
 from jarvis_ext.ui.render import render_dashboard
 from jarvis_ext.ui.server import DashboardServer
@@ -771,7 +776,106 @@ def test_render_dashboard_is_escaped_and_uses_saved_state(
     assert "&quot;close&quot;:2500.0" in text
     assert 'href="?window=12#price-path"' in text
     assert 'href="?window=all#price-path"' in text
+    assert 'href="?compare=1#changes"' in text
+    assert 'href="?compare=2#changes"' in text
     assert "2 of 2 saved snapshots" in text
+
+
+def test_render_dashboard_comparison_panel(tmp_path: Path) -> None:
+    history = SnapshotStore(tmp_path / "comparison-history.sqlite3")
+    first, _ = history.save(
+        _record(payload_sha256=_SHA_FIRST, close=2500.0)
+    )
+    second, _ = history.save(
+        _record(
+            generated_at="2026-12-09T07:45:00+00:00",
+            payload_sha256=_SHA_SECOND,
+            close=2550.0,
+            bias="sell_bias",
+            payload=_payload(decision_reason="Latest decision reason."),
+        )
+    )
+    data = _dashboard_from_history(tmp_path, history)
+
+    text = render_dashboard(
+        data,
+        comparison=compare_snapshots(first, second),
+    )
+
+    assert "Compared with snapshot #1" in text
+    assert "Latest #2 vs #1; deterministic diff only." in text
+    assert "+50.00" in text
+    assert "+2.00%" in text
+    assert "Bias changed from buy_bias to sell_bias." in text
+    assert "Changed since previous" not in text
+    assert 'id="changes"' in text
+
+
+def test_render_dashboard_comparison_error_falls_back(tmp_path: Path) -> None:
+    text = render_dashboard(
+        _dashboard(tmp_path),
+        comparison_error="<script>alert(1)</script> not found",
+    )
+
+    assert "Comparison notice" in text
+    assert "&lt;script&gt;alert(1)&lt;/script&gt; not found" in text
+    assert "<script>alert(1)</script>" not in text
+    assert "Changed since previous" in text
+    assert "Compared with snapshot" not in text
+
+
+def test_load_snapshot_comparison_lookup_and_errors(tmp_path: Path) -> None:
+    history = SnapshotStore(tmp_path / "history.sqlite3")
+    first, _ = history.save(
+        _record(payload_sha256=_SHA_FIRST, close=2500.0)
+    )
+    second, _ = history.save(
+        _record(
+            generated_at="2026-12-09T07:45:00+00:00",
+            payload_sha256=_SHA_SECOND,
+            close=2550.0,
+            bias="sell_bias",
+            payload=_payload(decision_reason="Latest decision reason."),
+        )
+    )
+
+    comparison, error = load_snapshot_comparison(
+        first.id,
+        history_store=history,
+    )
+
+    assert error is None
+    assert comparison is not None
+    assert comparison.base.id == first.id
+    assert comparison.current.id == second.id
+    assert comparison.close_delta == pytest.approx(50.0)
+    assert [change.field for change in comparison.changes] == ["bias"]
+
+    comparison, error = load_snapshot_comparison(
+        99,
+        history_store=history,
+    )
+
+    assert comparison is None
+    assert "Snapshot #99 was not found in saved history." == error
+
+    comparison, error = load_snapshot_comparison(
+        0,
+        history_store=history,
+    )
+
+    assert comparison is None
+    assert error == "Comparison snapshot id must be a positive integer."
+
+    missing_path = tmp_path / "missing.sqlite3"
+    comparison, error = load_snapshot_comparison(
+        1,
+        history_store=SnapshotStore(missing_path),
+    )
+
+    assert comparison is None
+    assert error == "Snapshot #1 was not found in saved history."
+    assert missing_path.exists() is False
 
 
 def test_render_dashboard_marks_active_window(tmp_path: Path) -> None:
@@ -984,6 +1088,66 @@ def test_server_serves_dashboard_json_and_css(tmp_path: Path) -> None:
         server.close()
 
     assert "<html" in html
+
+
+def test_server_serves_snapshot_comparison_and_falls_back(
+    monkeypatch, tmp_path: Path
+) -> None:
+    data = _dashboard(tmp_path)
+    monkeypatch.setenv(
+        "JARVIS_SNAPSHOT_DB",
+        str(tmp_path / "history.sqlite3"),
+    )
+    server = DashboardServer(
+        port=0,
+        refresh_seconds=0,
+        loader=lambda: data,
+    ).start()
+    try:
+        with urllib.request.urlopen(
+            server.url + "?window=12&compare=1",
+            timeout=5,
+        ) as response:
+            compared = response.read().decode("utf-8")
+            assert response.status == 200
+        assert "Compared with snapshot #1" in compared
+        assert "Latest #2 vs #1" in compared
+        assert (
+            'class="segment is-active" href="?window=12#price-path"'
+            in compared
+        )
+
+        with urllib.request.urlopen(
+            server.url + "?compare=99",
+            timeout=5,
+        ) as response:
+            missing = response.read().decode("utf-8")
+            assert response.status == 200
+        assert "Snapshot #99 was not found in saved history." in missing
+        assert "Changed since previous" in missing
+
+        with urllib.request.urlopen(
+            server.url + "?compare=bogus",
+            timeout=5,
+        ) as response:
+            invalid = response.read().decode("utf-8")
+            assert response.status == 200
+        assert (
+            "Comparison snapshot id must be a positive integer." in invalid
+        )
+        assert "Changed since previous" in invalid
+
+        with urllib.request.urlopen(
+            server.url + "?compare=9999999999999999999",
+            timeout=5,
+        ) as response:
+            huge = response.read().decode("utf-8")
+            assert response.status == 200
+        assert (
+            "Comparison snapshot id must be a positive integer." in huge
+        )
+    finally:
+        server.close()
 
 
 @pytest.mark.parametrize("host", ["0.0.0.0", "::1", "example.com"])

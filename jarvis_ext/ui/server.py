@@ -31,7 +31,7 @@ from jarvis_ext.ui.companion_actions import (
     CompanionActionUnavailableError,
     CompanionActionValidationError,
 )
-from jarvis_ext.ui.data import load_dashboard
+from jarvis_ext.ui.data import load_dashboard, load_snapshot_comparison
 from jarvis_ext.ui.memory import (
     DashboardMemoryService,
     MemoryActions,
@@ -273,7 +273,12 @@ class _DashboardHandler(BaseHTTPRequestHandler):
         parts = urlsplit(self.path)
         path = parts.path
         if path in ("/", "/index.html"):
-            self._send_dashboard(_parse_window(parts.query))
+            compare_id, compare_error = _parse_compare(parts.query)
+            self._send_dashboard(
+                _parse_window(parts.query),
+                compare_id,
+                compare_error,
+            )
         elif path == "/api/dashboard.json":
             self._send_json()
         elif path == "/static/dashboard.css":
@@ -811,11 +816,21 @@ class _DashboardHandler(BaseHTTPRequestHandler):
             return
         self._send_json_payload(payload)
 
-    def _send_dashboard(self, snapshot_window: int | None) -> None:
+    def _send_dashboard(
+        self,
+        snapshot_window: int | None,
+        compare_id: int | None = None,
+        compare_error: str | None = None,
+    ) -> None:
+        comparison = None
+        if compare_id is not None and compare_error is None:
+            comparison, compare_error = load_snapshot_comparison(compare_id)
         try:
             body = render_dashboard(
                 self._dashboard().data(),
                 snapshot_window=snapshot_window,
+                comparison=comparison,
+                comparison_error=compare_error,
             ).encode("utf-8")
         except DashboardError as exc:
             self._send_problem(503, str(exc))
@@ -1039,6 +1054,19 @@ def _parse_window(query: str) -> int | None:
     if raw in ("12", "24", "48"):
         return int(raw)
     return None
+
+
+def _parse_compare(query: str) -> tuple[int | None, str | None]:
+    values = parse_qs(query, keep_blank_values=True).get("compare")
+    if not values:
+        return None, None
+    raw = values[0].strip()
+    if not raw.isdigit() or len(raw) > 19:
+        return None, "Comparison snapshot id must be a positive integer."
+    compare_id = int(raw)
+    if compare_id < 1:
+        return None, "Comparison snapshot id must be a positive integer."
+    return compare_id, None
 
 
 __all__ = ["DashboardServer"]

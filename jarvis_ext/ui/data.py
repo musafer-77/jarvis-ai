@@ -46,8 +46,10 @@ from jarvis_ext.forecast import (
 )
 from jarvis_ext.history import (
     HistoryError,
+    SnapshotComparison,
     SnapshotHistoryRecord,
     SnapshotStore,
+    compare_snapshots,
     default_history_path,
     detect_changes,
 )
@@ -136,6 +138,38 @@ RECENT_TASK_LIMIT = 8
 def _redacted_warning(prefix: str, exc: Exception, fallback: str) -> str:
     detail = redact_text(str(exc), limit=240) or fallback
     return f"{prefix}{detail}"
+
+
+def load_snapshot_comparison(
+    compare_id: int,
+    *,
+    history_store: SnapshotStore | None = None,
+) -> tuple[SnapshotComparison | None, str | None]:
+    if (
+        isinstance(compare_id, bool)
+        or not isinstance(compare_id, int)
+        or compare_id < 1
+        or compare_id > (1 << 63) - 1
+    ):
+        return None, "Comparison snapshot id must be a positive integer."
+    try:
+        store = history_store or SnapshotStore(default_history_path())
+        base = store.get(compare_id)
+        if base is None:
+            return (
+                None,
+                f"Snapshot #{compare_id} was not found in saved history.",
+            )
+        current = store.latest()
+        if current is None:
+            return None, "No saved snapshot is available to compare."
+        return compare_snapshots(base, current), None
+    except (HistoryError, ValueError) as exc:
+        detail = (
+            redact_text(str(exc), limit=240)
+            or "snapshot history could not be read"
+        )
+        return None, f"Snapshot comparison is unavailable: {detail}"
 
 
 def load_dashboard(

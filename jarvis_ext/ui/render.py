@@ -31,7 +31,11 @@ from jarvis_ext.data.price import PriceBar
 from jarvis_ext.evidence.types import EvidenceManifest
 from jarvis_ext.explanations.types import ExplanationRecord
 from jarvis_ext.forecast.types import Scorecard
-from jarvis_ext.history.types import SnapshotHistoryRecord, SnapshotOutcome
+from jarvis_ext.history.types import (
+    SnapshotComparison,
+    SnapshotHistoryRecord,
+    SnapshotOutcome,
+)
 from jarvis_ext.intel.fed.types import (
     FED_MARKET_SCOPE_CAVEAT,
     FedMarketPath,
@@ -130,6 +134,8 @@ def render_dashboard(
     data: DashboardData,
     *,
     snapshot_window: int | None = None,
+    comparison: SnapshotComparison | None = None,
+    comparison_error: str | None = None,
 ) -> str:
     payload = data.latest_payload or {}
     latest = data.latest
@@ -177,6 +183,12 @@ def render_dashboard(
             + "".join(f"<li>{_e(item)}</li>" for item in data.warnings)
             + "</ul></div>"
         )
+    if comparison_error:
+        parts.append(
+            '<div class="notice" role="status">'
+            "<strong>Comparison notice</strong>"
+            f"<ul><li>{_e(comparison_error)}</li></ul></div>"
+        )
     parts.append(_hero(data, latest, technical, event_risk))
     parts.append(_qa_panel(data))
     parts.append(_stat_grid(data, event_risk, quality))
@@ -185,7 +197,7 @@ def render_dashboard(
     parts.append(
         '<div class="columns">'
         + _market_panel(macro, weekly, four_hour)
-        + _changes_panel(data)
+        + _changes_panel(data, comparison)
         + "</div>"
     )
     parts.append(
@@ -860,7 +872,12 @@ def _market_panel(
     )
 
 
-def _changes_panel(data: DashboardData) -> str:
+def _changes_panel(
+    data: DashboardData,
+    comparison: SnapshotComparison | None = None,
+) -> str:
+    if comparison is not None:
+        return _comparison_panel(comparison)
     if not data.changes:
         body = '<p class="empty">No material change since the previous snapshot.</p>'
     else:
@@ -874,7 +891,58 @@ def _changes_panel(data: DashboardData) -> str:
             for change in data.changes
         )
         body = f'<ul class="change-list">{items}</ul>'
-    return _panel("Changed since previous", body, "Deterministic diff only.")
+    return _panel(
+        "Changed since previous",
+        body,
+        "Deterministic diff only.",
+        panel_id="changes",
+    )
+
+
+def _comparison_panel(comparison: SnapshotComparison) -> str:
+    base = comparison.base
+    current = comparison.current
+    base_id = _e(str(base.id))
+    current_id = _e(str(current.id))
+    pct_text = (
+        _pct(comparison.close_change_pct)
+        if comparison.close_change_pct is not None
+        else "n/a"
+    )
+    summary = (
+        '<div class="metric-row">'
+        f"<div><span>Base snapshot</span><strong>#{base_id}</strong></div>"
+        f"<div><span>Latest snapshot</span><strong>#{current_id}</strong></div>"
+        f"<div><span>Base close</span><strong>{_e(_num(base.close))}</strong></div>"
+        f"<div><span>Latest close</span><strong>{_e(_num(current.close))}</strong></div>"
+        f'<div><span>Close delta</span><strong class="num '
+        f'{_move_class(comparison.close_delta)}">'
+        f"{_e(f'{comparison.close_delta:+,.2f}')} ({_e(pct_text)})"
+        "</strong></div>"
+        "</div>"
+    )
+    if comparison.changes:
+        items = "".join(
+            "<li><span>"
+            + _e(change.detail)
+            + "</span>"
+            + f'<span class="badge {_severity_class(change.severity)}">'
+            + _e(change.severity)
+            + "</span></li>"
+            for change in comparison.changes
+        )
+        changes = f'<ul class="change-list">{items}</ul>'
+    else:
+        changes = (
+            '<p class="empty">No material change between '
+            f"#{base_id} and #{current_id}.</p>"
+        )
+    return _panel(
+        f"Compared with snapshot #{base.id}",
+        summary + changes,
+        f"Latest #{current.id} vs #{base.id}; deterministic diff only.",
+        panel_id="changes",
+    )
 
 
 def _evidence_panel(value: object) -> str:
@@ -2030,7 +2098,8 @@ def _history_panel(data: DashboardData) -> str:
     records = data.records[:_HISTORY_TABLE_LIMIT]
     header = (
         "<thead><tr><th>#</th><th>Time</th><th>Bias</th><th>Conf.</th>"
-        "<th>Regime</th><th>Close</th><th>Chg</th><th>Event</th></tr></thead>"
+        "<th>Regime</th><th>Close</th><th>Chg</th><th>Event</th>"
+        "<th>Compare</th></tr></thead>"
     )
     rows = "".join(
         "<tr><td>"
@@ -2053,6 +2122,12 @@ def _history_panel(data: DashboardData) -> str:
         + _pct(record.change_pct)
         + "</td><td>"
         + _e(record.event_risk_level or "unknown")
+        + "</td><td>"
+        + (
+            f'<a href="?compare={record.id}#changes">Compare</a>'
+            if record.id is not None
+            else "n/a"
+        )
         + "</td></tr>"
         for record in records
     )

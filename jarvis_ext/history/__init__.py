@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from jarvis_ext.history.changes import detect_changes
+from jarvis_ext.history.changes import compare_snapshots, detect_changes
 from jarvis_ext.history.paths import (
     HISTORY_DB_ENV,
     HISTORY_DB_FILENAME,
@@ -21,6 +21,7 @@ from jarvis_ext.history.types import (
     HistoryParameters,
     OutcomeStatus,
     SnapshotChange,
+    SnapshotComparison,
     SnapshotHistoryRecord,
     SnapshotOutcome,
 )
@@ -35,9 +36,11 @@ __all__ = [
     "HistoryParameters",
     "OutcomeStatus",
     "SnapshotChange",
+    "SnapshotComparison",
     "SnapshotHistoryRecord",
     "SnapshotOutcome",
     "SnapshotStore",
+    "compare_snapshots",
     "default_history_path",
     "detect_changes",
     "payload_sha256",
