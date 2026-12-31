@@ -45,6 +45,7 @@ from jarvis_ext.intel.types import (
 )
 from jarvis_ext.ohlc.types import (
     OHLC_LICENSE_NOTE,
+    OHLC_MAX_OUTPUTSIZE,
     OHLC_SCOPE_CAVEAT,
     OhlcContext,
 )
@@ -770,8 +771,26 @@ def _ohlc_chart(bars: tuple[PriceBar, ...]) -> str:
         f'<text class="ohlc-label" x="{plot_right:.1f}" '
         f'y="{height - 8:.1f}" text-anchor="end">{_e(last_date)}</text>'
     )
+    embedded = [
+        {
+            "datetime": bar.datetime,
+            "open": bar.open,
+            "high": bar.high,
+            "low": bar.low,
+            "close": bar.close,
+            "volume": bar.volume,
+        }
+        for bar in bars[-OHLC_MAX_OUTPUTSIZE:]
+    ]
+    bars_json = _e(
+        json.dumps(
+            embedded,
+            ensure_ascii=True,
+            separators=(",", ":"),
+        )
+    )
     return (
-        '<div class="ohlc-frame">'
+        f'<div class="ohlc-frame" data-ohlc-bars="{bars_json}">'
         f'<svg class="ohlc-chart" viewBox="0 0 {width:.0f} {height:.0f}" '
         'role="img" aria-label="'
         + _e(description)
@@ -783,6 +802,10 @@ def _ohlc_chart(bars: tuple[PriceBar, ...]) -> str:
         + "".join(candles)
         + labels
         + "</svg>"
+        '<canvas class="ohlc-canvas" aria-hidden="true"></canvas>'
+        '<div class="chart-tip" aria-hidden="true" hidden></div>'
+        '<p class="chart-hint">Scroll to zoom - drag to pan across all '
+        "cached bars - arrow keys pan - double-click to reset</p>"
         "</div>"
     )
 

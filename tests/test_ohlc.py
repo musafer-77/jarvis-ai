@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+import html
 import json
+import re
 from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -165,6 +167,17 @@ def _dashboard(**overrides: object):
     }
     defaults.update(overrides)
     return load_dashboard(**defaults)
+
+
+def _embedded_ohlc(html_text: str) -> list[dict[str, object]]:
+    match = re.search(
+        r'class="ohlc-frame" data-ohlc-bars="([^"]+)"',
+        html_text,
+    )
+    assert match is not None
+    payload = json.loads(html.unescape(match.group(1)))
+    assert isinstance(payload, list)
+    return payload
 
 
 def test_ohlc_constants_and_config_defaults_custom_and_invalid(
@@ -675,18 +688,37 @@ def test_dashboard_loads_ohlc_read_only_renders_svg_and_escapes(
     assert payload["ohlc"]["bar_count"] == 3
     assert payload["ohlc"]["bars"][0]["datetime"] == "2026-12-17"
     assert not any("OHLC" in item for item in data.warnings)
-    html = render_dashboard(data)
-    assert "Daily OHLC candles" in html
-    assert 'class="ohlc-chart"' in html
-    assert 'role="img"' in html
-    assert 'aria-label="Daily candlestick chart for XAU/USD; 3 bars' in html
-    assert "candle-wick is-up" in html
-    assert "candle-body is-up" in html
-    assert "2026-12-17" in html
-    assert "2026-12-21" in html
-    assert "3 daily bars" in html
-    assert "Twelve Data /time_series" in html
-    assert "Cached daily OHLC chart context only" in html
+    html_text = render_dashboard(data)
+    assert "Daily OHLC candles" in html_text
+    assert 'class="ohlc-chart"' in html_text
+    assert 'role="img"' in html_text
+    assert 'aria-label="Daily candlestick chart for XAU/USD; 3 bars' in html_text
+    assert "candle-wick is-up" in html_text
+    assert "candle-body is-up" in html_text
+    assert "2026-12-17" in html_text
+    assert "2026-12-21" in html_text
+    assert "3 daily bars" in html_text
+    assert "Twelve Data /time_series" in html_text
+    assert "Cached daily OHLC chart context only" in html_text
+    assert '<canvas class="ohlc-canvas" aria-hidden="true"></canvas>' in html_text
+    assert '<div class="chart-tip" aria-hidden="true" hidden></div>' in html_text
+    assert "drag to pan across all cached bars" in html_text
+    assert "arrow keys pan" in html_text
+    assert "<form" not in html_text
+    embedded = _embedded_ohlc(html_text)
+    assert [bar["datetime"] for bar in embedded] == [
+        "2026-12-17",
+        "2026-12-18",
+        "2026-12-21",
+    ]
+    assert embedded[0] == {
+        "datetime": "2026-12-17",
+        "open": 3600.0,
+        "high": 3615.0,
+        "low": 3590.0,
+        "close": 3605.0,
+        "volume": 100.0,
+    }
 
     hostile = replace(
         data.ohlc,
@@ -716,11 +748,85 @@ def test_dashboard_ohlc_limits_chart_to_latest_60_bars(
     )
     context = build_ohlc_context(_series(bars), fetched_at=NOW)
     data = _dashboard(ohlc_loader=lambda: context)
-    html = render_dashboard(data)
-    assert "75 daily bars" in html
-    assert "Chart shows the latest 60 of 75 daily bars" in html
-    assert html.count('class="candle-body') == 60
-    assert html.count('class="candle-wick') == 60
+    html_text = render_dashboard(data)
+    assert "75 daily bars" in html_text
+    assert "Chart shows the latest 60 of 75 daily bars" in html_text
+    assert "drag to pan across all cached bars" in html_text
+    assert html_text.count('class="candle-body') == 60
+    assert html_text.count('class="candle-wick') == 60
+    embedded = _embedded_ohlc(html_text)
+    assert len(embedded) == 75
+    assert embedded[0]["datetime"] == "2026-09-01"
+    assert embedded[-1]["datetime"] == "2026-11-14"
+
+
+def test_dashboard_ohlc_embedded_payload_respects_500_bar_cap() -> None:
+    start = datetime(2025, 1, 1, tzinfo=timezone.utc)
+    bars = tuple(
+        PriceBar(
+            datetime=(start + timedelta(days=index)).date().isoformat(),
+            open=3600.0 + index,
+            high=3610.0 + index,
+            low=3590.0 + index,
+            close=3605.0 + index,
+            volume=None if index % 2 else float(index),
+        )
+        for index in range(MAX_OUTPUTSIZE)
+    )
+    context = build_ohlc_context(_series(bars), fetched_at=NOW)
+    html_text = render_dashboard(_dashboard(ohlc_loader=lambda: context))
+    embedded = _embedded_ohlc(html_text)
+    assert len(embedded) == MAX_OUTPUTSIZE
+    assert embedded[0]["datetime"] == "2025-01-01"
+    assert embedded[-1]["datetime"] == "2026-05-15"
+    assert embedded[0]["volume"] == 0.0
+    assert embedded[1]["volume"] is None
+    assert html_text.count('class="candle-body') == 60
+
+
+def test_ohlc_chart_escapes_embedded_bar_data() -> None:
+    from jarvis_ext.ui.render import _ohlc_chart
+
+    hostile = replace(
+        _bar(21),
+        datetime='2026-12-21"><script>alert(1)</script>',
+    )
+    html_text = _ohlc_chart((_bar(17), hostile))
+    assert "<script>alert" not in html_text
+    assert '"><script>' not in html_text
+    assert "&lt;script&gt;alert(1)&lt;/script&gt;" in html_text
+    embedded = _embedded_ohlc(html_text)
+    assert embedded[-1]["datetime"] == '2026-12-21"><script>alert(1)</script>'
+
+
+def test_dashboard_assets_define_interactive_ohlc_chart() -> None:
+    root = Path(__file__).resolve().parents[1]
+    script = (
+        root / "jarvis_ext" / "ui" / "static" / "dashboard.js"
+    ).read_text(encoding="utf-8")
+    css = (
+        root / "jarvis_ext" / "ui" / "static" / "dashboard.css"
+    ).read_text(encoding="utf-8")
+    assert "class PriceChart" in script
+    assert "class OhlcChart" in script
+    assert "data-ohlc-bars" in script
+    assert "dataset.ohlcBars" in script
+    assert "OHLC chart zoom" in script
+    assert "formatOhlcDate" in script
+    assert "formatOhlcAxisDate" in script
+    assert "OHLC_MONTHS" in script
+    assert "compactAxis" in script
+    assert "formatOhlcVolume" in script
+    assert "OHLC_DEFAULT_VISIBLE = 60" in script
+    assert "ArrowLeft" in script
+    assert "ArrowRight" in script
+    assert "setPointerCapture" in script
+    assert "ResizeObserver" in script
+    assert "this.tip.textContent" in script
+    assert '"/api/ohlc' not in script
+    assert ".ohlc-canvas" in css
+    assert ".ohlc-frame.is-interactive .ohlc-canvas" in css
+    assert ".ohlc-frame.is-dragging .ohlc-canvas" in css
 
 
 def test_dashboard_ohlc_disabled_missing_stale_and_corrupt(
@@ -735,6 +841,7 @@ def test_dashboard_ohlc_disabled_missing_stale_and_corrupt(
     missing_html = render_dashboard(missing)
     assert "No cached daily OHLC" in missing_html
     assert "jarvis ohlc --refresh --save" in missing_html
+    assert "data-ohlc-bars" not in missing_html
 
     save_ohlc_context(_context((_bar(17), _bar(18))), cache_dir / "ohlc_daily.json")
     stale = _dashboard(
@@ -756,6 +863,15 @@ def test_dashboard_ohlc_disabled_missing_stale_and_corrupt(
     corrupt_html = render_dashboard(corrupt)
     assert "Daily OHLC is unavailable" in corrupt_html
 
+    error = _dashboard(
+        ohlc_loader=lambda: error_ohlc_context("upstream failed", fetched_at=NOW)
+    )
+    error_html = render_dashboard(error)
+    assert "No numeric values are shown" in error_html
+    assert "upstream failed" in error_html
+    assert "data-ohlc-bars" not in error_html
+    assert 'class="ohlc-chart"' not in error_html
+
 
 def test_dashboard_ohlc_config_error_degrades_to_warning(
     monkeypatch: pytest.MonkeyPatch,
@@ -774,8 +890,8 @@ def test_dashboard_ohlc_config_error_degrades_to_warning(
     assert data.ohlc is None
     assert any("OHLC configuration" in item for item in data.warnings)
     assert any("outputsize" in item for item in data.warnings)
-    html = render_dashboard(data)
-    assert "No cached daily OHLC" in html
+    html_text = render_dashboard(data)
+    assert "No cached daily OHLC" in html_text
 
 
 def test_cli_ohlc_text_refresh_and_provider_errors(

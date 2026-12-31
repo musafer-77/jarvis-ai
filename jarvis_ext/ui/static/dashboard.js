@@ -70,6 +70,122 @@
     return BIAS_LABELS[value] || String(value || "unknown").toUpperCase();
   }
 
+  const OHLC_DEFAULT_VISIBLE = 60;
+  const MIN_OHLC_SPAN = 4;
+
+  function formatOhlcDate(value) {
+    if (typeof value !== "string" || !value.trim()) {
+      return "unknown date";
+    }
+    const text = value.trim();
+    const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(text);
+    if (match) {
+      const date = new Date(
+        Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3]))
+      );
+      if (!Number.isNaN(date.getTime())) {
+        return date.toLocaleDateString(undefined, {
+          month: "short",
+          day: "numeric",
+          year: "numeric",
+          timeZone: "UTC",
+        });
+      }
+    }
+    const parsed = parseDate(text);
+    return parsed ? formatFullDate(parsed) : text;
+  }
+
+  const OHLC_MONTHS = [
+    "Jan",
+    "Feb",
+    "Mar",
+    "Apr",
+    "May",
+    "Jun",
+    "Jul",
+    "Aug",
+    "Sep",
+    "Oct",
+    "Nov",
+    "Dec",
+  ];
+
+  function formatOhlcAxisDate(value, compact) {
+    if (typeof value !== "string" || !value.trim()) {
+      return "";
+    }
+    const text = value.trim().slice(0, 10);
+    if (!compact) {
+      return text;
+    }
+    const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(text);
+    if (!match) {
+      return text;
+    }
+    const month = OHLC_MONTHS[Number(match[2]) - 1];
+    return month ? month + " " + Number(match[3]) : text;
+  }
+
+  function formatOhlcVolume(value) {
+    if (typeof value !== "number" || !Number.isFinite(value)) {
+      return "n/a";
+    }
+    return value.toLocaleString(undefined, { maximumFractionDigits: 0 });
+  }
+
+  function parseOhlcBars(raw) {
+    if (!Array.isArray(raw) || raw.length < 2) {
+      return [];
+    }
+    const bars = [];
+    for (const item of raw) {
+      if (!item || typeof item !== "object") {
+        return [];
+      }
+      if (typeof item.datetime !== "string" || !item.datetime.trim()) {
+        return [];
+      }
+      const { open, high, low, close } = item;
+      const prices = [open, high, low, close];
+      if (
+        !prices.every(
+          (value) =>
+            typeof value === "number" && Number.isFinite(value) && value > 0
+        )
+      ) {
+        return [];
+      }
+      if (
+        high < Math.max(open, close) ||
+        low > Math.min(open, close) ||
+        high < low
+      ) {
+        return [];
+      }
+      let volume = null;
+      if (item.volume !== null && item.volume !== undefined) {
+        if (
+          typeof item.volume !== "number" ||
+          !Number.isFinite(item.volume) ||
+          item.volume < 0
+        ) {
+          return [];
+        }
+        volume = item.volume;
+      }
+      bars.push({
+        datetime: item.datetime.trim(),
+        open,
+        high,
+        low,
+        close,
+        volume,
+      });
+    }
+    return bars;
+  }
+
   class PriceChart {
     constructor(frame, points) {
       this.frame = frame;
@@ -612,6 +728,536 @@
         this.zoom(1.25, this.centerIndex());
       } else if (event.key === "Home" || event.key === "0") {
         this.reset();
+      } else {
+        handled = false;
+      }
+      if (handled) {
+        event.preventDefault();
+      }
+    }
+  }
+
+  class OhlcChart {
+    constructor(frame, bars) {
+      this.frame = frame;
+      this.bars = bars;
+      this.svg = frame.querySelector("svg.ohlc-chart");
+      this.canvas = frame.querySelector("canvas.ohlc-canvas");
+      this.tip = frame.querySelector(".chart-tip");
+      this.initialStart = Math.max(0, bars.length - OHLC_DEFAULT_VISIBLE);
+      this.initialEnd = bars.length - 1;
+      this.start = this.initialStart;
+      this.end = this.initialEnd;
+      this.hover = null;
+      this.dragging = false;
+      this.dragX = 0;
+      this.dragStart = 0;
+      this.dragEnd = 0;
+      this.width = 0;
+      this.height = 0;
+      this.dpr = 1;
+      this.raf = 0;
+      this._onWheel = this.onWheel.bind(this);
+      this._onPointerDown = this.onPointerDown.bind(this);
+      this._onPointerMove = this.onPointerMove.bind(this);
+      this._onPointerUp = this.onPointerUp.bind(this);
+      this._onKeyDown = this.onKeyDown.bind(this);
+    }
+
+    init() {
+      if (!this.canvas || !this.tip) {
+        return false;
+      }
+      const description = this.svg
+        ? this.svg.getAttribute("aria-label") || "Gold daily OHLC"
+        : "Gold daily OHLC";
+      this.canvas.removeAttribute("aria-hidden");
+      this.canvas.setAttribute("role", "application");
+      this.canvas.setAttribute(
+        "aria-label",
+        description +
+          " Interactive candlestick chart: scroll or use the plus and minus " +
+          "buttons to zoom, drag or use arrow keys to pan, double-click or " +
+          "Home to reset."
+      );
+      this.canvas.tabIndex = 0;
+      if (this.svg) {
+        this.svg.setAttribute("aria-hidden", "true");
+      }
+      this.buildControls();
+      this.bind();
+      this.frame.classList.add("is-interactive");
+      this.resize();
+      return true;
+    }
+
+    buildControls() {
+      const group = document.createElement("div");
+      group.className = "chart-actions";
+      group.setAttribute("role", "group");
+      group.setAttribute("aria-label", "OHLC chart zoom");
+      const make = (label, text, action) => {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.textContent = text;
+        button.setAttribute("aria-label", label);
+        button.dataset.ohlcAction = action;
+        button.addEventListener("click", () => {
+          if (action === "in") {
+            this.zoom(0.8, this.centerIndex());
+          } else if (action === "out") {
+            this.zoom(1.25, this.centerIndex());
+          } else {
+            this.reset();
+          }
+          this.canvas.focus({ preventScroll: true });
+        });
+        group.appendChild(button);
+      };
+      make("Zoom out", "\u2212", "out");
+      make("Reset zoom", "Reset", "reset");
+      make("Zoom in", "+", "in");
+      this.frame.appendChild(group);
+    }
+
+    bind() {
+      this.canvas.addEventListener("wheel", this._onWheel, { passive: false });
+      this.canvas.addEventListener("pointerdown", this._onPointerDown);
+      this.canvas.addEventListener("pointermove", this._onPointerMove);
+      this.canvas.addEventListener("pointerup", this._onPointerUp);
+      this.canvas.addEventListener("pointercancel", this._onPointerUp);
+      this.canvas.addEventListener("pointerleave", () => {
+        if (!this.dragging) {
+          this.hover = null;
+          this.hideTip();
+          this.draw();
+        }
+      });
+      this.canvas.addEventListener("dblclick", () => this.reset());
+      this.canvas.addEventListener("keydown", this._onKeyDown);
+      if (typeof ResizeObserver === "function") {
+        new ResizeObserver(() => this.resize()).observe(this.canvas);
+      } else {
+        window.addEventListener("resize", () => this.resize());
+      }
+    }
+
+    centerIndex() {
+      return (this.start + this.end) / 2;
+    }
+
+    plot() {
+      const right = this.width - (this.width < 560 ? 72 : 96);
+      return {
+        left: 12,
+        top: 16,
+        right: Math.max(32, right),
+        bottom: Math.max(40, this.height - 30),
+      };
+    }
+
+    visibleRange() {
+      return {
+        start: Math.round(this.start),
+        end: Math.round(this.end),
+        span: Math.max(1, Math.round(this.end - this.start)),
+      };
+    }
+
+    values(range) {
+      let low = Infinity;
+      let high = -Infinity;
+      for (let index = range.start; index <= range.end; index += 1) {
+        const bar = this.bars[index];
+        low = Math.min(low, bar.low);
+        high = Math.max(high, bar.high);
+      }
+      if (!Number.isFinite(low) || !Number.isFinite(high)) {
+        return null;
+      }
+      const raw = high - low;
+      const padding = raw > 0 ? raw * 0.06 : Math.max(Math.abs(high) * 0.01, 1);
+      return { low: low - padding, high: high + padding, raw };
+    }
+
+    x(index, range, plot) {
+      const count = range.end - range.start + 1;
+      const step = (plot.right - plot.left) / Math.max(1, count);
+      return plot.left + (index - range.start + 0.5) * step;
+    }
+
+    y(value, values, plot) {
+      return (
+        plot.top +
+        ((values.high - value) / (values.high - values.low)) *
+          (plot.bottom - plot.top)
+      );
+    }
+
+    resize() {
+      const rect = this.canvas.getBoundingClientRect();
+      if (rect.width < 40 || rect.height < 40) {
+        return;
+      }
+      this.dpr = Math.min(window.devicePixelRatio || 1, 2);
+      this.width = rect.width;
+      this.height = rect.height;
+      this.canvas.width = Math.round(rect.width * this.dpr);
+      this.canvas.height = Math.round(rect.height * this.dpr);
+      this.draw();
+    }
+
+    draw() {
+      if (this.raf) {
+        return;
+      }
+      this.raf = requestAnimationFrame(() => {
+        this.raf = 0;
+        this.paint();
+      });
+    }
+
+    paint() {
+      if (this.width < 40 || this.height < 40) {
+        return;
+      }
+      const context = this.canvas.getContext("2d");
+      if (!context) {
+        return;
+      }
+      const range = this.visibleRange();
+      const values = this.values(range);
+      if (!values) {
+        return;
+      }
+      const plot = this.plot();
+      const width = this.width;
+      const height = this.height;
+      const line = css("--line", "#243140");
+      const faint = css("--faint", "#617185");
+      const text = css("--muted", "#8b9bb0");
+      const mono = css("--mono", "ui-monospace, monospace");
+      const up = css("--positive", "#5ac8a0");
+      const down = css("--negative", "#ff7a7a");
+      const flat = css("--neutral", "#9fb3c8");
+
+      context.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+      context.clearRect(0, 0, width, height);
+      context.lineWidth = 1;
+
+      context.font = "10px " + mono;
+      context.textBaseline = "middle";
+      context.textAlign = "left";
+      for (let step = 0; step <= 4; step += 1) {
+        const value = values.high - (step / 4) * (values.high - values.low);
+        const y = this.y(value, values, plot);
+        context.strokeStyle = line;
+        context.beginPath();
+        context.moveTo(plot.left, y);
+        context.lineTo(plot.right, y);
+        context.stroke();
+        context.fillStyle = text;
+        context.fillText(formatPrice(value), plot.right + 8, y);
+      }
+
+      const compactAxis = plot.right - plot.left < 320;
+      const startLabel = formatOhlcAxisDate(
+        this.bars[range.start].datetime,
+        compactAxis
+      );
+      const middleIndex = Math.round((range.start + range.end) / 2);
+      const middleLabel = formatOhlcAxisDate(
+        this.bars[middleIndex].datetime,
+        compactAxis
+      );
+      const endLabel = formatOhlcAxisDate(
+        this.bars[range.end].datetime,
+        compactAxis
+      );
+      context.fillStyle = faint;
+      context.textBaseline = "alphabetic";
+      context.textAlign = "left";
+      context.fillText(startLabel, plot.left, height - 8);
+      context.textAlign = "center";
+      context.fillText(
+        middleLabel,
+        (plot.left + plot.right) / 2,
+        height - 8
+      );
+      context.textAlign = "right";
+      context.fillText(endLabel, plot.right, height - 8);
+
+      const count = range.end - range.start + 1;
+      const step = (plot.right - plot.left) / Math.max(1, count);
+      const bodyWidth = clamp(step * 0.62, 1.5, 18);
+      for (let index = range.start; index <= range.end; index += 1) {
+        const bar = this.bars[index];
+        const x = this.x(index, range, plot);
+        let color = flat;
+        if (bar.close > bar.open) {
+          color = up;
+        } else if (bar.close < bar.open) {
+          color = down;
+        }
+        context.strokeStyle = color;
+        context.lineWidth = 1.2;
+        context.beginPath();
+        context.moveTo(x, this.y(bar.high, values, plot));
+        context.lineTo(x, this.y(bar.low, values, plot));
+        context.stroke();
+        const openY = this.y(bar.open, values, plot);
+        const closeY = this.y(bar.close, values, plot);
+        let top = Math.min(openY, closeY);
+        let bottom = Math.max(openY, closeY);
+        if (bottom - top < 1) {
+          bottom = top + 1;
+        }
+        context.fillStyle = color;
+        context.fillRect(x - bodyWidth / 2, top, bodyWidth, bottom - top);
+      }
+
+      if (
+        this.hover !== null &&
+        this.hover >= range.start &&
+        this.hover <= range.end
+      ) {
+        const bar = this.bars[this.hover];
+        const hoverX = this.x(this.hover, range, plot);
+        const hoverY = this.y(bar.close, values, plot);
+        context.setLineDash([4, 5]);
+        context.strokeStyle = "rgba(230, 237, 243, 0.38)";
+        context.lineWidth = 1;
+        context.beginPath();
+        context.moveTo(hoverX, plot.top);
+        context.lineTo(hoverX, plot.bottom);
+        context.stroke();
+        context.beginPath();
+        context.moveTo(plot.left, hoverY);
+        context.lineTo(plot.right, hoverY);
+        context.stroke();
+        context.setLineDash([]);
+        this.positionTip(hoverX, hoverY);
+      }
+    }
+
+    indexAt(clientX) {
+      const rect = this.canvas.getBoundingClientRect();
+      const pointX = clientX - rect.left;
+      const plot = this.plot();
+      const ratio = (pointX - plot.left) / (plot.right - plot.left);
+      if (ratio < 0 || ratio > 1) {
+        return null;
+      }
+      const range = this.visibleRange();
+      const count = range.end - range.start + 1;
+      return Math.min(
+        range.end,
+        range.start + Math.floor(ratio * count)
+      );
+    }
+
+    pointAt(index) {
+      return this.bars[index] || null;
+    }
+
+    setHover(index) {
+      if (index === null) {
+        this.hover = null;
+        this.hideTip();
+        return;
+      }
+      const bar = this.pointAt(index);
+      if (!bar) {
+        this.hover = null;
+        this.hideTip();
+        return;
+      }
+      const change = bar.close - bar.open;
+      const changePct = bar.open ? (change / bar.open) * 100 : 0;
+      const sign = changePct > 0 ? "+" : "";
+      const lines = [
+        formatOhlcDate(bar.datetime),
+        "O " + formatPrice(bar.open) + "  H " + formatPrice(bar.high),
+        "L " + formatPrice(bar.low) + "  C " + formatPrice(bar.close),
+        "Change " +
+          formatDelta(change) +
+          " (" +
+          sign +
+          changePct.toFixed(2) +
+          "%)",
+        "Volume " + formatOhlcVolume(bar.volume),
+      ];
+      this.tip.textContent = lines.join("\n");
+      this.tip.hidden = false;
+      this.hover = index;
+    }
+
+    positionTip(x, y) {
+      if (this.tip.hidden) {
+        return;
+      }
+      const pad = 12;
+      const tipWidth = this.tip.offsetWidth;
+      const tipHeight = this.tip.offsetHeight;
+      let left = this.canvas.offsetLeft + x + 14;
+      let top = this.canvas.offsetTop + y - tipHeight - 12;
+      if (left + tipWidth > this.frame.clientWidth - pad) {
+        left = this.canvas.offsetLeft + x - tipWidth - 14;
+      }
+      if (left < pad) {
+        left = pad;
+      }
+      if (top < pad) {
+        top = this.canvas.offsetTop + y + 16;
+      }
+      top = Math.min(
+        top,
+        Math.max(pad, this.frame.clientHeight - tipHeight - pad)
+      );
+      this.tip.style.left = left + "px";
+      this.tip.style.top = top + "px";
+    }
+
+    hideTip() {
+      this.tip.hidden = true;
+    }
+
+    zoom(factor, anchor) {
+      const last = this.bars.length - 1;
+      const span = this.end - this.start;
+      const minimum = Math.min(MIN_OHLC_SPAN, last);
+      let next = Math.round(span * factor);
+      next = clamp(next, minimum, last);
+      if (next === span) {
+        return;
+      }
+      const anchorIndex = anchor === null ? this.centerIndex() : anchor;
+      const ratio = span > 0 ? (anchorIndex - this.start) / span : 0.5;
+      let start = Math.round(anchorIndex - ratio * next);
+      let end = start + next;
+      if (start < 0) {
+        start = 0;
+        end = next;
+      }
+      if (end > last) {
+        end = last;
+        start = end - next;
+      }
+      this.start = clamp(start, 0, last);
+      this.end = clamp(end, this.start + 1, last);
+      this.hover = null;
+      this.hideTip();
+      this.draw();
+    }
+
+    panBy(delta) {
+      const last = this.bars.length - 1;
+      const span = this.end - this.start;
+      const maxStart = last - span;
+      this.start = clamp(this.start + delta, 0, maxStart);
+      this.end = this.start + span;
+      this.hover = null;
+      this.hideTip();
+      this.draw();
+    }
+
+    reset() {
+      this.start = this.initialStart;
+      this.end = this.initialEnd;
+      this.hover = null;
+      this.hideTip();
+      this.draw();
+    }
+
+    onWheel(event) {
+      if (event.deltaY === 0) {
+        return;
+      }
+      event.preventDefault();
+      const factor = event.deltaY > 0 ? 1.25 : 0.8;
+      this.zoom(factor, this.indexAt(event.clientX));
+    }
+
+    onPointerDown(event) {
+      if (event.button !== 0) {
+        return;
+      }
+      this.dragging = true;
+      this.dragX = event.clientX;
+      this.dragStart = this.start;
+      this.dragEnd = this.end;
+      this.hover = null;
+      this.hideTip();
+      this.frame.classList.add("is-dragging");
+      if (event.pointerType !== "touch") {
+        event.preventDefault();
+        this.canvas.setPointerCapture(event.pointerId);
+      }
+      this.canvas.focus({ preventScroll: true });
+      this.draw();
+    }
+
+    onPointerMove(event) {
+      if (this.dragging) {
+        const plot = this.plot();
+        const span = this.dragEnd - this.dragStart;
+        const width = Math.max(1, plot.right - plot.left);
+        const delta = Math.round(
+          (-(event.clientX - this.dragX) / width) * span
+        );
+        const last = this.bars.length - 1;
+        const maxStart = last - span;
+        this.start = clamp(this.dragStart + delta, 0, maxStart);
+        this.end = this.start + span;
+        this.draw();
+        return;
+      }
+      const index = this.indexAt(event.clientX);
+      if (index === null) {
+        if (this.hover !== null) {
+          this.hover = null;
+          this.hideTip();
+          this.draw();
+        }
+        return;
+      }
+      if (index !== this.hover) {
+        this.setHover(index);
+      }
+      this.draw();
+    }
+
+    onPointerUp(event) {
+      if (!this.dragging) {
+        return;
+      }
+      this.dragging = false;
+      this.frame.classList.remove("is-dragging");
+      if (
+        this.canvas.hasPointerCapture &&
+        this.canvas.hasPointerCapture(event.pointerId)
+      ) {
+        this.canvas.releasePointerCapture(event.pointerId);
+      }
+      this.draw();
+    }
+
+    onKeyDown(event) {
+      let handled = true;
+      if (event.key === "ArrowLeft") {
+        this.panBy(-1);
+      } else if (event.key === "ArrowRight") {
+        this.panBy(1);
+      } else if (event.key === "+" || event.key === "=") {
+        this.zoom(0.8, this.centerIndex());
+      } else if (event.key === "-" || event.key === "_") {
+        this.zoom(1.25, this.centerIndex());
+      } else if (event.key === "Home" || event.key === "0") {
+        this.reset();
+      } else if (event.key === "Escape") {
+        this.hover = null;
+        this.hideTip();
+        this.draw();
       } else {
         handled = false;
       }
@@ -2383,6 +3029,22 @@
       const chart = new PriceChart(frame, points);
       chart.init();
     });
+    document
+      .querySelectorAll(".ohlc-frame[data-ohlc-bars]")
+      .forEach((frame) => {
+        let raw;
+        try {
+          raw = JSON.parse(frame.dataset.ohlcBars || "[]");
+        } catch (error) {
+          return;
+        }
+        const bars = parseOhlcBars(raw);
+        if (bars.length < 2) {
+          return;
+        }
+        const chart = new OhlcChart(frame, bars);
+        chart.init();
+      });
   }
 
   if (document.readyState === "loading") {
