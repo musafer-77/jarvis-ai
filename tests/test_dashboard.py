@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import http.client
 import json
+import re
 import urllib.error
 import urllib.request
 from dataclasses import replace
@@ -781,6 +782,50 @@ def test_render_dashboard_marks_active_window(tmp_path: Path) -> None:
         in text
     )
     assert 'href="?window=24#price-path" aria-current="page"' not in text
+
+
+def _hex_luminance(color: str) -> float:
+    channels = [
+        int(color[index : index + 2], 16) / 255 for index in (1, 3, 5)
+    ]
+    linear = [
+        channel / 12.92
+        if channel <= 0.04045
+        else ((channel + 0.055) / 1.055) ** 2.4
+        for channel in channels
+    ]
+    return 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2]
+
+
+def _contrast_ratio(first: str, second: str) -> float:
+    high, low = sorted(
+        (_hex_luminance(first), _hex_luminance(second)),
+        reverse=True,
+    )
+    return (high + 0.05) / (low + 0.05)
+
+
+def test_dashboard_css_keeps_responsive_layout_and_readable_helpers() -> None:
+    root = Path(__file__).resolve().parents[1]
+    styles = (
+        root / "jarvis_ext" / "ui" / "static" / "dashboard.css"
+    ).read_text(encoding="utf-8")
+    tokens = dict(
+        re.findall(r"--([a-z0-9-]+):\s*(#[0-9a-fA-F]{6});", styles)
+    )
+
+    for surface in ("bg", "panel", "panel-2", "gold-soft"):
+        assert _contrast_ratio(tokens["faint"], tokens[surface]) >= 4.5
+    assert (
+        ".decision-meta div {\n  min-width: 0;\n"
+        "  padding: 10px 12px;" in styles
+    )
+    assert "overflow-wrap: anywhere;" in styles
+    assert "@media (max-width: 1120px)" in styles
+    assert "@media (max-width: 370px)" in styles
+    assert "@media (max-width: 760px), (pointer: coarse)" in styles
+    assert "min-height: 34px;" in styles
+    assert "height: 32px;" in styles
 
 
 def test_read_activity_returns_latest_headers(tmp_path: Path) -> None:
